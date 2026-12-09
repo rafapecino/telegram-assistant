@@ -1,4 +1,4 @@
-import { requireEnv } from "./env.ts";
+import { errorMessage, requireEnv } from "./env.ts";
 
 const GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions";
 // Modelo open source. Groq usa el formato de la API de OpenAI: cambiar de proveedor es cambiar URL y modelo.
@@ -24,33 +24,105 @@ export async function transcribeAudio(audio: Blob, fileName: string): Promise<st
   return typeof text === "string" ? text.trim() : "";
 }
 
+// Respaldo si Groq cae o se satura: OpenRouter, con el mismo modelo para que los prompts sirvan tal cual. URL y modelo se
+// pueden cambiar por secreto (por ejemplo, a un OmniRoute propio) sin tocar el código.
+const FALLBACK_DEFAULT_URL = "https://openrouter.ai/api/v1/chat/completions";
+const REQUEST_TIMEOUT_MS = 15_000;
+
+interface ChatProvider {
+  name: string;
+  url: string;
+  apiKey: string;
+  model: string;
+  extraBody?: Record<string, unknown>;
+}
+
+function groqProvider(): ChatProvider {
+  return { name: "Groq", url: GROQ_CHAT_URL, apiKey: requireEnv("GROQ_API_KEY"), model: GROQ_MODEL };
+}
+
+/** Sin FALLBACK_LLM_API_KEY no hay respaldo y todo funciona como antes. */
+function fallbackProvider(): ChatProvider | null {
+  const apiKey = Deno.env.get("FALLBACK_LLM_API_KEY");
+  if (!apiKey) return null;
+  return {
+    name: "El modelo de respaldo",
+    url: Deno.env.get("FALLBACK_LLM_URL") || FALLBACK_DEFAULT_URL,
+    apiKey,
+    model: Deno.env.get("FALLBACK_LLM_MODEL") || GROQ_MODEL,
+    // En OpenRouter: solo proveedores que no guardan ni entrenan con los mensajes y que admiten pedir JSON.
+    extraBody: { provider: { data_collection: "deny", require_parameters: true } },
+  };
+}
+
+/** Caído, saturado (429, 5xx) o sin respuesta a tiempo: merece probar otro. Un 400 o un 401 fallarían igual. */
+class ProviderUnavailableError extends Error {}
+
+/** Devuelve el texto que contesta el modelo. */
+async function requestCompletion(
+  provider: ChatProvider,
+  messages: { role: string; content: string }[],
+  temperature: number,
+): Promise<string> {
+  let response: Response;
+  try {
+    response = await fetch(provider.url, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${provider.apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ...provider.extraBody,
+        model: provider.model,
+        messages,
+        response_format: { type: "json_object" },
+        temperature,
+      }),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+  } catch (error) {
+    throw new ProviderUnavailableError(`${provider.name} no respondió: ${errorMessage(error)}`);
+  }
+  const failure = `${provider.name} respondió ${response.status}`;
+  if (response.status === 429 || response.status >= 500) {
+    throw new ProviderUnavailableError(`${failure}: ${await response.text()}`);
+  }
+  if (!response.ok) throw new Error(`${failure}: ${await response.text()}`);
+  const completion = await response.json();
+  return completion.choices?.[0]?.message?.content;
+}
+
+/** Groq primero; si no está disponible y hay respaldo, el respaldo. */
+async function completeWithFallback(
+  messages: { role: string; content: string }[],
+  temperature: number,
+): Promise<{ content: string; providerName: string }> {
+  const groq = groqProvider();
+  try {
+    return { content: await requestCompletion(groq, messages, temperature), providerName: groq.name };
+  } catch (error) {
+    const fallback = fallbackProvider();
+    if (!(error instanceof ProviderUnavailableError) || !fallback) throw error;
+    console.warn(`Groq no disponible, se usa el respaldo (${errorMessage(error)})`);
+    try {
+      return { content: await requestCompletion(fallback, messages, temperature), providerName: fallback.name };
+    } catch (fallbackError) {
+      throw new Error(`${error.message} | ${errorMessage(fallbackError)}`);
+    }
+  }
+}
+
 /**
  * Pide al modelo una respuesta en JSON y la devuelve ya parseada (sin validar: eso lo hace quien llama).
  * Con temperatura 0 responde siempre igual, que es lo que se quiere al interpretar; para inventar, más alta.
  */
 export async function askGroqForJson(systemPrompt: string, userMessage: string, temperature = 0): Promise<unknown> {
-  const response = await fetch(GROQ_CHAT_URL, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${requireEnv("GROQ_API_KEY")}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      model: GROQ_MODEL,
-      messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: userMessage },
-      ],
-      response_format: { type: "json_object" },
-      temperature,
-    }),
-  });
-  if (!response.ok) throw new Error(`Groq respondió ${response.status}: ${await response.text()}`);
-  const completion = await response.json();
-  const content = completion.choices?.[0]?.message?.content;
+  const messages = [
+    { role: "system", content: systemPrompt },
+    { role: "user", content: userMessage },
+  ];
+  const { content, providerName } = await completeWithFallback(messages, temperature);
   try {
     return JSON.parse(content);
   } catch {
-    throw new Error(`Groq no devolvió un JSON válido: ${content}`);
+    throw new Error(`${providerName} no devolvió un JSON válido: ${content}`);
   }
 }

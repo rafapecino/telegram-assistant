@@ -144,7 +144,7 @@ Algunos ficheros ya no cumplen `deno fmt` (`calendar.ts`); no los reformatees en
 - Al usuario solo le llegan los mensajes de `UserFacingError`; cualquier otro error se registra y se responde genérico.
 - Lo que llega del navegador o de Groq se valida en el servidor; los formatos que devuelve Groq son una propuesta.
 - Si el panel empieza a usar otro dominio (API, fuente, imagen), añádelo a la CSP de `frontend/vercel.json`.
-- Groq recibe mensajes, notas de voz, descripciones de gastos y la memoria. A Google solo se le piden metadatos de
+- Groq recibe mensajes, notas de voz, descripciones de gastos y la memoria; si cae, lo mismo (menos la voz) va a OpenRouter. A Google solo se le piden metadatos de
   correo (remitente, asunto y fecha), nunca el cuerpo. Antes de enviar datos nuevos a un tercero, pregunta y
   documéntalo en «Datos que salen de Supabase» del README.
 - Nunca envíes el correo del usuario a servicios ajenos.
@@ -164,7 +164,8 @@ Algunos ficheros ya no cumplen `deno fmt` (`calendar.ts`); no los reformatees en
 
 | Servicio | Uso | A tener en cuenta |
 |---|---|---|
-| Groq | `openai/gpt-oss-120b` (intenciones y chat), `whisper-large-v3-turbo` (voz) | `askGroqForJson` devuelve JSON sin validar |
+| Groq | `openai/gpt-oss-120b` (intenciones y chat), `whisper-large-v3-turbo` (voz) | `askGroqForJson` devuelve JSON sin validar. Con 429, 5xx o sin respuesta en 15 s salta al respaldo |
+| OpenRouter | Respaldo de Groq para el chat (`FALLBACK_LLM_API_KEY`), mismo modelo | Pide `data_collection: "deny"`. Sin la clave no hay respaldo. La voz no tiene respaldo |
 | Enable Banking | Movimientos del banco | El permiso caduca; se renueva con `/conectar_banco` |
 | Outlook (ICS) | Calendario del trabajo, solo lectura (`outlook.ts`) | Enlace publicado en `OUTLOOK_CALENDAR_ICS_URL`; sin él, todo sigue solo con Google. Se lee cada minuto para los avisos: antes de convertir zonas horarias se descarta por fecha local, porque el ICS trae todo el histórico. Si falla, el error llega por Telegram como mucho una vez por hora |
 | Google OAuth | Calendar (lectura y escritura) y Gmail (solo lectura) | La app de OAuth debe estar «En producción» o el acceso caduca a los 7 días |
