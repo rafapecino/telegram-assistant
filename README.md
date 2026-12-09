@@ -77,6 +77,7 @@ ejecutarse sola, añade su tarea en `runJob` (`scheduled-jobs/index.ts`).
    | `TELEGRAM_BOT_TOKEN`         | @BotFather → `/newbot`                                          |
    | `TELEGRAM_USER_ID`           | @userinfobot. El bot solo responde a este usuario               |
    | `GROQ_API_KEY`               | console.groq.com/keys                                           |
+   | `FALLBACK_LLM_API_KEY`       | Opcional. Clave de openrouter.ai: respaldo si Groq cae o se satura (crédito prepago) |
    | `ENABLE_BANKING_APP_ID`      | ID de la aplicación en enablebanking.com/cp/applications        |
    | `ENABLE_BANKING_PRIVATE_KEY` | Contenido del `.pem` que se descarga al registrar la aplicación |
    | `GOOGLE_CLIENT_ID`           | Cliente OAuth de Google Cloud (paso 3). Calendario y Gmail      |
@@ -131,6 +132,11 @@ Cuando cambian las migraciones o las funciones, repite el paso 5. Si cambia qué
 botones necesitan `callback_query`), repite también el paso 6.
 
 ## Datos que salen de Supabase
+
+Si Groq no responde, da 429 o un error 5xx, lo mismo que iba a Groq va a OpenRouter (`FALLBACK_LLM_API_KEY`), con el
+mismo modelo y pidiendo solo proveedores que no guardan ni entrenan con los datos. `FALLBACK_LLM_URL` y
+`FALLBACK_LLM_MODEL` permiten usar otro servicio compatible con la API de OpenAI (por ejemplo, un OmniRoute propio). La
+transcripción de las notas de voz solo usa Groq.
 
 A Groq van el texto de tus mensajes, las notas de voz para transcribirlas, las descripciones de los gastos para
 clasificarlas (y, si preguntas por un sitio que no aparece tal cual, las de ese periodo para reconocerlo) tus notas cuando les haces una pregunta o pides borrar una, y las confirmaciones cortas del bot (lo que se ha apuntado, con sus fechas e importes) para darles un tono más cercano. Los números de tarjeta se ocultan antes
