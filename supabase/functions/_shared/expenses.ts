@@ -19,6 +19,10 @@ export const EXPENSE_CATEGORIES = [
 
 // Los bancos tardan varios días en asentar algunos cargos; la ventana se solapa y los duplicados se descartan.
 const IMPORT_WINDOW_DAYS = 7;
+// El banco a veces devuelve un movimiento ya importado con otro formato («CONCEPTO:» frente a «CONCEPTO») y con la
+// fecha movida uno o dos días: dentro de este margen se considera el mismo.
+const SAME_MOVEMENT_MAX_DAYS = 2;
+const MS_PER_DAY = 86_400_000;
 
 export interface ExpenseCandidate {
   account_uid: string;
@@ -115,14 +119,53 @@ async function categorizeExpenses(expenses: NewExpense[]): Promise<string[]> {
   return parseCategories(raw, expenses.length);
 }
 
-async function excludeAlreadyImported(db: SupabaseClient, expenses: NewExpense[]): Promise<NewExpense[]> {
-  if (expenses.length === 0) return [];
-  const { data, error } = await db.from("expenses")
-    .select("transaction_key")
-    .in("transaction_key", expenses.map((expense) => expense.transaction_key));
-  if (error) throw new Error(`No se pudieron comprobar los gastos ya importados: ${error.message}`);
-  const importedKeys = new Set(data.map((row) => row.transaction_key));
-  return expenses.filter((expense) => !importedKeys.has(expense.transaction_key));
+/** Mayúsculas, sin acentos, signos ni espacios repetidos: «CONCEPTO: Cena» y «CONCEPTO Cena» quedan iguales. */
+export function normalizeDescription(description: string): string {
+  return description.normalize("NFD").replace(/\p{M}/gu, "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
+}
+
+export type StoredMovement = Pick<
+  NewExpense,
+  "transaction_key" | "account_uid" | "booking_date" | "amount" | "description"
+>;
+
+function isSameMovement(candidate: NewExpense, stored: StoredMovement): boolean {
+  const dayGap = Math.abs(Date.parse(candidate.booking_date) - Date.parse(stored.booking_date)) / MS_PER_DAY;
+  return candidate.account_uid === stored.account_uid && Number(candidate.amount) === Number(stored.amount) &&
+    dayGap <= SAME_MOVEMENT_MAX_DAYS &&
+    normalizeDescription(candidate.description) === normalizeDescription(stored.description);
+}
+
+/**
+ * Los movimientos que no estaban guardados. Primero se casan por clave exacta; los que no casan se comparan, uno a
+ * uno, con los guardados que tampoco han casado. Así dos Bizums iguales de verdad (los dos llegan del banco con su
+ * clave) se guardan los dos, y uno que solo ha cambiado de formato o de fecha no se repite.
+ */
+export function selectNewMovements(candidates: NewExpense[], stored: StoredMovement[]): NewExpense[] {
+  const candidateKeys = new Set(candidates.map((candidate) => candidate.transaction_key));
+  const storedKeys = new Set(stored.map((movement) => movement.transaction_key));
+  const unmatchedStored = stored.filter((movement) => !candidateKeys.has(movement.transaction_key));
+  return candidates.filter((candidate) => {
+    if (storedKeys.has(candidate.transaction_key)) return false;
+    const index = unmatchedStored.findIndex((movement) => isSameMovement(candidate, movement));
+    if (index === -1) return true;
+    unmatchedStored.splice(index, 1);
+    return false;
+  });
+}
+
+async function excludeAlreadyImported(
+  db: SupabaseClient,
+  table: "expenses" | "incomes",
+  movements: NewExpense[],
+  dateFrom: string,
+): Promise<NewExpense[]> {
+  if (movements.length === 0) return [];
+  const { data, error } = await db.from(table)
+    .select("transaction_key,account_uid,booking_date,amount,description")
+    .gte("booking_date", dateFrom);
+  if (error) throw new Error(`No se pudieron comprobar los movimientos ya importados: ${error.message}`);
+  return selectNewMovements(movements, data);
 }
 
 /** Gastos e ingresos de los mismos movimientos. Los ingresos tienen la misma forma que los gastos, sin categoría. */
@@ -143,10 +186,13 @@ async function fetchCandidates(
   return { expenses: assignTransactionKeys(expenses), incomes: assignTransactionKeys(incomes) };
 }
 
-async function saveIncomes(db: SupabaseClient, incomes: NewExpense[]): Promise<void> {
-  if (incomes.length === 0) return;
-  // Los ingresos no se clasifican, así que no hace falta filtrar antes los ya importados: se ignoran al guardar.
-  const { error } = await db.from("incomes").upsert(incomes, { onConflict: "transaction_key", ignoreDuplicates: true });
+async function saveIncomes(db: SupabaseClient, incomes: NewExpense[], dateFrom: string): Promise<void> {
+  const newIncomes = await excludeAlreadyImported(db, "incomes", incomes, dateFrom);
+  if (newIncomes.length === 0) return;
+  const { error } = await db.from("incomes").upsert(newIncomes, {
+    onConflict: "transaction_key",
+    ignoreDuplicates: true,
+  });
   if (error) throw new Error(`No se pudieron guardar los ingresos: ${error.message}`);
 }
 
@@ -159,9 +205,10 @@ export async function importRecentExpenses(db: SupabaseClient, now: Date): Promi
     if (!(await hasBankConnections(db))) return 0;
     throw new Error("No hay ninguna conexión con el banco activa. Conéctalo con /conectar_banco.");
   }
-  const { expenses, incomes } = await fetchCandidates(session.accountUids, madridDateDaysAgo(now, IMPORT_WINDOW_DAYS));
-  await saveIncomes(db, incomes);
-  const newExpenses = await excludeAlreadyImported(db, expenses);
+  const dateFrom = madridDateDaysAgo(now, IMPORT_WINDOW_DAYS);
+  const { expenses, incomes } = await fetchCandidates(session.accountUids, dateFrom);
+  await saveIncomes(db, incomes, dateFrom);
+  const newExpenses = await excludeAlreadyImported(db, "expenses", expenses, dateFrom);
   if (newExpenses.length === 0) return 0;
 
   const categories = await categorizeExpenses(newExpenses);

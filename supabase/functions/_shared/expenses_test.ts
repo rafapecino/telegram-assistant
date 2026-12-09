@@ -6,7 +6,9 @@ import {
   type ExpenseCandidate,
   importRecentExpenses,
   maskCardNumbers,
+  normalizeDescription,
   parseCategories,
+  selectNewMovements,
   toExpenseCandidate,
   toIncomeCandidate,
 } from "./expenses.ts";
@@ -155,7 +157,7 @@ Deno.test("la importación guarda también los ingresos de los mismos movimiento
     if (query[0] === 'from("bank_sessions")') {
       return { data: { session_id: "s", account_uids: ["account-1"], valid_until: "2027-01-01T00:00:00+00:00" } };
     }
-    return query.includes('select("transaction_key")') ? { data: [] } : {};
+    return query.some((step) => step.startsWith("select(")) ? { data: [] } : {};
   });
   const respond = (request: Request) =>
     request.url.includes("groq.com")
@@ -164,7 +166,70 @@ Deno.test("la importación guarda también los ingresos de los mismos movimiento
   await withFakeFetch({ ...(await enableBankingEnv()), GROQ_API_KEY: "groq-de-prueba" }, respond, async () => {
     assertEquals(await importRecentExpenses(db, new Date("2026-10-22T06:00:00Z")), 1);
   });
-  const savedIncomes = queries.find((query) => query[0] === 'from("incomes")');
+  const savedIncomes = queries.find((query) => query[0] === 'from("incomes")' && query[1].startsWith("upsert("));
   assertEquals(savedIncomes?.[1].startsWith('upsert([{"account_uid":"account-1","booking_date":"2026-10-20",'), true);
   assertEquals(savedIncomes?.[1].includes('"description":"EMPRESA SL"'), true);
+});
+
+const BIZUM_TO_ANA: BankTransaction = {
+  ...CARD_PAYMENT,
+  booking_date: "2026-10-20",
+  creditor: undefined,
+  remittance_information: ["BIZUM A FAVOR DE ANA GARCIA CONCEPTO Cena"],
+};
+
+function storedBizum(bookingDate: string, transactionKey: string) {
+  return {
+    transaction_key: transactionKey,
+    account_uid: "account-1",
+    booking_date: bookingDate,
+    amount: 12.5,
+    description: "BIZUM A FAVOR DE ANA GARCIA CONCEPTO: Cena",
+  };
+}
+
+Deno.test("la descripción normalizada ignora signos, acentos y mayúsculas", () => {
+  assertEquals(
+    normalizeDescription("Bizum a favor de Ana García  CONCEPTO: Cena"),
+    "BIZUM A FAVOR DE ANA GARCIA CONCEPTO CENA",
+  );
+});
+
+Deno.test("un Bizum que vuelve con otro formato y la fecha movida un día no se guarda otra vez", () => {
+  const [bizum] = assignTransactionKeys([toExpenseCandidate(BIZUM_TO_ANA, "account-1")!]);
+  assertEquals(selectNewMovements([bizum], [storedBizum("2026-10-19", "otra-clave")]), []);
+});
+
+Deno.test("dos Bizums iguales de verdad se guardan los dos aunque el primero ya estuviera", () => {
+  const candidates = assignTransactionKeys(
+    [BIZUM_TO_ANA, BIZUM_TO_ANA].map((t) => toExpenseCandidate(t, "account-1")!),
+  );
+  const stored = [{ ...candidates[0] }];
+  assertEquals(selectNewMovements(candidates, stored), [candidates[1]]);
+});
+
+Deno.test("un movimiento parecido pero a más de dos días o de otro importe sí es nuevo", () => {
+  const [bizum] = assignTransactionKeys([toExpenseCandidate(BIZUM_TO_ANA, "account-1")!]);
+  assertEquals(selectNewMovements([bizum], [storedBizum("2026-10-17", "a")]), [bizum]);
+  assertEquals(selectNewMovements([bizum], [{ ...storedBizum("2026-10-20", "b"), amount: 13 }]), [bizum]);
+});
+
+Deno.test("la importación no repite un Bizum ya guardado con otro formato", async () => {
+  const { db, queries } = fakeDb((query) => {
+    if (query[0] === 'from("bank_sessions")') {
+      return { data: { session_id: "s", account_uids: ["account-1"], valid_until: "2027-01-01T00:00:00+00:00" } };
+    }
+    if (query.some((step) => step.startsWith("select("))) {
+      return { data: query[0] === 'from("expenses")' ? [storedBizum("2026-10-19", "clave-antigua")] : [] };
+    }
+    return {};
+  });
+  const respond = (request: Request) =>
+    request.url.includes("groq.com")
+      ? Response.json({ choices: [{ message: { content: '{"categories": ["Otros"]}' } }] })
+      : Response.json({ transactions: [BIZUM_TO_ANA] });
+  await withFakeFetch({ ...(await enableBankingEnv()), GROQ_API_KEY: "groq-de-prueba" }, respond, async () => {
+    assertEquals(await importRecentExpenses(db, new Date("2026-10-22T06:00:00Z")), 0);
+  });
+  assertEquals(queries.some((query) => query[0] === 'from("expenses")' && query[1].startsWith("upsert(")), false);
 });
