@@ -38,8 +38,8 @@ Bot personal de Telegram que:
   Guárdalo y No. Nunca lo guarda sin que pulses Guárdalo.
 - Conecta y desconecta el banco y la cuenta de Google con comandos (`/conectar_calendario`…) o con lenguaje natural
   ("vuelve a conectar Google"), también desde el chat del panel. Desconectar con lenguaje natural pide confirmación.
-- Cada día a las 8:00 manda un resumen: tiempo, avisos de AEMET, recordatorios y eventos del día, correos
-  importantes sin leer, cumpleaños y lista de la compra.
+- Cada día a las 8:00 manda un resumen de hoy, una línea por tema: cumpleaños (de hoy y de mañana), eventos del
+  calendario, recordatorios, tiempo y avisos de AEMET. Lo que no tiene nada no sale.
 
 Funciona en Supabase (Edge Functions, Postgres y pg_cron). Las frases y las categorías las interpreta
 `openai/gpt-oss-120b`, un modelo open source, a través de Groq, que también transcribe las notas de voz
@@ -205,8 +205,7 @@ Telegram si bajan del precio indicado o, sin precio, si bajan un 5 % o más. Las
 quedan pocas, para no dejar sin ellas a la vigilancia. Desde el chat: «¿dónde está más barata la PS5?», «avísame si
 la PS5 baja de 400 €», «deja de vigilar la PS5». Las tiendas bloquean que se lean sus webs, por eso hace falta SerpApi.
 
-La curiosidad del día es un suceso de un día como hoy, de la Wikipedia en español; sale en el Inicio y al final del
-resumen de la mañana (si Wikipedia falla, el resumen sale sin ella).
+La curiosidad del día es un suceso de un día como hoy, de la Wikipedia en español; sale en el Inicio.
 
 La sección Noticias enseña titulares por temas (destacadas, España, mundo, Madrid, economía, tecnología, ciencia,
 salud, clima, deportes, cultura y gastronomía) desde los RSS públicos de El País, elDiario.es, 20minutos, La

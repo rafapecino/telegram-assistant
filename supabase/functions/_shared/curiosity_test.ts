@@ -1,5 +1,5 @@
 import { assertEquals, assertRejects } from "jsr:@std/assert@1.0.19";
-import { fetchCuriosity, formatCuriosity, parseEvents, pickForDate } from "./curiosity.ts";
+import { fetchCuriosity, parseEvents, pickForDate } from "./curiosity.ts";
 import { withFakeFetch } from "./testing.ts";
 
 const event = (year: number, text: string) => ({
@@ -36,7 +36,8 @@ Deno.test("pide los sucesos del día con un User-Agent propio y los guarda", asy
   const body = { events: [event(1886, "Se inaugura la Estatua de la Libertad en Nueva York, regalo de Francia.")] };
   await withFakeFetch({}, () => Response.json(body), async (requests) => {
     const curiosity = await fetchCuriosity("2026-10-28");
-    assertEquals(formatCuriosity(curiosity).startsWith("🧠 Un día como hoy, en 1886: Se inaugura"), true);
+    assertEquals(curiosity.year, 1886);
+    assertEquals(curiosity.text.startsWith("Se inaugura"), true);
     assertEquals(new URL(requests[0].url).pathname.endsWith("/onthisday/events/10/28"), true);
     assertEquals(requests[0].headers.get("User-Agent")?.startsWith("MiAsistente/1.0"), true);
     await fetchCuriosity("2026-10-28");

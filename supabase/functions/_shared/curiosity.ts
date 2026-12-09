@@ -54,7 +54,3 @@ export async function fetchCuriosity(date: string): Promise<Curiosity> {
   cache.set(date, curiosity);
   return curiosity;
 }
-
-export function formatCuriosity(curiosity: Curiosity): string {
-  return `🧠 Un día como hoy, en ${curiosity.year}: ${curiosity.text}`;
-}

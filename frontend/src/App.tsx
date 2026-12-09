@@ -763,7 +763,7 @@ function MarketsStrip({token,onMore}:{token:string;onMore:()=>void}) {
   return <aside className="markets-strip" aria-label="Mercados">{quotes.map(q=><span key={q.id}><strong>{q.label}</strong> {marketPrice(q)} <MarketChange value={q.changePercent}/></span>)}<button className="text-link" onClick={onMore}>Ver mercados →</button></aside>;
 }
 
-/** Un suceso de un día como hoy, el mismo que en el resumen de la mañana. Si falla, no se enseña. */
+/** Un suceso de un día como hoy. Si falla, no se enseña. */
 function CuriosityCard({token}:{token:string}) {
   const [curiosity,setCuriosity]=useState<Row|null>(null);
   useEffect(()=>{api('curiosity',token).then(setCuriosity).catch(e=>console.error('No se pudo cargar la curiosidad del día',e))},[token]);
