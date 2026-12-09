@@ -20,8 +20,6 @@ const IMPORTANT_SUBJECT_WORDS = [
 ];
 export const IMPORTANT_SUBJECT = `subject:(${IMPORTANT_SUBJECT_WORDS.join(" OR ")})`;
 const SENDER_FILTER = /^[a-z0-9.+_@-]{3,100}$/;
-/** Lo del resumen de la mañana: importantes sin leer que han llegado desde el día anterior. */
-export const MORNING_QUERY = "is:unread is:important newer_than:1d";
 
 /** Formato que el modelo debe devolver cuando el mensaje habla del correo (ver message-intent.ts). */
 export const GMAIL_INTENT_FORMAT =
@@ -212,14 +210,4 @@ export async function replyToGmail(db: SupabaseClient, request: GmailRequest): P
     if (error instanceof GmailPermissionError) return error.message;
     throw error;
   }
-}
-
-/** Para el resumen de la mañana. Sin correos importantes no dice nada. */
-export function morningEmailLines(emails: EmailSummary[], total: number): string[] {
-  if (emails.length === 0) return [];
-  const count = total > emails.length ? total : emails.length;
-  return [
-    `📧 ${count === 1 ? "1 correo importante" : `${count} correos importantes`} sin leer:`,
-    ...emails.map((email) => `• ${email.from}: ${email.subject}`),
-  ];
 }

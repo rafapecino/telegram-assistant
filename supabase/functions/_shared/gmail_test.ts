@@ -1,7 +1,6 @@
 import { assertEquals, assertStringIncludes } from "jsr:@std/assert@1.0.19";
 import {
   formatEmails,
-  morningEmailLines,
   formatFilters,
   IMPORTANT_SUBJECT,
   parseGmailRequest,
@@ -176,12 +175,4 @@ Deno.test("sin Google conectado o sin permiso de Gmail, explica cómo arreglarlo
       "Vuelve a conectar Google con /conectar_calendario",
     );
   });
-});
-
-Deno.test("el resumen de la mañana solo habla del correo si hay importantes sin leer", () => {
-  assertEquals(morningEmailLines([], 0), []);
-  assertEquals(morningEmailLines([{ from: "Ana", subject: "Cena", date: null }], 1), [
-    "📧 1 correo importante sin leer:",
-    "• Ana: Cena",
-  ]);
 });

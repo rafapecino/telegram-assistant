@@ -2,12 +2,9 @@ import type { SupabaseClient } from "npm:@supabase/supabase-js@2.117.3";
 import { loadStoredAlerts, morningAlertLines } from "./aemet.ts";
 import { type Birthday, birthdaysOn, listBirthdays, nameWithAge } from "./birthdays.ts";
 import { type CalendarEvent, isCalendarConnected, listEvents } from "./calendar.ts";
-import { fetchCuriosity, formatCuriosity } from "./curiosity.ts";
 import { errorMessage } from "./env.ts";
-import { MORNING_QUERY, morningEmailLines, searchEmails } from "./gmail.ts";
 import { addDaysToDate, madridClock, madridLocalToUtc } from "./madrid-time.ts";
 import { inventFunnyLine } from "./memory.ts";
-import { listShoppingItems } from "./shopping.ts";
 import { sendTelegramMessage } from "./telegram.ts";
 import { describeWeather, fetchTodayWeather, mainPlace } from "./weather.ts";
 
@@ -15,8 +12,16 @@ export const MORNING_SUMMARY_HOUR = 8;
 
 const longDate = new Intl.DateTimeFormat("es-ES", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 
-function localTime(instant: Date): string {
-  return madridClock(instant).localDateTime.slice(11);
+/** «a las 9:30», y «a la 1:15» para la una. */
+export function atTime(instant: Date): string {
+  const time = madridClock(instant).localDateTime.slice(11).replace(/^0/, "");
+  return `${time.startsWith("1:") ? "a la" : "a las"} ${time}`;
+}
+
+/** Une con punto y coma porque cada elemento ya lleva una coma: «a las 9:30, Daily; a las 12:30, Comida, y …». */
+export function joinItems(items: string[]): string {
+  if (items.length <= 1) return items.join("");
+  return `${items.slice(0, -1).join("; ")}, y ${items[items.length - 1]}`;
 }
 
 // Uno distinto cada día para que no suene a robot; con guasa porque así lo quiere Rafa (que no le llamen Rafita).
@@ -92,15 +97,13 @@ export async function morningGreeting(db: SupabaseClient, today: string): Promis
 
 export function reminderLines(reminders: { text: string; remind_at: string }[]): string[] {
   if (reminders.length === 0) return [];
-  return ["⏰ Recordatorios de hoy:", ...reminders.map((r) => `• ${localTime(new Date(r.remind_at))} ${r.text}`)];
+  return [`⏰ Te recordaré: ${joinItems(reminders.map((r) => `${atTime(new Date(r.remind_at))}, ${r.text}`))}.`];
 }
 
 export function eventLines(events: CalendarEvent[]): string[] {
-  if (events.length === 0) return ["📅 Hoy no tienes nada en el calendario."];
-  return [
-    "📅 Hoy en tu calendario:",
-    ...events.map((event) => `• ${event.start ? localTime(event.start) : "Todo el día"} ${event.title}`),
-  ];
+  if (events.length === 0) return [];
+  const items = events.map((event) => `${event.start ? atTime(event.start) : "todo el día"}, ${event.title}`);
+  return [`📅 Hoy tienes: ${joinItems(items)}.`];
 }
 
 export function birthdayLines(birthdays: Birthday[], today: string): string[] {
@@ -111,11 +114,6 @@ export function birthdayLines(birthdays: Birthday[], today: string): string[] {
       `🎁 Mañana es el cumpleaños de ${nameWithAge(birthday, tomorrow)}.`
     ),
   ];
-}
-
-export function shoppingLines(itemCount: number): string[] {
-  if (itemCount === 0) return [];
-  return [`🛒 Tienes ${itemCount} ${itemCount === 1 ? "cosa" : "cosas"} en la lista de la compra.`];
 }
 
 /** Une las partes que tienen algo que decir, separadas por una línea en blanco. */
@@ -143,36 +141,23 @@ async function todayReminders(db: SupabaseClient, today: string) {
   return data;
 }
 
-/** La curiosidad es un extra: si Wikipedia falla, el resumen sale sin ella y el fallo queda en los logs. */
-async function curiosityLines(today: string): Promise<string[]> {
-  try {
-    return [formatCuriosity(await fetchCuriosity(today))];
-  } catch (error) {
-    console.error("Resumen de la mañana: no se pudo leer la curiosidad del día", error);
-    return [];
-  }
-}
-
+// Primero lo que toca hacer hoy y después el tiempo, una línea por tema: se lee de un vistazo en la notificación.
 export async function buildMorningSummary(db: SupabaseClient, now: Date): Promise<string> {
   const today = madridClock(now).localDate;
   return composeSummary([
     [await morningGreeting(db, today)],
-    await section("el tiempo", async () => [describeWeather(await fetchTodayWeather(await mainPlace()))]),
+    [
+      ...await section("los cumpleaños", async () => birthdayLines(await listBirthdays(db), today)),
+      // Sin calendario conectado no hay nada que decir: no es un fallo.
+      ...await section(
+        "el calendario",
+        async () => await isCalendarConnected(db) ? eventLines(await listEvents(db, today, today)) : [],
+      ),
+      ...await section("los recordatorios", async () => reminderLines(await todayReminders(db, today))),
+      ...await section("el tiempo", async () => [describeWeather(await fetchTodayWeather(await mainPlace()))]),
+    ],
     await section("los avisos de AEMET", async () => morningAlertLines(await loadStoredAlerts(db, now), now)),
-    await section("los recordatorios", async () => reminderLines(await todayReminders(db, today))),
-    // Sin calendario conectado no hay nada que decir: no es un fallo.
-    await section(
-      "el calendario",
-      async () => await isCalendarConnected(db) ? eventLines(await listEvents(db, today, today)) : [],
-    ),
-    await section("el correo", async () => {
-      if (!await isCalendarConnected(db)) return [];
-      const { emails, total } = await searchEmails(db, MORNING_QUERY);
-      return morningEmailLines(emails, total);
-    }),
-    await section("los cumpleaños", async () => birthdayLines(await listBirthdays(db), today)),
-    await section("la lista de la compra", async () => shoppingLines((await listShoppingItems(db)).length)),
-    await curiosityLines(today),
+    ["¡Ponte en marcha!"],
   ]);
 }
 
