@@ -17,6 +17,9 @@ Bot personal de Telegram que:
 - Sigue hábitos diarios: cada noche a las 21:00 pregunta si los has hecho, con botones Sí/No, y lleva la racha. La
   pregunta llega a Telegram y al chat del panel; contestar en uno actualiza el otro, y vale con escribir «sí» o «no».
 - Consulta y crea eventos en Google Calendar ("¿qué tengo mañana?").
+- Lee el calendario del trabajo (Outlook) desde su enlace ICS publicado: sus eventos salen junto a los de Google en la
+  agenda, el resumen de la mañana y el repaso semanal, y avisa por Telegram 15 minutos antes de cada reunión con hora.
+  Solo lectura.
 - Busca en Gmail ("¿tengo algo de Hacienda?") y enseña remitente, asunto y fecha. Solo lee: no envía ni borra.
   No enseña Promociones (salvo las que Gmail marca como importantes), Social ni Foros, ni los remitentes de la
   tabla `email_filters` (un dominio vale también para sus subdominios), salvo si preguntas por un remitente concreto
@@ -82,6 +85,7 @@ ejecutarse sola, añade su tarea en `runJob` (`scheduled-jobs/index.ts`).
    | `AEMET_API_KEY`              | Clave gratuita de opendata.aemet.es (llega por correo)          |
    | `EMT_EMAIL`                  | Cuenta de mobilitylabs.emtmadrid.es, con el correo confirmado   |
    | `EMT_PASSWORD`               | La contraseña de esa cuenta                                     |
+   | `OUTLOOK_CALENDAR_ICS_URL`   | Opcional. Outlook web → Configuración → Calendario → Calendarios compartidos → Publicar un calendario → enlace ICS |
 
 2. En Enable Banking, la aplicación (entorno Production) debe tener como redirect URL
    `https://<ref>.supabase.co/functions/v1/bank-callback`.
@@ -131,7 +135,9 @@ botones necesitan `callback_query`), repite también el paso 6.
 A Groq van el texto de tus mensajes, las notas de voz para transcribirlas, las descripciones de los gastos para
 clasificarlas (y, si preguntas por un sitio que no aparece tal cual, las de ese periodo para reconocerlo) tus notas cuando les haces una pregunta o pides borrar una, y las confirmaciones cortas del bot (lo que se ha apuntado, con sus fechas e importes) para darles un tono más cercano. Los números de tarjeta se ocultan antes
 (`****1234`). A Google van los eventos que creas, las fechas que consultas y las búsquedas de Gmail; el contenido
-de los correos no se lee y a Groq solo llega tu pregunta. A Open-Meteo, solo el nombre de la ciudad; a la EMT y al CRTM, el
+de los correos no se lee y a Groq solo llega tu pregunta. Al calendario de Outlook no se le envía nada: solo se
+descarga su enlace ICS. En el chat del panel, las últimas respuestas (también las que enseñan la agenda, con los
+títulos de las reuniones) van a Groq como contexto del siguiente mensaje; Telegram no guarda la conversación. A Open-Meteo, solo el nombre de la ciudad; a la EMT y al CRTM, el
 número de parada.
 
 Si conectaste Google antes de añadir Gmail, vuelve a escribir `/conectar_calendario` para dar el permiso nuevo.
@@ -185,7 +191,7 @@ avisos salen también arriba de Finanzas. La lupa de la barra superior (o la tec
 recordatorios, eventos de Google Calendar, hábitos, lista de la compra y movimientos, y lleva a la sección de cada
 resultado.
 
-La Agenda junta, por semanas o por meses, los eventos de Google Calendar, los recordatorios (con sus repeticiones) y
+La Agenda junta, por semanas o por meses, los eventos de Google Calendar y de Outlook, los recordatorios (con sus repeticiones) y
 los hábitos de cada día, con icono, color y texto para distinguir cada tipo. En Hábitos se eligen los días en que
 toca cada uno y se ven las últimas cuatro semanas: hecho, no hecho, sin apuntar o descanso. Los días de descanso no
 cuentan como fallo ni rompen la racha; se puede marcar cualquier día de los últimos cuatro meses pulsándolo.

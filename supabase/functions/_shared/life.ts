@@ -3,7 +3,7 @@ import { UserFacingError } from './errors.ts';
 import { isCalendarDate } from './expense-queries.ts';
 import { addDaysToDate, madridClock, madridLocalToUtc } from './madrid-time.ts';
 import { searchEmails, type EmailSummary } from './gmail.ts';
-import { isCalendarConnected, listEvents } from './calendar.ts';
+import { listAllEvents } from './outlook.ts';
 import { sendTelegramMessage } from './telegram.ts';
 
 const euro = (n:number)=>new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'}).format(n);
@@ -111,7 +111,7 @@ export async function weeklyReview(db:SupabaseClient,now:Date){
   db.from('expenses').select('booking_date,amount,category').gte('booking_date',before).lte('booking_date',today).limit(1000).then(r=>{if(r.error)throw r.error;return r.data??[];}),
   db.from('habit_checks').select('done').gte('date',from).lte('date',today).then(r=>{if(r.error)throw r.error;return r.data??[];}),
   rows(db,'birthdays'),rows(db,'debts'),
-  isCalendarConnected(db).then(connected=>connected?listEvents(db,addDaysToDate(today,1),next):null),
+  listAllEvents(db,addDaysToDate(today,1),next),
   db.from('price_drops').select('query,old_price,new_price').gte('observed_at',madridLocalToUtc(from+'T00:00').toISOString()).order('observed_at',{ascending:false}).limit(20).then(r=>{if(r.error)throw r.error;return r.data??[];})
  ]);
  const lines=['📋 Tu repaso semanal',`${from} – ${today}`];

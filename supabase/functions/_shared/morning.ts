@@ -1,10 +1,11 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.117.3";
 import { loadStoredAlerts, morningAlertLines } from "./aemet.ts";
 import { type Birthday, birthdaysOn, listBirthdays, nameWithAge } from "./birthdays.ts";
-import { type CalendarEvent, isCalendarConnected, listEvents } from "./calendar.ts";
+import { type CalendarEvent, CalendarNotConnectedError } from "./calendar.ts";
 import { errorMessage } from "./env.ts";
 import { addDaysToDate, madridClock, madridLocalToUtc } from "./madrid-time.ts";
 import { inventFunnyLine } from "./memory.ts";
+import { listAllEvents } from "./outlook.ts";
 import { sendTelegramMessage } from "./telegram.ts";
 import { describeWeather, fetchTodayWeather, mainPlace } from "./weather.ts";
 
@@ -141,6 +142,16 @@ async function todayReminders(db: SupabaseClient, today: string) {
   return data;
 }
 
+/** Sin ningún calendario conectado no hay nada que decir: no es un fallo. */
+async function todayEvents(db: SupabaseClient, today: string): Promise<CalendarEvent[]> {
+  try {
+    return await listAllEvents(db, today, today);
+  } catch (error) {
+    if (error instanceof CalendarNotConnectedError) return [];
+    throw error;
+  }
+}
+
 // Primero lo que toca hacer hoy y después el tiempo, una línea por tema: se lee de un vistazo en la notificación.
 export async function buildMorningSummary(db: SupabaseClient, now: Date): Promise<string> {
   const today = madridClock(now).localDate;
@@ -148,11 +159,7 @@ export async function buildMorningSummary(db: SupabaseClient, now: Date): Promis
     [await morningGreeting(db, today)],
     [
       ...await section("los cumpleaños", async () => birthdayLines(await listBirthdays(db), today)),
-      // Sin calendario conectado no hay nada que decir: no es un fallo.
-      ...await section(
-        "el calendario",
-        async () => await isCalendarConnected(db) ? eventLines(await listEvents(db, today, today)) : [],
-      ),
+      ...await section("el calendario", async () => eventLines(await todayEvents(db, today))),
       ...await section("los recordatorios", async () => reminderLines(await todayReminders(db, today))),
       ...await section("el tiempo", async () => [describeWeather(await fetchTodayWeather(await mainPlace()))]),
     ],

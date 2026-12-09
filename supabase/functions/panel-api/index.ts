@@ -3,7 +3,8 @@ import { loadFinanceInsightExpenses } from '../_shared/finance-insights.ts';
 import { preparePanelDraft } from '../_shared/panel-drafts.ts';
 import { createAdminClient } from "../_shared/database.ts";
 import { addDaysToDate, madridClock, madridMonthStart } from "../_shared/madrid-time.ts";
-import { listEvents, createEvent, createCalendarLink, disconnectCalendar, isCalendarConnected, parseCalendarRequest } from "../_shared/calendar.ts";
+import { createEvent, createCalendarLink, disconnectCalendar, isCalendarConnected, parseCalendarRequest } from "../_shared/calendar.ts";
+import { listAllEvents } from "../_shared/outlook.ts";
 import { describeGoogleAccount, listBankAccess } from "../_shared/connected-accounts.ts";
 import { deletePersonalData, exportPersonalData, parseCategories, summarizePersonalData } from "../_shared/personal-data.ts";
 import { loadBudgetStatuses, parseBudgetRequest, saveBudget, deleteBudget } from "../_shared/budgets.ts";
@@ -158,7 +159,7 @@ async function readResource(db: ReturnType<typeof createAdminClient>, resource: 
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new UserFacingError("Mes no válido.");
     const [year, number] = month.split("-").map(Number);
     const end = new Date(Date.UTC(year, number, 0)).toISOString().slice(0, 10);
-    return { connected: true, events: await listEvents(db, `${month}-01`, end) };
+    return { connected: true, events: await listAllEvents(db, `${month}-01`, end) };
   }
   return NOT_FOUND;
 }

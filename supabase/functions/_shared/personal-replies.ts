@@ -16,8 +16,8 @@ import {
   createEvent,
   describeCreatedEvent,
   formatEvents,
-  listEvents,
 } from "./calendar.ts";
+import { listAllEvents } from "./outlook.ts";
 import {
   applyConnectionButton,
   type ConnectionRequest,
@@ -147,7 +147,7 @@ async function replyToHabit(db: SupabaseClient, request: HabitRequest, today: st
 
 async function describeEvents(db: SupabaseClient, dateFrom: string, dateTo: string): Promise<string> {
   try {
-    return formatEvents(await listEvents(db, dateFrom, dateTo));
+    return formatEvents(await listAllEvents(db, dateFrom, dateTo));
   } catch (error) {
     // Sin calendario conectado se enseña igualmente lo demás.
     if (!(error instanceof CalendarNotConnectedError)) throw error;

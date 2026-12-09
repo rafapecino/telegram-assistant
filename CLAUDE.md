@@ -86,7 +86,8 @@ la capacidad a `CAPABILITIES` en `assistant.ts` y escribe su `*_test.ts`. Si deb
 
 ### Tareas programadas
 
-`pg_cron` llama cada minuto a `reminders` y cada hora a `hourly`. Las horas se comprueban en hora de Madrid dentro de
+`pg_cron` llama cada minuto a `reminders` (recordatorios y aviso de las reuniones de Outlook 15 minutos antes) y cada
+hora a `hourly`. Las horas se comprueban en hora de Madrid dentro de
 la función (`madridClock`), así el cambio de horario no las desplaza:
 
 | Hora (Madrid) | Tarea |
@@ -165,6 +166,7 @@ Algunos ficheros ya no cumplen `deno fmt` (`calendar.ts`); no los reformatees en
 |---|---|---|
 | Groq | `openai/gpt-oss-120b` (intenciones y chat), `whisper-large-v3-turbo` (voz) | `askGroqForJson` devuelve JSON sin validar |
 | Enable Banking | Movimientos del banco | El permiso caduca; se renueva con `/conectar_banco` |
+| Outlook (ICS) | Calendario del trabajo, solo lectura (`outlook.ts`) | Enlace publicado en `OUTLOOK_CALENDAR_ICS_URL`; sin él, todo sigue solo con Google. Se lee cada minuto para los avisos: antes de convertir zonas horarias se descarta por fecha local, porque el ICS trae todo el histórico. Si falla, el error llega por Telegram como mucho una vez por hora |
 | Google OAuth | Calendar (lectura y escritura) y Gmail (solo lectura) | La app de OAuth debe estar «En producción» o el acceso caduca a los 7 días |
 | Open-Meteo | Previsión del tiempo | Da 503 a las horas en punto; hay reintentos |
 | AEMET | Avisos meteorológicos de Madrid | Clave gratuita con límite por minuto y por día: se consulta solo a las 8:00 y a las 14:00. Solo cuentan las zonas de `MY_ZONES` (`aemet.ts`): 722802 Metropolitana y Henares (Madrid capital) y 722803 Sur, Vegas y Oeste (Villanueva de la Cañada) |
