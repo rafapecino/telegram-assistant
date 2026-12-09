@@ -5,7 +5,8 @@
     "jsr:@std/internal@^1.0.12": "1.0.14",
     "jsr:@std/streams@1.0.9": "1.0.9",
     "npm:@supabase/supabase-js@2.117.3": "2.117.3",
-    "npm:fast-xml-parser@4.5.0": "4.5.0"
+    "npm:fast-xml-parser@4.5.0": "4.5.0",
+    "npm:ical.js@2.2.1": "2.2.1"
   },
   "jsr": {
     "@std/assert@1.0.19": {
@@ -73,6 +74,9 @@
         "strnum"
       ],
       "bin": true
+    },
+    "ical.js@2.2.1": {
+      "integrity": "sha512-yK/UlPbEs316igb/tjRgbFA8ZV75rCsBJp/hWOatpyaPNlgw0dGDmU+FoicOcwX4xXkeXOkYiOmCqNPFpNPkQg=="
     },
     "iceberg-js@0.8.1": {
       "integrity": "sha512-1dhVQZXhcHje7798IVM+xoo/1ZdVfzOMIc8/rgVSijRK38EDqOJoGula9N/8ZI5RD8QTxNQtK/Gozpr+qUqRRA=="

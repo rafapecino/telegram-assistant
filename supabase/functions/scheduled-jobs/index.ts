@@ -8,6 +8,7 @@ import { importRecentExpenses } from "../_shared/expenses.ts";
 import { askHabits, HABIT_QUESTION_HOUR } from "../_shared/habits.ts";
 import { madridClock } from "../_shared/madrid-time.ts";
 import { MORNING_SUMMARY_HOUR, sendMorningSummary } from "../_shared/morning.ts";
+import { sendMeetingAlerts } from "../_shared/outlook.ts";
 import { checkPriceWatches, PRICE_CHECK_HOUR } from "../_shared/prices.ts";
 import { sendDueReminders } from "../_shared/reminders.ts";
 import { sendTelegramMessage, setTelegramWebhook } from "../_shared/telegram.ts";
@@ -49,6 +50,14 @@ async function priceWatches(db: SupabaseClient, now: Date): Promise<string> {
   return `Enviados ${await checkPriceWatches(db, now)} avisos de precios`;
 }
 
+async function dueReminders(db: SupabaseClient, now: Date): Promise<string> {
+  return `Enviados ${await sendDueReminders(db, now)} recordatorios`;
+}
+
+async function meetingAlerts(_db: SupabaseClient, now: Date): Promise<string> {
+  return `Enviados ${await sendMeetingAlerts(now)} avisos de reuniones`;
+}
+
 async function habitQuestions(db: SupabaseClient, now: Date): Promise<string> {
   return `Preguntados ${await askHabits(db, now)} hábitos`;
 }
@@ -86,7 +95,8 @@ async function runHourlyJobs(db: SupabaseClient, now: Date): Promise<string> {
 async function runJob(db: SupabaseClient, job: string, now: Date): Promise<string> {
   switch (job) {
     case "reminders":
-      return `Enviados ${await sendDueReminders(db, now)} recordatorios`;
+      // Por separado: si Outlook falla, los recordatorios se mandan igual.
+      return runAll(db, now, [dueReminders, meetingAlerts]);
     case "hourly":
       return runHourlyJobs(db, now);
     case "import-expenses":
