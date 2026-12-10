@@ -114,6 +114,13 @@ await check('«Añadir…» ya no tiene la pestaña Nota', async () => {
   await page.close();
 });
 
+await check('«Tareas sin hora» sale una sola vez en Recordatorios', async () => {
+  const page = await openPanel('/?section=recordatorios');
+  await page.getByRole('group', {name: 'Periodo de tareas'}).waitFor();
+  assert.equal(await page.getByText('Tareas sin hora', {exact: true}).count(), 1);
+  await page.close();
+});
+
 await browser.close();
 await server.close();
 if (failed) process.exit(1);
