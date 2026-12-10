@@ -657,6 +657,7 @@ function SearchDialog({token,onClose,goTo}:{token:string;onClose:()=>void;goTo:(
   const groups:{title:string;items:SearchTarget[]}[]=results?[
     {title:'Recordatorios',items:results.reminders.map((r:Row)=>({section:'reminders',label:r.text,detail:dateTime(r.remind_at),Icon:Bell}))},
     {title:'Eventos',items:results.events.map((e:Row)=>({section:'calendar',label:e.title,detail:e.start?dateTime(e.start):`${e.date} · Todo el día`,Icon:CalendarDays}))},
+    {title:'Cumpleaños',items:(results.birthdays??[]).map((b:Row)=>({section:'birthdays',label:b.name,detail:`${b.day} de ${new Intl.DateTimeFormat('es-ES',{month:'long'}).format(new Date(2024,b.month-1,1))}`,Icon:Cake}))},
     {title:'Hábitos',items:results.habits.map((h:Row)=>({section:'habits',label:h.name,detail:'Hábito',Icon:Flame}))},
     {title:'Lista de la compra',items:results.shopping.map((i:Row)=>({section:'shopping_items',label:i.text,detail:'Por comprar',Icon:ShoppingBasket}))},
     {title:'Notas',items:(results.notes??[]).map((n:Row)=>({section:'notes',label:n.text,detail:dateTime(n.created_at),Icon:FileText}))},

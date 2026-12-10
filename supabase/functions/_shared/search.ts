@@ -1,5 +1,5 @@
-// Búsqueda de movimientos (Finanzas) y búsqueda global del panel: recordatorios, eventos, hábitos, compra y
-// movimientos.
+// Búsqueda de movimientos (Finanzas) y búsqueda global del panel: recordatorios, eventos, cumpleaños, hábitos,
+// compra y movimientos.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.117.3";
 import { CalendarNotConnectedError, type CalendarEvent, listEvents } from "./calendar.ts";
 import { UserFacingError } from "./errors.ts";
@@ -99,6 +99,7 @@ const GLOBAL_LIMIT = 8;
 export interface GlobalResults {
   reminders: { id: number; text: string; remind_at: string }[];
   events: CalendarEvent[];
+  birthdays: { id: number; name: string; month: number; day: number }[];
   habits: { id: number; name: string }[];
   shopping: { id: number; text: string }[];
   notes: { id: number; text: string; created_at: string }[];
@@ -113,23 +114,33 @@ async function searchColumn<T>(db: SupabaseClient, table: string, columns: strin
   return data as unknown as T[];
 }
 
+/** Minúsculas y sin acentos, para que «pablo» encuentre «Pablo» y «jose» encuentre «José». */
+function foldText(text: string): string {
+  return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+}
+
+/**
+ * Google busca el texto también en la descripción y en los invitados: un evento sin «pablo» en el título salía al
+ * buscar «pablo». Solo cuentan los que lo llevan en el título, que es lo que se ve en los resultados.
+ */
 async function searchEvents(db: SupabaseClient, text: string, today: string): Promise<CalendarEvent[]> {
   const events = await listEvents(db, addDaysToDate(today, -365), addDaysToDate(today, 365), text);
-  return events.slice(0, GLOBAL_LIMIT);
+  return events.filter((event) => foldText(event.title).includes(foldText(text))).slice(0, GLOBAL_LIMIT);
 }
 
 export async function searchEverything(db: SupabaseClient, raw: string | null, today: string): Promise<GlobalResults> {
   const text = validText(raw);
   if (text.length < 2) throw new UserFacingError("Escribe al menos dos letras para buscar.");
-  const [reminders, habits, shopping, notes, movements, events] = await Promise.all([
+  const [reminders, birthdays, habits, shopping, notes, movements, events] = await Promise.all([
     searchColumn<GlobalResults["reminders"][number]>(db, "reminders", "id,text,remind_at", "text", text),
+    searchColumn<GlobalResults["birthdays"][number]>(db, "birthdays", "id,name,month,day", "name", text),
     searchColumn<GlobalResults["habits"][number]>(db, "habits", "id,name", "name", text),
     searchColumn<GlobalResults["shopping"][number]>(db, "shopping_items", "id,text", "text", text),
     searchColumn<GlobalResults["notes"][number]>(db, "notes", "id,text,created_at", "text", text),
     searchMovements(db, { text, category: "", from: null, to: null }, GLOBAL_LIMIT),
     searchEvents(db, text, today).then((found) => ({ found }), (error: unknown) => ({ error })),
   ]);
-  const results: GlobalResults = { reminders, habits, shopping, notes, movements, events: [] };
+  const results: GlobalResults = { reminders, birthdays, habits, shopping, notes, movements, events: [] };
   if ("found" in events) results.events = events.found;
   else if (!(events.error instanceof CalendarNotConnectedError)) {
     console.error("No se pudo buscar en el calendario:", events.error);

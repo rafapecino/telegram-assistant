@@ -67,7 +67,7 @@ Deno.test("la búsqueda global mira en todo y sin Google conectado no falla", as
   assertEquals(results.events, []);
   assertEquals(results.eventsProblem, undefined);
   const tables = queries.map((query) => query[0]);
-  for (const table of ["reminders", "habits", "shopping_items", "notes", "expenses", "incomes"]) {
+  for (const table of ["reminders", "birthdays", "habits", "shopping_items", "notes", "expenses", "incomes"]) {
     assertEquals(tables.includes(`from("${table}")`), true, table);
   }
   await assertRejects(() => searchEverything(db, "a", TODAY), Error, "dos letras");
@@ -95,5 +95,25 @@ Deno.test("los eventos se buscan en Google con el texto", async () => {
     await searchEverything(db, "dentista", TODAY);
     const calendar = new URL(requests.find((request) => request.url.includes("/events"))!.url);
     assertEquals(calendar.searchParams.get("q"), "dentista");
+  });
+});
+
+Deno.test("buscar «pablo» encuentra su cumpleaños y no un evento que solo lo nombra en la descripción", async () => {
+  const { db } = fakeDb((query) => {
+    if (query[0] === 'from("google_connections")') return { data: { refresh_token: "r" } };
+    if (query[0] === 'from("birthdays")') return { data: [{ id: 3, name: "Pablo Ruiz", month: 3, day: 12 }] };
+    return { data: [] };
+  });
+  const google = (request: Request) =>
+    request.url.includes("oauth2") ? Response.json({ access_token: "a" }) : Response.json({
+      items: [
+        { summary: "Formación con la agencia", description: "Con Pablo", start: { date: "2026-01-22" } },
+        { summary: "Cena con Pablo", start: { date: "2026-01-23" } },
+      ],
+    });
+  await withFakeFetch({ GOOGLE_CLIENT_ID: "c", GOOGLE_CLIENT_SECRET: "s" }, google, async () => {
+    const results = await searchEverything(db, "pablo", TODAY);
+    assertEquals(results.birthdays, [{ id: 3, name: "Pablo Ruiz", month: 3, day: 12 }]);
+    assertEquals(results.events.map((event) => event.title), ["Cena con Pablo"]);
   });
 });
