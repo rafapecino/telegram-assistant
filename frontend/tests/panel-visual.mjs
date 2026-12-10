@@ -91,7 +91,7 @@ await check('con 90 días, la gráfica, la carga y el filtro «Desde» empiezan 
   const request = page.waitForRequest((r) => r.url().includes('resource=dashboard') && r.url().includes('from=2026-09-11'));
   await page.getByRole('button', {name: '90 días'}).click();
   await request;
-  assert.match(await page.locator('.bar-slot').first().getAttribute('title'), /^2026-09-11 – /);
+  assert.match(await page.locator('.bar-slot').first().getAttribute('title'), /^11 de septiembre de 2026 – /);
   assert.equal(await page.getByLabel('Desde').inputValue(), '2026-09-11');
   await page.close();
 });
@@ -119,6 +119,15 @@ await check('«Tareas sin hora» sale una sola vez en Recordatorios', async () =
   await page.getByRole('group', {name: 'Periodo de tareas'}).waitFor();
   assert.equal(await page.getByText('Tareas sin hora', {exact: true}).count(), 1);
   await page.close();
+});
+
+await check('Peso y Finanzas enseñan las fechas en español, no en ISO', async () => {
+  for (const [path, text] of [['/?section=peso', '3 de diciembre de 2026'], ['/?section=finanzas', '3 de diciembre de 2026']]) {
+    const page = await openPanel(path);
+    await page.locator('main').getByText(text).first().waitFor();
+    assert.ok(!(await page.locator('main').innerText()).includes('2026-12-03'), `${path} todavía enseña 2026-12-03`);
+    await page.close();
+  }
 });
 
 await browser.close();
