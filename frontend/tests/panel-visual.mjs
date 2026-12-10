@@ -1,0 +1,79 @@
+// Prueba del panel en un navegador de verdad (Chromium), con el backend simulado y datos inventados.
+// Uso: npm run test:visual
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {fileURLToPath} from 'node:url';
+import {createServer} from 'vite';
+
+// Playwright no es dependencia del panel: se usa el que ya trae el entorno (no hay que instalarlo).
+const {chromium} = createRequire(import.meta.url)('playwright');
+
+const API_HOST = 'http://supabase.test';
+process.env.VITE_SUPABASE_URL = API_HOST;
+process.env.VITE_SUPABASE_PUBLISHABLE_KEY = 'clave-de-prueba';
+
+const TODAY = '2026-12-09';
+const DATA = {
+  expenses: [{id: 1, booking_date: '2026-12-03', amount: '7.40', description: 'EXPENDEDURIA 16', category: 'Otros', currency: 'EUR'}],
+  incomes: [], budgets: [], reminders: [], shopping_items: [], habits: [], habit_checks: [], memory: {content: ''},
+  birthdays: [{id: 1, name: 'Lucía Prueba', month: 12, day: 11, year: null}],
+  weight_entries: [{id: 1, date: '2026-12-03', kg: '80.5'}],
+  calendar: {connected: true, events: [{title: 'Reunión inventada', start: `${TODAY}T10:00:00Z`, date: TODAY}]},
+  bank_connection: {connected: true}, weather: [{place: 'Madrid', days: [{date: TODAY, code: 1, min: 2, max: 12, description: 'Despejado'}]}],
+  weather_alerts: [], debt_settlements: [],
+};
+
+const server = await createServer({root: fileURLToPath(new URL('..', import.meta.url)), logLevel: 'error', server: {port: 5199, strictPort: true}});
+await server.listen();
+const browser = await chromium.launch();
+let failed = false;
+
+/** El panel con sesión iniciada; `dashboard` decide cuándo y qué responde la carga inicial. */
+async function openPanel(path, dashboard = async () => DATA) {
+  const page = await browser.newPage({viewport: {width: 1280, height: 900}, timezoneId: 'Europe/Madrid'});
+  await page.clock.install({time: new Date(`${TODAY}T09:00:00Z`)});
+  await page.clock.resume();
+  await page.addInitScript(() => localStorage.setItem('sb-supabase-auth-token', JSON.stringify({
+    access_token: 'token-de-prueba', refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: 4102444800,
+    user: {id: 'usuario-de-prueba', aud: 'authenticated', role: 'authenticated', email: 'prueba@example.invalid'},
+  })));
+  await page.route(`${API_HOST}/**`, async (route) => {
+    const url = new URL(route.request().url());
+    const resource = url.searchParams.get('resource');
+    if (resource === 'dashboard') {
+      const data = await dashboard();
+      return route.fulfill({json: Object.fromEntries(Object.entries(data).map(([key, value]) => [key, {data: value}]))});
+    }
+    return route.fulfill({json: resource === 'greeting' ? {text: 'Hola'} : []});
+  });
+  await page.goto(`http://localhost:5199${path}`);
+  return page;
+}
+
+async function check(name, run) {
+  try {
+    await run();
+    console.log(`PASS: ${name}`);
+  } catch (error) {
+    failed = true;
+    console.log(`FAIL: ${name}\n  ${error.message.split('\n')[0]}`);
+  }
+}
+
+await check('Tiempo enseña «Cargando…» y no un error mientras llega la previsión', async () => {
+  let release;
+  const pending = new Promise((resolve) => { release = resolve; });
+  const page = await openPanel('/?section=tiempo', () => pending.then(() => DATA));
+  await page.getByText('Previsión de los próximos 7 días').waitFor();
+  await page.waitForTimeout(300);
+  const text = await page.locator('main').innerText();
+  assert.ok(!text.includes('No he podido consultar'), 'sale el error mientras carga');
+  assert.ok(text.includes('Cargando'), 'no dice que está cargando');
+  release();
+  await page.getByText('Despejado').waitFor();
+  await page.close();
+});
+
+await browser.close();
+await server.close();
+if (failed) process.exit(1);

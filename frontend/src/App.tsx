@@ -240,10 +240,11 @@ function TodayWeather({forecasts,alerts,goTo,date=todayInMadrid()}:{forecasts:Ro
   </SectionLink>{alerts.length>0&&<SectionLink target="weather" goTo={goTo} className="today-weather-alert"><AlertTriangle size={16} aria-hidden="true"/>{alerts.length===1?'Hay un aviso meteorológico':'Hay avisos meteorológicos'} · Ver detalles</SectionLink>}</div>;
 }
 
-function WeatherSection({forecasts,alerts}:{forecasts?:Row[];alerts?:Row[]}) {
+// Sin datos aún puede ser que estén llegando o que haya fallado: mientras carga no se enseña el error.
+function WeatherSection({forecasts,alerts,isLoading}:{forecasts?:Row[];alerts?:Row[];isLoading:boolean}) {
   return <>
-    <Card title="Avisos de AEMET">{alerts?alerts.length?alerts.map(a=><div className="list-row" key={a.id}><span className="row-symbol peach"><AlertTriangle size={17}/></span><span className="row-main"><strong>{ALERT_LEVEL_EMOJI[a.level]} {a.event}</strong><small>{a.zone} · {dateTime(a.onset)} – {dateTime(a.expires)}</small></span></div>):<Empty>Sin avisos en Madrid ni en Villanueva de la Cañada.</Empty>:<Empty>No he podido consultar los avisos de AEMET.</Empty>}</Card>
-    {forecasts?<div className="two-cols">{forecasts.map(f=><Card key={f.place} title={f.place}>{f.days.map((day:Row)=><div className="list-row" key={day.date}><span className="row-symbol warm weather-emoji">{weatherEmoji(day.code)}</span><span className="row-main"><strong>{dayLabel(day.date)}</strong><small>{day.description}{rainText(day)}</small></span><strong className="weather-temps">{Math.round(day.min)}° / {Math.round(day.max)}°</strong></div>)}</Card>)}</div>:<Card title="Previsión"><Empty>No he podido consultar la previsión.</Empty></Card>}
+    <Card title="Avisos de AEMET">{alerts?alerts.length?alerts.map(a=><div className="list-row" key={a.id}><span className="row-symbol peach"><AlertTriangle size={17}/></span><span className="row-main"><strong>{ALERT_LEVEL_EMOJI[a.level]} {a.event}</strong><small>{a.zone} · {dateTime(a.onset)} – {dateTime(a.expires)}</small></span></div>):<Empty>Sin avisos en Madrid ni en Villanueva de la Cañada.</Empty>:<Empty>{isLoading?'Cargando los avisos…':'No he podido consultar los avisos de AEMET.'}</Empty>}</Card>
+    {forecasts?<div className="two-cols">{forecasts.map(f=><Card key={f.place} title={f.place}>{f.days.map((day:Row)=><div className="list-row" key={day.date}><span className="row-symbol warm weather-emoji">{weatherEmoji(day.code)}</span><span className="row-main"><strong>{dayLabel(day.date)}</strong><small>{day.description}{rainText(day)}</small></span><strong className="weather-temps">{Math.round(day.min)}° / {Math.round(day.max)}°</strong></div>)}</Card>)}</div>:<Card title="Previsión"><Empty>{isLoading?'Cargando la previsión…':'No he podido consultar la previsión.'}</Empty></Card>}
   </>;
 }
 
@@ -970,7 +971,7 @@ export function App(){
   {section==='habits'&&<HabitsSection habits={rows('habits')} checks={rows('habit_checks')} action={action}/>}
   {section==='weight'&&<WeightSection entries={rows('weight_entries')} save={payload=>action('weight_entries','POST',payload)} remove={id=>void action('weight_entries','DELETE',undefined,{id:String(id)})}/>}
   {section==='calendar'&&<AgendaSection token={token} reminders={rows('reminders')} habits={rows('habits')} checks={rows('habit_checks')} calendar={data.calendar} saveEvent={payload=>action('calendar','POST',payload,undefined,'Evento creado en tu calendario.')} goToSettings={()=>setSection('settings')}/>}
-  {section==='weather'&&<WeatherSection forecasts={Array.isArray(data.weather)?data.weather:undefined} alerts={Array.isArray(data.weather_alerts)?data.weather_alerts:undefined}/>}
+  {section==='weather'&&<WeatherSection forecasts={Array.isArray(data.weather)?data.weather:undefined} alerts={Array.isArray(data.weather_alerts)?data.weather_alerts:undefined} isLoading={loading}/>}
   {section==='news'&&<NewsSection token={token}/>}
   {section==='markets'&&<MarketsSection token={token}/>}
   {section==='prices'&&<PricesSection token={token}/>}

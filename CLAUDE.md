@@ -113,6 +113,7 @@ cd frontend && npm ci
 npm test            # node --test tests/*.test.mjs (Node ≥ 22.18)
 npm run test:ui     # interfaz con jsdom y datos ficticios
 npm run test:life   # tareas, deudas y objetivos
+npm run test:visual # panel en Chromium con el backend simulado (Playwright del entorno)
 npm run build       # tsc --noEmit + vite build
 ```
 
