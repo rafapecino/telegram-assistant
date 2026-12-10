@@ -1,6 +1,7 @@
 import { reconcileDebts, sendLifeWeeklyReview } from "../_shared/life.ts";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.117.3";
 import { refreshWeatherAlerts, sendMiddayAlerts } from "../_shared/aemet.ts";
+import { BALANCE_HOURS, refreshBankBalances } from "../_shared/bank-balance.ts";
 import { checkBudgetAlerts } from "../_shared/budgets.ts";
 import { createAdminClient, functionUrl, getInternalSecret } from "../_shared/database.ts";
 import { errorMessage } from "../_shared/env.ts";
@@ -31,6 +32,10 @@ async function importAndSummarize(db: SupabaseClient, now: Date): Promise<string
   try { result = await importAndCheckBudgets(db, now); } catch (error) { console.error("Importación para repaso", error); }
   await sendLifeWeeklyReview(db, now);
   return `${result}, y enviado el resumen`;
+}
+
+async function bankBalances(db: SupabaseClient, now: Date): Promise<string> {
+  return `Actualizado el saldo de ${await refreshBankBalances(db, now)} cuentas`;
 }
 
 async function morningSummary(db: SupabaseClient, now: Date): Promise<string> {
@@ -87,6 +92,7 @@ async function runHourlyJobs(db: SupabaseClient, now: Date): Promise<string> {
   if (clock.hour === MIDDAY_ALERTS_HOUR) tasks.push(middayAlerts);
   if (clock.hour === DAILY_IMPORT_HOUR) tasks.push(importAndCheckBudgets);
   if (clock.isSunday && clock.hour === WEEKLY_SUMMARY_HOUR) tasks.push(importAndSummarize);
+  if (BALANCE_HOURS.includes(clock.hour)) tasks.push(bankBalances);
   if (clock.hour === HABIT_QUESTION_HOUR) tasks.push(habitQuestions);
   if (clock.hour === PRICE_CHECK_HOUR) tasks.push(priceWatches);
   return await runAll(db, now, tasks);
@@ -101,6 +107,8 @@ async function runJob(db: SupabaseClient, job: string, now: Date): Promise<strin
       return runHourlyJobs(db, now);
     case "import-expenses":
       return importAndCheckBudgets(db, now);
+    case "bank-balance":
+      return bankBalances(db, now);
     case "weekly-summary":
       return importAndSummarize(db, now);
     case "morning-summary":

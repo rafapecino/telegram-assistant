@@ -18,6 +18,7 @@ import { parseWeightRequest, saveWeight } from "../_shared/weight.ts";
 import { transcribeAudio } from "../_shared/groq.ts";
 import { inventFunnyLine, loadMemory, saveMemory } from "../_shared/memory.ts";
 import { loadStoredAlerts } from "../_shared/aemet.ts";
+import { loadBankBalance } from "../_shared/bank-balance.ts";
 import { loadNews, NEWS_TOPICS } from "../_shared/news.ts";
 import { fetchCuriosity } from "../_shared/curiosity.ts";
 import { fetchQuotes, followAsset, loadWatchlist, type MarketKind, unfollowAsset } from "../_shared/markets.ts";
@@ -95,6 +96,7 @@ const NOT_FOUND = Symbol("recurso no encontrado");
 const DASHBOARD_RESOURCES = [
   "expenses", "incomes", "budgets", "reminders", "shopping_items", "birthdays", "habits", "habit_checks",
   "weight_entries", "calendar", "bank_connection", "memory", "weather", "weather_alerts", "debt_settlements",
+  "bank_balance",
 ];
 async function readResource(db: ReturnType<typeof createAdminClient>, resource: string, params: URLSearchParams, now: Date, today: string): Promise<unknown> {
   if (resource === "expenses" || resource === "incomes") {
@@ -124,6 +126,7 @@ async function readResource(db: ReturnType<typeof createAdminClient>, resource: 
     return await loadStoredAlerts(db, now);
   }
   if (resource === "bank_connection") return { connected: await hasBankConnections(db) };
+  if (resource === "bank_balance") return await loadBankBalance(db);
   // Ajustes: se piden al abrir la sección, no con el resto, porque consultan a Google.
   if (resource === "connected_accounts") {
     return { google: await describeGoogleAccount(db), bank: await listBankAccess(db) };
