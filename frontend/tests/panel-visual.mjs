@@ -130,6 +130,24 @@ await check('Peso y Finanzas enseñan las fechas en español, no en ISO', async 
   }
 });
 
+await check('«Añadir…» no se mueve en vertical al cambiar de pestaña', async () => {
+  const page = await openPanel('/?section=recordatorios');
+  await page.getByRole('button', {name: /Añadir/}).first().click();
+  const dialog = page.locator('dialog[open]');
+  const types = page.getByRole('group', {name: 'Qué quieres añadir'});
+  const tops = [];
+  for (const name of ['Recordatorio', 'Hábito', 'Gasto', 'Evento']) {
+    await types.getByRole('button', {name}).click();
+    tops.push(Math.round((await dialog.boundingBox()).y));
+  }
+  assert.deepEqual(new Set(tops).size, 1, `la parte de arriba cambia: ${tops.join(', ')}`);
+  // Anclado arriba, no debe salirse por abajo ni en un móvil.
+  await page.setViewportSize({width: 390, height: 700});
+  const box = await dialog.boundingBox();
+  assert.ok(box.y >= 0 && box.y + box.height <= 700, `se sale de la pantalla: ${box.y} + ${box.height}`);
+  await page.close();
+});
+
 await browser.close();
 await server.close();
 if (failed) process.exit(1);
