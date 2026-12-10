@@ -49,7 +49,10 @@ export async function refreshBankBalances(db: SupabaseClient, now: Date): Promis
   if (!session) return 0;
   const rows = [];
   for (const accountUid of session.accountUids) {
-    rows.push({ account_uid: accountUid, ...pickAccountBalance(await fetchBalances(accountUid)), fetched_at: now });
+    const balances = await fetchBalances(accountUid);
+    // Solo los nombres, sin importes: sirven para ver qué saldos da el banco si falta alguno en el panel.
+    console.log(`Tipos de saldo del banco: ${balances.map((balance) => balance.balance_type).join(", ") || "ninguno"}`);
+    rows.push({ account_uid: accountUid, ...pickAccountBalance(balances), fetched_at: now });
   }
   // Se borran todas para que no quede el saldo de una cuenta que ya no está conectada.
   const { error: deleteError } = await db.from("bank_balances").delete().neq("account_uid", "");

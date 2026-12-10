@@ -166,6 +166,20 @@ await check('Finanzas y el Inicio enseñan el saldo que da el banco, no la suma 
   await home.close();
 });
 
+await check('si el banco solo da el saldo sin retenciones, la tarjeta lo dice', async () => {
+  const onlyBooked = async () => ({...DATA, bank_balance: {available: null, booked: 114.3, fetchedAt: `${TODAY}T13:00:00Z`}});
+  const finances = await openPanel('/?section=finanzas', onlyBooked);
+  const tile = finances.locator('.account-balance');
+  await tile.waitFor();
+  assert.match((await tile.innerText()).replaceAll('\u00a0', ' '), /^Saldo sin retenciones\s+114,30 €/);
+  await finances.close();
+  const home = await openPanel('/', onlyBooked);
+  const card = home.locator('.overview-metrics').getByRole('link', {name: /Finanzas/});
+  await card.waitFor();
+  assert.match((await card.innerText()).replaceAll('\u00a0', ' '), /114,30 €\s+Saldo sin retenciones/);
+  await home.close();
+});
+
 await browser.close();
 await server.close();
 if (failed) process.exit(1);
