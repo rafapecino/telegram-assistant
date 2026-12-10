@@ -233,3 +233,27 @@ Deno.test("la importación no repite un Bizum ya guardado con otro formato", asy
   });
   assertEquals(queries.some((query) => query[0] === 'from("expenses")' && query[1].startsWith("upsert(")), false);
 });
+
+Deno.test("la importación apunta en el registro cuántos movimientos llegan de cada estado, sin importes", async () => {
+  const { db } = fakeDb((query) => {
+    if (query[0] === 'from("bank_sessions")') {
+      return { data: { session_id: "s", account_uids: ["account-1"], valid_until: "2027-01-01T00:00:00+00:00" } };
+    }
+    return query.some((step) => step.startsWith("select(")) ? { data: [] } : {};
+  });
+  const respond = (request: Request) =>
+    request.url.includes("groq.com")
+      ? Response.json({ choices: [{ message: { content: '{"categories": ["Supermercado", "Otros"]}' } }] })
+      : Response.json({ transactions: [CARD_PAYMENT, { ...CARD_PAYMENT, status: "PDNG" }, CARD_PAYMENT] });
+  const logged: string[] = [];
+  const originalLog = console.log;
+  console.log = (message: string) => logged.push(message);
+  try {
+    await withFakeFetch({ ...(await enableBankingEnv()), GROQ_API_KEY: "groq-de-prueba" }, respond, async () => {
+      await importRecentExpenses(db, new Date("2026-10-22T06:00:00Z"));
+    });
+  } finally {
+    console.log = originalLog;
+  }
+  assertEquals(logged, ["Estados de los movimientos del banco: BOOK 2, PDNG 1"]);
+});

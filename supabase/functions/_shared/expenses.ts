@@ -171,6 +171,12 @@ async function excludeAlreadyImported(
   return selectNewMovements(movements, data);
 }
 
+function countStatuses(transactions: BankTransaction[]): string {
+  const counts = new Map<string, number>();
+  for (const { status } of transactions) counts.set(status, (counts.get(status) ?? 0) + 1);
+  return [...counts].map(([status, count]) => `${status} ${count}`).join(", ") || "ninguno";
+}
+
 /** Gastos e ingresos de los mismos movimientos. Los ingresos tienen la misma forma que los gastos, sin categoría. */
 async function fetchCandidates(
   accountUids: string[],
@@ -179,7 +185,10 @@ async function fetchCandidates(
   const expenses: ExpenseCandidate[] = [];
   const incomes: ExpenseCandidate[] = [];
   for (const accountUid of accountUids) {
-    for (const transaction of await fetchTransactions(accountUid, dateFrom)) {
+    const transactions = await fetchTransactions(accountUid, dateFrom);
+    // Para saber si el banco manda los cargos pendientes (PDNG), con los que se podría calcular el saldo disponible.
+    console.log(`Estados de los movimientos del banco: ${countStatuses(transactions)}`);
+    for (const transaction of transactions) {
       const expense = toExpenseCandidate(transaction, accountUid);
       if (expense) expenses.push(expense);
       const income = toIncomeCandidate(transaction, accountUid);
