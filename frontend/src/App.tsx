@@ -424,9 +424,9 @@ function SettingsSection({token,onChange}:{token:string;onChange:()=>Promise<voi
   </>;
 }
 
-type AddType='reminder'|'expense'|'income'|'event'|'habit'|'note';
-const ADD_TYPES:{id:AddType;label:string}[]=[{id:'reminder',label:'Recordatorio'},{id:'expense',label:'Gasto'},{id:'income',label:'Ingreso'},{id:'event',label:'Evento'},{id:'habit',label:'Hábito'},{id:'note',label:'Nota'}];
-const ADD_DONE:Record<AddType,string>={reminder:'Recordatorio creado.',expense:'Gasto apuntado.',income:'Ingreso apuntado.',event:'Evento creado en tu calendario.',habit:'Hábito creado.',note:'Nota guardada.'};
+type AddType='reminder'|'expense'|'income'|'event'|'habit';
+const ADD_TYPES:{id:AddType;label:string}[]=[{id:'reminder',label:'Recordatorio'},{id:'expense',label:'Gasto'},{id:'income',label:'Ingreso'},{id:'event',label:'Evento'},{id:'habit',label:'Hábito'}];
+const ADD_DONE:Record<AddType,string>={reminder:'Recordatorio creado.',expense:'Gasto apuntado.',income:'Ingreso apuntado.',event:'Evento creado en tu calendario.',habit:'Hábito creado.'};
 const madridDateOf=(v:string)=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Madrid'}).format(new Date(v));
 // 1 = lunes … 7 = domingo, como scheduled_days en el servidor.
 const isoWeekday=(date:string)=>new Date(`${date}T12:00:00Z`).getUTCDay()||7;
@@ -811,7 +811,6 @@ function AddDialog({type,setType,token,isCalendarConnected,onClose,onSaved,goToS
     {type==='reminder'&&<ReminderForm save={payload=>save('reminders',payload)}/>}
     {(type==='expense'||type==='income')&&<MoneyForm key={type} kind={type} categories={categories} save={payload=>save(type==='expense'?'expenses':'incomes',payload)}/>}
     {type==='event'&&(isCalendarConnected?<EventForm save={payload=>save('calendar',payload)}/>:<div className="empty">Para crear eventos conecta Google en Ajustes.<br/><button className="text-link" onClick={goToSettings}>Ir a Ajustes →</button></div>)}
-    {type==='note'&&<InlineForm label="Guardar nota" placeholder="Una idea, un enlace, un detalle…" onSubmit={text=>save('notes',{text})}/>}
     {type==='habit'&&<InlineForm label="Crear hábito" placeholder="Por ejemplo: leer 20 minutos…" onSubmit={name=>save('habits',{name})}/>}
   </dialog>;
 }

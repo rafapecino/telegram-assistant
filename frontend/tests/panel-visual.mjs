@@ -105,6 +105,15 @@ await check('la Agenda enseña los cumpleaños en Semana y en Mes, con su entrad
   await page.close();
 });
 
+await check('«Añadir…» ya no tiene la pestaña Nota', async () => {
+  const page = await openPanel('/?section=recordatorios');
+  await page.getByRole('button', {name: /Añadir/}).first().click();
+  const types = page.getByRole('group', {name: 'Qué quieres añadir'});
+  await types.getByRole('button', {name: 'Recordatorio'}).waitFor();
+  assert.equal(await types.getByRole('button', {name: 'Nota'}).count(), 0);
+  await page.close();
+});
+
 await browser.close();
 await server.close();
 if (failed) process.exit(1);
