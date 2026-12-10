@@ -96,6 +96,15 @@ await check('con 90 días, la gráfica, la carga y el filtro «Desde» empiezan 
   await page.close();
 });
 
+await check('la Agenda enseña los cumpleaños en Semana y en Mes, con su entrada en la leyenda', async () => {
+  const page = await openPanel('/?section=agenda');
+  await page.locator('.agenda-legend').getByText('Cumpleaños').waitFor();
+  await page.locator('.agenda-item.birthday', {hasText: 'Lucía Prueba'}).waitFor();
+  await page.getByRole('button', {name: 'Mes', exact: true}).click();
+  await page.locator('.agenda-chip.birthday').first().waitFor();
+  await page.close();
+});
+
 await browser.close();
 await server.close();
 if (failed) process.exit(1);

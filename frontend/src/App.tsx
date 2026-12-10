@@ -516,8 +516,8 @@ function HabitsSection({habits,checks,action}:{habits:Row[];checks:Row[];action:
   </Card>;
 }
 
-type AgendaItem={kind:'event'|'reminder'|'habit';title:string;time:string|null;status?:HabitStatus};
-const AGENDA_KINDS={event:{label:'Evento',Icon:CalendarDays},reminder:{label:'Recordatorio',Icon:Bell},habit:{label:'Hábito',Icon:Flame}};
+type AgendaItem={kind:'event'|'reminder'|'birthday'|'habit';title:string;time:string|null;status?:HabitStatus};
+const AGENDA_KINDS={event:{label:'Evento',Icon:CalendarDays},reminder:{label:'Recordatorio',Icon:Bell},birthday:{label:'Cumpleaños',Icon:Cake},habit:{label:'Hábito',Icon:Flame}};
 const monthTitle=(date:string)=>{const name=new Intl.DateTimeFormat('es-ES',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(`${date}T12:00:00Z`));return name.charAt(0).toUpperCase()+name.slice(1)};
 
 function AgendaDay({items}:{items:AgendaItem[]}){
@@ -525,8 +525,8 @@ function AgendaDay({items}:{items:AgendaItem[]}){
   return <ul className="agenda-items">{items.map((item,i)=>{const {label,Icon}=AGENDA_KINDS[item.kind];return <li key={i} className={`agenda-item ${item.kind} ${item.status??''}`}><Icon size={14} aria-hidden="true"/><span className="sr-only">{label}:</span>{item.time&&<strong>{item.time}</strong>}<span className="agenda-title">{item.title}</span>{item.status&&<small>{HABIT_STATUS[item.status].label}</small>}</li>})}</ul>;
 }
 
-/** Eventos de Google, recordatorios (con sus repeticiones) y hábitos de cada día, por semanas o por meses. */
-function AgendaSection({token,reminders,habits,checks,calendar,saveEvent,goToSettings}:{token:string;reminders:Row[];habits:Row[];checks:Row[];calendar?:Row;saveEvent:(data:object)=>Promise<boolean>;goToSettings:()=>void}) {
+/** Eventos de Google, recordatorios (con sus repeticiones), cumpleaños y hábitos de cada día, por semanas o por meses. */
+function AgendaSection({token,reminders,birthdays,habits,checks,calendar,saveEvent,goToSettings}:{token:string;reminders:Row[];birthdays:Row[];habits:Row[];checks:Row[];calendar?:Row;saveEvent:(data:object)=>Promise<boolean>;goToSettings:()=>void}) {
   const today=todayInMadrid();
   const [view,setView]=useState<'week'|'month'>('week'),[anchor,setAnchor]=useState(today),[selected,setSelected]=useState(today);
   const [eventsByMonth,setEventsByMonth]=useState<Record<string,Row[]>>({}),[problem,setProblem]=useState('');
@@ -549,10 +549,11 @@ function AgendaSection({token,reminders,habits,checks,calendar,saveEvent,goToSet
     const byDay:Record<string,AgendaItem[]>=Object.fromEntries(days.map(d=>[d,[]]));
     for(const e of Object.values(eventsByMonth).flat()){const date=e.date??madridDateOf(e.start);byDay[date]?.push({kind:'event',title:e.title,time:e.start?timeOf(e.start):null})}
     for(const r of reminders)for(const date of reminderDates(r,from,to))byDay[date]?.push({kind:'reminder',title:r.text,time:timeOf(r.remind_at)});
-    for(const d of days){for(const h of habits){const status=habitStatus(h,checks,d,today);if(status!=='rest'&&status!=='before')byDay[d].push({kind:'habit',title:h.name,time:null,status})}
+    for(const d of days){for(const b of birthdays)if(Number(d.slice(5,7))===b.month&&Number(d.slice(8))===b.day)byDay[d].push({kind:'birthday',title:b.name,time:null});
+      for(const h of habits){const status=habitStatus(h,checks,d,today);if(status!=='rest'&&status!=='before')byDay[d].push({kind:'habit',title:h.name,time:null,status})}
       byDay[d].sort((a,b)=>(a.kind==='habit'?1:0)-(b.kind==='habit'?1:0)||(a.time??'').localeCompare(b.time??''))}
     return byDay;
-  },[days,eventsByMonth,reminders,habits,checks,from,to,today]);
+  },[days,eventsByMonth,reminders,birthdays,habits,checks,from,to,today]);
   function move(step:number){
     if(view==='week'){setAnchor(addDays(anchor,7*step));return}
     const month=firstOfMonth(anchor,step);setAnchor(month);setSelected(month.slice(0,7)===today.slice(0,7)?today:month);
@@ -971,7 +972,7 @@ export function App(){
   {section==='birthdays'&&<Card title="Cumpleaños" aside={<span className="count">{rows('birthdays').length} personas</span>}><form className="stack-form" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void action('birthdays','POST',{name:f.get('name'),day:Number(f.get('day')),month:Number(f.get('month')),year:f.get('year')});e.currentTarget.reset()}}><div className="form-row"><label>Nombre<input name="name" required placeholder="Nombre"/></label><label>Día<input name="day" type="number" min="1" max="31" required placeholder="Día"/></label><label>Mes<select name="month">{Array.from({length:12},(_,i)=><option key={i} value={i+1}>{new Intl.DateTimeFormat('es-ES',{month:'long'}).format(new Date(2024,i,1))}</option>)}</select></label><label>Año opcional<input name="year" type="number" min="1900" max="2100" placeholder="Año"/></label><button className="primary" type="submit"><Plus size={17}/> Añadir</button></div></form>{rows('birthdays').sort((a,b)=>a.month-b.month||a.day-b.day).map(r=><div className="list-row" key={r.id}><span className="row-symbol peach"><Cake size={18}/></span><span className="row-main"><strong>{r.name}</strong><small>{r.day} de {new Intl.DateTimeFormat('es-ES',{month:'long'}).format(new Date(2024,r.month-1,1))}{r.year?` · ${r.year}`:''}</small></span><button className="delete icon-button" aria-label={`Eliminar cumpleaños de ${r.name}`} onClick={()=>void action('birthdays','DELETE',undefined,{id:String(r.id)})}><Trash2 size={17}/></button></div>)}{!rows('birthdays').length&&<Empty>Añade un cumpleaños para que no se te pase.</Empty>}</Card>}
   {section==='habits'&&<HabitsSection habits={rows('habits')} checks={rows('habit_checks')} action={action}/>}
   {section==='weight'&&<WeightSection entries={rows('weight_entries')} save={payload=>action('weight_entries','POST',payload)} remove={id=>void action('weight_entries','DELETE',undefined,{id:String(id)})}/>}
-  {section==='calendar'&&<AgendaSection token={token} reminders={rows('reminders')} habits={rows('habits')} checks={rows('habit_checks')} calendar={data.calendar} saveEvent={payload=>action('calendar','POST',payload,undefined,'Evento creado en tu calendario.')} goToSettings={()=>setSection('settings')}/>}
+  {section==='calendar'&&<AgendaSection token={token} reminders={rows('reminders')} birthdays={rows('birthdays')} habits={rows('habits')} checks={rows('habit_checks')} calendar={data.calendar} saveEvent={payload=>action('calendar','POST',payload,undefined,'Evento creado en tu calendario.')} goToSettings={()=>setSection('settings')}/>}
   {section==='weather'&&<WeatherSection forecasts={Array.isArray(data.weather)?data.weather:undefined} alerts={Array.isArray(data.weather_alerts)?data.weather_alerts:undefined} isLoading={loading}/>}
   {section==='news'&&<NewsSection token={token}/>}
   {section==='markets'&&<MarketsSection token={token}/>}
