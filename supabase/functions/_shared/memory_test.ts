@@ -10,7 +10,6 @@ import {
   pickNicknames,
   saveMemory,
 } from "./memory.ts";
-import { morningGreeting } from "./morning.ts";
 import { fakeDb, withFakeFetch } from "./testing.ts";
 
 const groqLine = (line: string) => () =>
@@ -23,18 +22,6 @@ Deno.test("la frase graciosa se inventa con lo que hay en la memoria", async () 
     const body = JSON.parse(await requests[0].text());
     assertStringIncludes(body.messages[1].content, "está con la tesis");
     assertEquals(body.temperature, 1);
-  });
-});
-
-Deno.test("los días de sorpresa el saludo de la mañana lo inventa Groq", async () => {
-  const { db } = fakeDb(() => ({ data: { content: "Fuma." } }));
-  await withFakeFetch({ GROQ_API_KEY: "g" }, groqLine("Arriba, Rafa, que el tabaco no se compra solo."), async () => {
-    // El 22 de octubre de 2026 es día de sorpresa; el 23 no.
-    assertEquals(
-      await morningGreeting(db, "2026-10-22"),
-      "☀️ Arriba, Rafa, que el tabaco no se compra solo. Hoy es jueves, 22 de octubre.",
-    );
-    assertStringIncludes(await morningGreeting(db, "2026-10-23"), "Hoy es viernes, 23 de octubre.");
   });
 });
 

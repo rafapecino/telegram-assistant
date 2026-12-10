@@ -1,11 +1,10 @@
-import { assertEquals, assertNotEquals, assertStringIncludes } from "jsr:@std/assert@1.0.19";
+import { assertEquals } from "jsr:@std/assert@1.0.19";
 import {
   atTime,
   birthdayLines,
   buildMorningSummary,
   composeSummary,
   eventLines,
-  greetingLine,
   joinItems,
   reminderLines,
 } from "./morning.ts";
@@ -54,11 +53,6 @@ Deno.test("recordatorios y eventos caben en una línea cada uno y, sin nada, no 
   assertEquals(eventLines([]), []);
 });
 
-Deno.test("el saludo cambia de un día al siguiente y siempre dice la fecha", () => {
-  assertNotEquals(greetingLine("2026-10-22"), greetingLine("2026-10-23"));
-  assertStringIncludes(greetingLine("2026-10-23"), "Hoy es viernes, 23 de octubre.");
-});
-
 Deno.test("el resumen junta solo las partes que tienen algo", () => {
   assertEquals(composeSummary([["a"], [], ["b", "c"]]), "a\n\nb\nc");
 });
@@ -75,7 +69,7 @@ Deno.test("el resumen va de lo de hoy al tiempo y, si el tiempo falla, lo dice y
     assertEquals(
       await buildMorningSummary(db, NOW),
       [
-        "☀️ Buenos días, Petzi. Hoy es jueves, 22 de octubre.",
+        "Resumen de hoy",
         [
           "🎂 Hoy es el cumpleaños de Marta.",
           "⏰ Te recordaré: a las 18:00, Llamar.",

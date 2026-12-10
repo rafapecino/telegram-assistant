@@ -10,7 +10,7 @@ import {
   loadBudgetStatuses,
   saveBudget,
 } from "./budgets.ts";
-import { formatExpenseReport, searchExpenses } from "./expense-queries.ts";
+import { formatExpenseReport, searchExpenses, withTopicFromText } from "./expense-queries.ts";
 import { askGroqForJson } from "./groq.ts";
 import { formatMadridDateTime } from "./madrid-time.ts";
 import { describeSavedManualExpense, saveManualExpense } from "./manual-expenses.ts";
@@ -124,8 +124,9 @@ async function replyToIntent(
         describeRepeat(intent.repeat)
       }.`;
     case "expenses_query": {
-      const { expenses, bankNames } = await searchExpenses(db, intent.query);
-      return formatExpenseReport(expenses, intent.query, bankNames);
+      const query = withTopicFromText(intent.query, text);
+      const { expenses, bankNames } = await searchExpenses(db, query);
+      return formatExpenseReport(expenses, query, bankNames);
     }
     case "budget_set":
       return describeSavedBudget(await saveBudget(db, intent.category, intent.monthlyLimit, now));

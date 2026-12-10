@@ -56,6 +56,27 @@ Deno.test("mezcla medios por fecha y no repite la misma noticia", () => {
   assertEquals(merged.map((item) => item.title), ["C", "A", "B"]);
 });
 
+Deno.test("la misma noticia en dos medios sale una vez, y dos noticias parecidas del mismo tema, dos", () => {
+  const news = (title: string, url: string, publishedAt: string) => ({
+    title,
+    url,
+    source: "X",
+    publishedAt,
+    summary: "",
+  });
+  const merged = mergeNews([
+    [
+      news("Subastan por 2 millones el vestido negro de Lady Di en Londres", "https://a/1", "2026-10-28T09:00:00Z"),
+      news("El Real Madrid gana al Getafe en el Bernabéu", "https://a/2", "2026-10-28T08:00:00Z"),
+    ],
+    [
+      news("El vestido negro de Lady Di, subastado por 2 millones", "https://b/1", "2026-10-28T08:30:00Z"),
+      news("El Real Madrid pierde con el Sevilla en el Pizjuán", "https://b/2", "2026-10-28T07:00:00Z"),
+    ],
+  ], 10);
+  assertEquals(merged.map((item) => item.url), ["https://a/1", "https://a/2", "https://b/2"]);
+});
+
 Deno.test("si un medio falla se enseñan los demás; si fallan todos, es un error", async () => {
   const [first, second] = NEWS_TOPICS.economia.feeds;
   const oneDown = (request: Request) =>

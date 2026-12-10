@@ -8,6 +8,7 @@ import {
   totalAmount,
 } from "./expenses.ts";
 import { askGroqForJson } from "./groq.ts";
+import { energyDrinkCans, isTobaccoShop } from "../../../frontend/src/spending.ts";
 
 /** Formato que el modelo debe devolver cuando el mensaje pregunta por los gastos (ver message-intent.ts). */
 export const EXPENSES_QUERY_INTENT_FORMAT =
@@ -19,12 +20,30 @@ export const EXPENSES_QUERY_INTENT_FORMAT =
   'por uno concreto ("¿cuánto he gastado en Mercadona?" → "Mercadona"; tabaco o estancos → "tabaco"), con ' +
   "category null; si no, null.";
 
-/** El banco no dice «estanco»: los estancos aparecen como «EXPENDEDURIA 16», «ESTANCO…» o «TABACOS…». */
-export const TOBACCO_PATTERNS = ["expendedur", "estanc", "tabac"];
 const MAX_PLACE_LENGTH = 50;
 
-function isTobacco(place: string): boolean {
-  return /tabac|estanc|cigarr/i.test(place);
+/** Lo que el panel analiza aparte de las categorías del banco; se detecta igual que en el panel (spending.ts). */
+export type SpendingTopic = "tabaco" | "energéticas";
+
+function isTobacco(text: string): boolean {
+  return /tabac|estanc|cigarr/i.test(text);
+}
+
+function isEnergyDrink(text: string): boolean {
+  return /energ[ée]tic|\blatas?\b|monster|red ?bull/i.test(text);
+}
+
+/**
+ * El modelo a veces convierte «tabaco» en otra categoría (Compras). Si el mensaje nombra el tabaco o las energéticas,
+ * manda el mensaje: se busca ese tema y no la categoría que haya elegido.
+ */
+export function withTopicFromText(query: ExpenseQuery, text: string): ExpenseQuery {
+  const topic: SpendingTopic | null = isTobacco(text) ? "tabaco" : isEnergyDrink(text) ? "energéticas" : null;
+  return topic ? { dateFrom: query.dateFrom, dateTo: query.dateTo, category: null, topic } : query;
+}
+
+function isAboutTopic(expense: StoredExpense, topic: SpendingTopic): boolean {
+  return topic === "tabaco" ? isTobaccoShop(expense.description) : energyDrinkCans(expense) > 0;
 }
 
 // Telegram corta los mensajes de más de 4096 caracteres.
@@ -36,6 +55,7 @@ export interface ExpenseQuery {
   category: string | null;
   /** Comercio o sitio: solo los movimientos cuya descripción lo contiene. */
   place?: string;
+  topic?: SpendingTopic;
 }
 
 export type ExpenseQueryRequest =
@@ -66,6 +86,9 @@ export function parseExpenseQuery(raw: unknown): ExpenseQueryRequest {
   const place = typeof candidate?.place === "string"
     ? candidate.place.replace(/[%_,()]/g, " ").trim().slice(0, MAX_PLACE_LENGTH)
     : "";
+  if (place && isTobacco(place)) {
+    return { kind: "expenses_query", query: { dateFrom, dateTo, category: null, topic: "tabaco" } };
+  }
   if (place) return { kind: "expenses_query", query: { dateFrom, dateTo, category: null, place } };
   return { kind: "expenses_query", query: { dateFrom, dateTo, category: category as string | null } };
 }
@@ -77,14 +100,11 @@ export async function findExpenses(db: SupabaseClient, query: ExpenseQuery): Pro
     .lte("booking_date", query.dateTo)
     .order("booking_date", { ascending: false });
   if (query.category) request = request.eq("category", query.category);
-  if (query.place && isTobacco(query.place)) {
-    request = request.or(TOBACCO_PATTERNS.map((pattern) => `description.ilike.%${pattern}%`).join(","));
-  } else if (query.place) {
-    request = request.ilike("description", `%${query.place}%`);
-  }
+  if (query.place) request = request.ilike("description", `%${query.place}%`);
   const { data, error } = await request;
   if (error) throw new Error(`No se pudieron leer los gastos: ${error.message}`);
-  return data;
+  const topic = query.topic;
+  return topic ? data.filter((expense) => isAboutTopic(expense, topic)) : data;
 }
 
 function formatDate(date: string): string {
@@ -96,7 +116,7 @@ export function describePeriod(query: ExpenseQuery): string {
   const period = query.dateFrom === query.dateTo
     ? `del ${formatDate(query.dateFrom)}`
     : `del ${formatDate(query.dateFrom)} al ${formatDate(query.dateTo)}`;
-  const where = query.place ?? query.category;
+  const where = query.topic ?? query.place ?? query.category;
   return where ? `${period} en ${where}` : period;
 }
 
@@ -132,7 +152,7 @@ export async function searchExpenses(
   query: ExpenseQuery,
 ): Promise<{ expenses: StoredExpense[]; bankNames: string[] }> {
   const exact = await findExpenses(db, query);
-  if (exact.length > 0 || !query.place || isTobacco(query.place)) return { expenses: exact, bankNames: [] };
+  if (exact.length > 0 || !query.place) return { expenses: exact, bankNames: [] };
   const period = await findExpenses(db, { ...query, place: undefined });
   const candidates = [...new Set(period.map((expense) => expense.description))].slice(0, MAX_BANK_NAMES);
   if (candidates.length === 0) return { expenses: [], bankNames: [] };
@@ -144,9 +164,12 @@ export async function searchExpenses(
 export function formatExpenseReport(expenses: StoredExpense[], query: ExpenseQuery, bankNames: string[] = []): string {
   const period = describePeriod(query);
   if (expenses.length === 0) return `No tienes gastos ${period}.`;
-  const lines = [`Gastos ${period}: ${euros.format(totalAmount(expenses))} en ${expenses.length} gastos.`];
+  const count = expenses.length === 1 ? "1 gasto" : `${expenses.length} gastos`;
+  const lines = [`Gastos ${period}: ${euros.format(totalAmount(expenses))} en ${count}.`];
   if (bankNames.length > 0) lines.push(`En el banco aparece como ${bankNames.map((name) => `«${name}»`).join(", ")}.`);
-  if (!query.category && !query.place) lines.push("", "Por categoría:", ...categoryTotalLines(expenses));
+  if (!query.category && !query.place && !query.topic) {
+    lines.push("", "Por categoría:", ...categoryTotalLines(expenses));
+  }
   lines.push("", "Detalle:", ...expenses.slice(0, MAX_LISTED_EXPENSES).map(expenseLine));
   if (expenses.length > MAX_LISTED_EXPENSES) lines.push(`… y ${expenses.length - MAX_LISTED_EXPENSES} más.`);
   return lines.join("\n");

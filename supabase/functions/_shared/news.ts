@@ -130,15 +130,40 @@ async function fetchFeed(feed: Feed, now: Date): Promise<NewsItem[]> {
   return parseFeed(await response.text(), feed.source, now);
 }
 
-/** Las más recientes primero, mezclando medios y sin repetir enlace ni titular. */
+// Palabras de cuatro letras o más que no dicen de qué va la noticia.
+const STOP_WORDS = new Set(
+  "para como pero sobre entre desde hasta tras este esta estos estas unos unas cuando donde porque segun ante contra"
+    .split(" "),
+);
+// Con menos palabras en común, dos titulares del mismo tema (por ejemplo, dos partidos) se tomarían por la misma noticia.
+const MIN_SHARED_WORDS = 3;
+const MIN_SHARED_RATIO = 0.5;
+
+function headlineWords(title: string): Set<string> {
+  return new Set(
+    title.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().split(/[^a-z0-9]+/)
+      .filter((word) => word.length >= 4 && !STOP_WORDS.has(word)),
+  );
+}
+
+/** Cada medio titula a su manera: es la misma noticia si comparten la mayoría de las palabras con contenido. */
+function isSameStory(a: Set<string>, b: Set<string>): boolean {
+  const shared = [...a].filter((word) => b.has(word)).length;
+  return shared >= MIN_SHARED_WORDS && shared / Math.min(a.size, b.size) >= MIN_SHARED_RATIO;
+}
+
+/** Las más recientes primero, mezclando medios y sin repetir enlace, titular ni la misma noticia de otro medio. */
 export function mergeNews(lists: NewsItem[][], limit: number): NewsItem[] {
   const seen = new Set<string>();
+  const keptWords: Set<string>[] = [];
   return lists.flat()
     .sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""))
     .filter((item) => {
       const key = item.title.toLowerCase();
-      if (seen.has(item.url) || seen.has(key)) return false;
+      const words = headlineWords(item.title);
+      if (seen.has(item.url) || seen.has(key) || keptWords.some((kept) => isSameStory(kept, words))) return false;
       seen.add(item.url).add(key);
+      keptWords.push(words);
       return true;
     })
     .slice(0, limit);

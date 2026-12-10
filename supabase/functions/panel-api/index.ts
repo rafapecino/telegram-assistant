@@ -1,5 +1,5 @@
 import { loadLife, loadDeliveries, lifeWrite, weeklyReview } from "../_shared/life.ts";
-import { loadFinanceInsightExpenses } from '../_shared/finance-insights.ts';
+import { loadFinanceInsightExpenses, loadMovementsSince } from '../_shared/finance-insights.ts';
 import { preparePanelDraft } from '../_shared/panel-drafts.ts';
 import { createAdminClient } from "../_shared/database.ts";
 import { addDaysToDate, madridClock, madridMonthStart } from "../_shared/madrid-time.ts";
@@ -97,11 +97,13 @@ const DASHBOARD_RESOURCES = [
   "weight_entries", "calendar", "bank_connection", "memory", "weather", "weather_alerts", "debt_settlements",
 ];
 async function readResource(db: ReturnType<typeof createAdminClient>, resource: string, params: URLSearchParams, now: Date, today: string): Promise<unknown> {
+  if (resource === "expenses" || resource === "incomes") {
+    return await loadMovementsSince(db, resource, fields[resource], params.get("from") ?? madridMonthStart(now));
+  }
   if (resources.has(resource)) {
     let query = db.from(resource).select(fields[resource]).limit(150);
     if (resource === "reminders") query = query.is("sent_at", null).order("remind_at");
     else if (resource === "weight_entries") query = query.order("date", { ascending: false });
-    else if (resource === "expenses" || resource === "incomes") query = query.gte("booking_date", params.get("from") ?? madridMonthStart(now)).order("booking_date", { ascending: false });
     else query = query.order("id", { ascending: false });
     const { data, error } = await query; if (error) throw error; return data;
   }

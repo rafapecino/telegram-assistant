@@ -1,5 +1,11 @@
 import { assertEquals, assertStringIncludes } from "jsr:@std/assert@1.0.19";
-import { findExpenses, formatExpenseReport, parseExpenseQuery, searchExpenses } from "./expense-queries.ts";
+import {
+  findExpenses,
+  formatExpenseReport,
+  parseExpenseQuery,
+  searchExpenses,
+  withTopicFromText,
+} from "./expense-queries.ts";
 import { fakeDb, withFakeFetch } from "./testing.ts";
 import type { StoredExpense } from "./expenses.ts";
 
@@ -79,13 +85,34 @@ Deno.test("un sitio concreto se busca en la descripción, sin comodines y sin ca
   assertEquals(queries[0].at(-1), 'ilike("description", "%La Cabaña%")');
 });
 
-Deno.test("tabaco o estanco busca los estancos por cómo los nombra el banco", async () => {
-  const { db, queries } = fakeDb(() => ({ data: [] }));
-  await findExpenses(db, { dateFrom: "2026-10-01", dateTo: "2026-10-21", category: null, place: "tabaco" });
-  assertEquals(
-    queries[0].at(-1),
-    'or("description.ilike.%expendedur%,description.ilike.%estanc%,description.ilike.%tabac%")',
-  );
+const DECEMBER = { dateFrom: "2026-12-01", dateTo: "2026-12-09" };
+const DECEMBER_EXPENSES: StoredExpense[] = [
+  { booking_date: "2026-12-05", amount: 10, description: "PAGO MOVIL EN TIENDA DEL BARRIO", category: "Compras" },
+  { booking_date: "2026-12-03", amount: 7.4, description: "EXPENDEDURIA 16", category: "Otros" },
+  { booking_date: "2026-12-02", amount: 77, description: "ENERGÉTICA x5 (apuntado a mano)", category: "Otros" },
+  { booking_date: "2026-12-02", amount: 2.4, description: "PAGO MOVIL EN ALIMENTACION SOL", category: "Supermercado" },
+];
+
+Deno.test("si el mensaje habla de tabaco, se buscan los estancos aunque el modelo eligiera Compras", async () => {
+  const query = withTopicFromText({ ...DECEMBER, category: "Compras" }, "¿Cuánto he gastado en tabaco este mes?");
+  assertEquals(query, { ...DECEMBER, category: null, topic: "tabaco" });
+  const { db } = fakeDb(() => ({ data: DECEMBER_EXPENSES }));
+  const expenses = await findExpenses(db, query);
+  assertEquals(expenses.map((expense) => expense.description), ["EXPENDEDURIA 16"]);
+  assertStringIncludes(normalizeSpaces(formatExpenseReport(expenses, query)), "en tabaco: 7,40 € en 1 gasto.");
+});
+
+Deno.test("las energéticas se cuentan con la misma regla que el panel", async () => {
+  const query = withTopicFromText({ ...DECEMBER, category: null }, "¿Cuánto llevo en energéticas esta semana?");
+  const { db } = fakeDb(() => ({ data: DECEMBER_EXPENSES }));
+  const expenses = await findExpenses(db, query);
+  assertEquals(expenses.map((expense) => expense.amount), [77, 2.4]);
+  assertStringIncludes(normalizeSpaces(formatExpenseReport(expenses, query)), "en energéticas: 79,40 € en 2 gastos.");
+});
+
+Deno.test("un mensaje sin tabaco ni energéticas conserva la categoría que eligió el modelo", () => {
+  const query = { ...DECEMBER, category: "Restaurantes" };
+  assertEquals(withTopicFromText(query, "¿Cuánto he gastado en restaurantes?"), query);
 });
 
 Deno.test("con un sitio dice dónde y no desglosa por categoría", () => {
@@ -97,7 +124,7 @@ Deno.test("con un sitio dice dónde y no desglosa por categoría", () => {
       place: "tabaco",
     }),
   );
-  assertStringIncludes(report, "Gastos del 20 de octubre en tabaco: 8,60 € en 1 gastos.");
+  assertStringIncludes(report, "Gastos del 20 de octubre en tabaco: 8,60 € en 1 gasto.");
   assertEquals(report.includes("Por categoría"), false);
 });
 
@@ -139,7 +166,7 @@ Deno.test("si Groq no reconoce ningún comercio, no hay gastos", async () => {
 Deno.test("el tabaco y las búsquedas sin sitio no preguntan a Groq", async () => {
   const { db } = bankWithout([]);
   await withFakeFetch(GROQ_ENV, () => new Response("no debería llamarse", { status: 500 }), async (requests) => {
-    await searchExpenses(db, { ...PERIOD, place: "tabaco" });
+    await searchExpenses(db, { ...PERIOD, topic: "tabaco" });
     assertEquals((await searchExpenses(db, PERIOD)).expenses, EXPENSES);
     assertEquals(requests.length, 0);
   });
@@ -149,6 +176,6 @@ Deno.test("el informe dice con qué nombre aparece el sitio en el banco", () => 
   const report = normalizeSpaces(
     formatExpenseReport([EXPENSES[0]], { ...PERIOD, place: "cabañita" }, ["LA CABAÑA"]),
   );
-  assertStringIncludes(report, "Gastos del 19 de octubre al 21 de octubre en cabañita: 3,20 € en 1 gastos.");
+  assertStringIncludes(report, "Gastos del 19 de octubre al 21 de octubre en cabañita: 3,20 € en 1 gasto.");
   assertStringIncludes(report, "En el banco aparece como «LA CABAÑA».");
 });

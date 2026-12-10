@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { createClient } from '@supabase/supabase-js';
 import { LayoutDashboard, Wallet, Bell, ShoppingBasket, Cake, Flame, CalendarDays, LogOut, Plus, Trash2, RefreshCw, ArrowUpRight, ArrowDownRight, Menu, X, Check, AlertCircle, Send, Scale, Cigarette, CupSoda, Mic, Square, Brain, CloudSun, AlertTriangle, Settings, Download, ChevronLeft, ChevronRight, Newspaper, Search, TrendingUp, Lightbulb, Tag, FileText, Pencil, Bus } from 'lucide-react';
 import { sectionFromSearch, sectionSearch, initialSection, readLastSection, rememberSection, type Section } from './navigation';
-import { madridNow, nextHourInMadrid } from './form-time';
+import { madridNow, nextHourInMadrid, periodStart } from './form-time';
 import {DataFreshness,FinanceInsights,NotesPanel,ProposalConfirm,ProposalEditor,UndoTray,useUndoQueue} from './ExperiencePanels';
 import {dayFocus,isDraftCandidate,type Draft} from './experience';
 import {contextualGreeting} from './greetings';
@@ -11,6 +11,7 @@ import { selectHomeWeather } from './home-weather';
 import chatbotLogo from './assets/chatbot-logo.png';
 import CloudSky from './CloudSky';
 import {SKY_PRESETS, skyPhase} from './sky';
+import {energyDrinkCans,isTobaccoShop} from './spending';
 
 type Row = Record<string, any>;
 
@@ -84,11 +85,10 @@ function chartCategory(r:Row):string{
 }
 
 function SpendingChart({expenses,period}:{expenses:Row[];period:number}) {
-  const now=new Date(), bars=period===7?7:period===30?10:13, daysPerBar=period===7?1:period===30?3:7;
+  const today=madridNow().date, first=periodStart(period), bars=period===7?7:period===30?10:13, daysPerBar=period===7?1:period===30?3:7;
+  // 13 barras de 7 días son 91: la primera se recorta para empezar el mismo día que los datos y el filtro.
   const buckets=Array.from({length:bars},(_,i)=>{
-    const end=new Date(now);end.setUTCDate(end.getUTCDate()-(bars-1-i)*daysPerBar);
-    const start=new Date(end);start.setUTCDate(start.getUTCDate()-daysPerBar+1);
-    const from=start.toISOString().slice(0,10), to=end.toISOString().slice(0,10);
+    const to=addDays(today,-(bars-1-i)*daysPerBar), start=addDays(to,1-daysPerBar), from=start<first?first:start;
     return {from,to,value:expenses.filter(r=>r.booking_date>=from&&r.booking_date<=to).reduce((n,r)=>n+Number(r.amount),0)};
   });
   const highest=Math.max(1,...buckets.map(b=>b.value)), total=expenses.reduce((n,r)=>n+Number(r.amount),0);
@@ -98,8 +98,8 @@ function SpendingChart({expenses,period}:{expenses:Row[];period:number}) {
   let start=0;
   const slices=categories.map(([,value],i)=>{const end=start+value/total*100;const slice=`${chartColors[i%chartColors.length]} ${start}% ${end}%`;start=end;return slice});
   return <div className="finance-visuals"><div className="chart-heading"><div><span className="eyebrow">EVOLUCIÓN</span><h3>Gasto en el periodo</h3></div><strong>{euro(total)}</strong></div>
-    {total>0?<><div className="spending-bars" role="img" aria-label={`Gráfico de gastos de los últimos ${period} días`}>{buckets.map((b,i)=><div className="bar-slot" key={i} title={`${b.from} – ${b.to}: ${euro(b.value)}`}><span className={`bar-fill ${b.value===highest?'highest':''}`} style={{height:`${b.value?Math.max(5,b.value/highest*100):0}%`}}/></div>)}</div>
-    <div className="chart-axis"><span>{buckets[0].from}</span><span>Hoy</span></div>
+    {total>0?<><div className="spending-bars" role="img" aria-label={`Gráfico de gastos de los últimos ${period} días`}>{buckets.map((b,i)=><div className="bar-slot" key={i} title={`${dayMonthYear(b.from)} – ${dayMonthYear(b.to)}: ${euro(b.value)}`}><span className={`bar-fill ${b.value===highest?'highest':''}`} style={{height:`${b.value?Math.max(5,b.value/highest*100):0}%`}}/></div>)}</div>
+    <div className="chart-axis"><span>{dayMonthYear(buckets[0].from)}</span><span>Hoy</span></div>
     <div className="category-summary"><div className="donut" style={{background:`conic-gradient(${slices.join(',')})`}} role="img" aria-label="Distribución de gastos por categoría"><span>{categories.length}<small>categorías</small></span></div><div className="category-legend">{categories.map(([name,value],i)=><div key={name}><i style={{background:chartColors[i%chartColors.length]}}/><span>{name}{quantity[name]?` · ${quantity[name]}`:''}</span><strong>{euro(value)}</strong></div>)}</div></div></>
     :<p className="empty">Todavía no hay gastos en este periodo.</p>}</div>
 }
@@ -239,10 +239,11 @@ function TodayWeather({forecasts,alerts,goTo,date=todayInMadrid()}:{forecasts:Ro
   </SectionLink>{alerts.length>0&&<SectionLink target="weather" goTo={goTo} className="today-weather-alert"><AlertTriangle size={16} aria-hidden="true"/>{alerts.length===1?'Hay un aviso meteorológico':'Hay avisos meteorológicos'} · Ver detalles</SectionLink>}</div>;
 }
 
-function WeatherSection({forecasts,alerts}:{forecasts?:Row[];alerts?:Row[]}) {
+// Sin datos aún puede ser que estén llegando o que haya fallado: mientras carga no se enseña el error.
+function WeatherSection({forecasts,alerts,isLoading}:{forecasts?:Row[];alerts?:Row[];isLoading:boolean}) {
   return <>
-    <Card title="Avisos de AEMET">{alerts?alerts.length?alerts.map(a=><div className="list-row" key={a.id}><span className="row-symbol peach"><AlertTriangle size={17}/></span><span className="row-main"><strong>{ALERT_LEVEL_EMOJI[a.level]} {a.event}</strong><small>{a.zone} · {dateTime(a.onset)} – {dateTime(a.expires)}</small></span></div>):<Empty>Sin avisos en Madrid ni en Villanueva de la Cañada.</Empty>:<Empty>No he podido consultar los avisos de AEMET.</Empty>}</Card>
-    {forecasts?<div className="two-cols">{forecasts.map(f=><Card key={f.place} title={f.place}>{f.days.map((day:Row)=><div className="list-row" key={day.date}><span className="row-symbol warm weather-emoji">{weatherEmoji(day.code)}</span><span className="row-main"><strong>{dayLabel(day.date)}</strong><small>{day.description}{rainText(day)}</small></span><strong className="weather-temps">{Math.round(day.min)}° / {Math.round(day.max)}°</strong></div>)}</Card>)}</div>:<Card title="Previsión"><Empty>No he podido consultar la previsión.</Empty></Card>}
+    <Card title="Avisos de AEMET">{alerts?alerts.length?alerts.map(a=><div className="list-row" key={a.id}><span className="row-symbol peach"><AlertTriangle size={17}/></span><span className="row-main"><strong>{ALERT_LEVEL_EMOJI[a.level]} {a.event}</strong><small>{a.zone} · {dateTime(a.onset)} – {dateTime(a.expires)}</small></span></div>):<Empty>Sin avisos en Madrid ni en Villanueva de la Cañada.</Empty>:<Empty>{isLoading?'Cargando los avisos…':'No he podido consultar los avisos de AEMET.'}</Empty>}</Card>
+    {forecasts?<div className="two-cols">{forecasts.map(f=><Card key={f.place} title={f.place}>{f.days.map((day:Row)=><div className="list-row" key={day.date}><span className="row-symbol warm weather-emoji">{weatherEmoji(day.code)}</span><span className="row-main"><strong>{dayLabel(day.date)}</strong><small>{day.description}{rainText(day)}</small></span><strong className="weather-temps">{Math.round(day.min)}° / {Math.round(day.max)}°</strong></div>)}</Card>)}</div>:<Card title="Previsión"><Empty>{isLoading?'Cargando la previsión…':'No he podido consultar la previsión.'}</Empty></Card>}
   </>;
 }
 
@@ -289,9 +290,9 @@ function WeightSection({entries,save,remove}:{entries:Row[];save:(payload:object
   const ordered=[...entries].sort((a,b)=>a.date.localeCompare(b.date)), last=ordered.at(-1), previous=ordered.at(-2), first=ordered[0];
   async function submit(e:FormEvent){e.preventDefault();setBusy(true);try{if(await save({date,kg:Number(kg.replace(',','.'))}))setKg('')}finally{setBusy(false)}}
   return <>
-    <div className="summary-grid finance-metrics"><div className="metric balance-tile"><span>Último peso</span><strong>{last?kilos(Number(last.kg)):'—'}</strong><small>{last?last.date:'Sin registros'}</small></div><div className="metric"><span>Desde la vez anterior</span><strong>{last&&previous?kiloChange(Number(previous.kg),Number(last.kg)):'—'}</strong><small>{previous?`Desde el ${previous.date}`:'Necesitas dos registros'}</small></div><div className="metric"><span>Desde el principio</span><strong>{last&&first&&first!==last?kiloChange(Number(first.kg),Number(last.kg)):'—'}</strong><small>{first?`Desde el ${first.date}`:'Sin registros'}</small></div></div>
+    <div className="summary-grid finance-metrics"><div className="metric balance-tile"><span>Último peso</span><strong>{last?kilos(Number(last.kg)):'—'}</strong><small>{last?dayMonthYear(last.date):'Sin registros'}</small></div><div className="metric"><span>Desde la vez anterior</span><strong>{last&&previous?kiloChange(Number(previous.kg),Number(last.kg)):'—'}</strong><small>{previous?`Desde el ${dayMonthYear(previous.date)}`:'Necesitas dos registros'}</small></div><div className="metric"><span>Desde el principio</span><strong>{last&&first&&first!==last?kiloChange(Number(first.kg),Number(last.kg)):'—'}</strong><small>{first?`Desde el ${dayMonthYear(first.date)}`:'Sin registros'}</small></div></div>
     <Card title="Apunta tu peso"><form className="stack-form" onSubmit={submit}><div className="form-row"><label>Fecha<input type="date" value={date} max={todayInMadrid()} onChange={e=>setDate(e.target.value)} required/></label><label>Peso (kg)<input inputMode="decimal" value={kg} placeholder="72,5" onChange={e=>setKg(e.target.value)} required pattern="[0-9]+([.,][0-9])?"/></label><button className="primary" type="submit" disabled={busy}><Plus size={17}/> Guardar</button></div><p className="form-hint">Una vez por semana basta, mejor a la misma hora. Si repites un día, se sustituye. También puedes decírselo al asistente: «peso 72,5».</p></form></Card>
-    <Card title="Evolución" aside={<span className="count">{ordered.length} registros</span>}><WeightChart entries={ordered.slice(-20)}/>{[...ordered].reverse().map((r,i,list)=><div className="list-row" key={r.id}><span className="row-symbol mint"><Scale size={17}/></span><span className="row-main"><strong>{kilos(Number(r.kg))}</strong><small>{r.date}{list[i+1]?` · ${kiloChange(Number(list[i+1].kg),Number(r.kg))}`:''}</small></span><button className="delete icon-button" aria-label={`Eliminar el peso del ${r.date}`} onClick={()=>remove(r.id)}><Trash2 size={17}/></button></div>)}{!ordered.length&&<Empty>Apunta tu peso para empezar a ver cómo evoluciona.</Empty>}</Card>
+    <Card title="Evolución" aside={<span className="count">{ordered.length} registros</span>}><WeightChart entries={ordered.slice(-20)}/>{[...ordered].reverse().map((r,i,list)=><div className="list-row" key={r.id}><span className="row-symbol mint"><Scale size={17}/></span><span className="row-main"><strong>{kilos(Number(r.kg))}</strong><small>{dayMonthYear(r.date)}{list[i+1]?` · ${kiloChange(Number(list[i+1].kg),Number(r.kg))}`:''}</small></span><button className="delete icon-button" aria-label={`Eliminar el peso del ${dayMonthYear(r.date)}`} onClick={()=>remove(r.id)}><Trash2 size={17}/></button></div>)}{!ordered.length&&<Empty>Apunta tu peso para empezar a ver cómo evoluciona.</Empty>}</Card>
   </>;
 }
 
@@ -310,32 +311,22 @@ function BizumCard({expenses,incomes,period}:{expenses:Row[];incomes:Row[];perio
   const total=(sent:boolean)=>bizums.filter(r=>r.sent===sent).reduce((n,r)=>n+Number(r.amount),0);
   return <Card title="Bizums" aside={<span className="count">Últimos {period} días</span>}>
     <div className="bizum-totals"><div><span>Enviados</span><strong>{euro(total(true))}</strong></div><div><span>Recibidos</span><strong className="positive">{euro(total(false))}</strong></div></div>
-    {bizums.map((r,i)=><div className="list-row" key={`${r.sent}-${r.id}-${i}`}><span className={`row-symbol ${r.sent?'peach':'mint'}`}>{r.sent?<ArrowUpRight size={17}/>:<ArrowDownRight size={17}/>}</span><span className="row-main"><strong>{r.sent?'A':'De'} {r.bizum.person}</strong><small>{r.booking_date}{r.bizum.concept?` · ${r.bizum.concept}`:''}</small></span><strong className={r.sent?'':'positive'}>{r.sent?'−':'+'}{euro(Number(r.amount))}</strong></div>)}
+    {bizums.map((r,i)=><div className="list-row" key={`${r.sent}-${r.id}-${i}`}><span className={`row-symbol ${r.sent?'peach':'mint'}`}>{r.sent?<ArrowUpRight size={17}/>:<ArrowDownRight size={17}/>}</span><span className="row-main"><strong>{r.sent?'A':'De'} {r.bizum.person}</strong><small>{dayMonthYear(r.booking_date)}{r.bizum.concept?` · ${r.bizum.concept}`:''}</small></span><strong className={r.sent?'':'positive'}>{r.sent?'−':'+'}{euro(Number(r.amount))}</strong></div>)}
     {!bizums.length&&<Empty>No hay Bizums en este periodo.</Empty>}
   </Card>;
 }
 
-// Mismos patrones que TOBACCO_PATTERNS del backend: el banco nombra los estancos «EXPENDEDURIA 16», «ESTANCO…» o «TABACOS…».
-const isTobaccoShop=(description:string)=>/expendedur|estanc|tabac/i.test(description);
 
 function TobaccoCard({expenses,period}:{expenses:Row[];period:number}) {
   const purchases=expenses.filter(r=>isTobaccoShop(String(r.description??''))).sort((a,b)=>b.booking_date.localeCompare(a.booking_date));
   const total=tobaccoTotal(purchases);
   return <Card title="Tabaco" aside={<span className="count">Últimos {period} días</span>}>
     <div className="bizum-totals"><div><span>Gastado en estancos</span><strong>{euro(total)}</strong></div><div><span>Compras</span><strong>{purchases.length}</strong></div></div>
-    {purchases.map(r=><div className="list-row" key={r.id}><span className="row-symbol peach"><Cigarette size={17}/></span><span className="row-main"><strong>{String(r.description).replace(/^(PAGO MOVIL|TRANSACCION CONTACTLESS|COMPRA) EN /i,'').split(',')[0]}</strong><small>{r.booking_date}</small></span><strong>−{euro(Number(r.amount))}</strong></div>)}
+    {purchases.map(r=><div className="list-row" key={r.id}><span className="row-symbol peach"><Cigarette size={17}/></span><span className="row-main"><strong>{String(r.description).replace(/^(PAGO MOVIL|TRANSACCION CONTACTLESS|COMPRA) EN /i,'').split(',')[0]}</strong><small>{dayMonthYear(r.booking_date)}</small></span><strong>−{euro(Number(r.amount))}</strong></div>)}
     {!purchases.length&&<Empty>No has comprado en estancos en este periodo.</Empty>}
   </Card>;
 }
 
-// Una lata de energética cuesta 1,20 € en las alimentaciones: un pago de 1,20 € o 2,40 € (que no sea un Bizum) son una o
-// dos latas. Las apuntadas a mano desde el chat llevan «ENERGÉTICA xN» y cuentan todas.
-const ENERGY_DRINK_PRICE=1.2;
-function energyDrinkCans(r:Row):number{
-  const description=String(r.description??''),cans=Math.round(Number(r.amount)/ENERGY_DRINK_PRICE);
-  if(/^ENERG[ÉE]TICA/i.test(description))return cans;
-  return !/^BIZUM/i.test(description)&&[1,2].includes(cans)&&Math.abs(cans*ENERGY_DRINK_PRICE-Number(r.amount))<0.001?cans:0;
-}
 const tobaccoTotal=(expenses:Row[])=>expenses.filter(r=>isTobaccoShop(String(r.description??''))).reduce((n,r)=>n+Number(r.amount),0);
 
 function EnergyDrinkCard({expenses,period}:{expenses:Row[];period:number}) {
@@ -343,11 +334,13 @@ function EnergyDrinkCard({expenses,period}:{expenses:Row[];period:number}) {
   const cans=purchases.reduce((n,r)=>n+energyDrinkCans(r),0);
   return <Card title="Energéticas" aside={<span className="count">Últimos {period} días</span>}>
     <div className="bizum-totals"><div><span>Latas</span><strong>{cans}</strong></div><div><span>Gastado</span><strong>{euro(purchases.reduce((n,r)=>n+Number(r.amount),0))}</strong></div></div>
-    {purchases.map(r=><div className="list-row" key={r.id}><span className="row-symbol mint"><CupSoda size={17}/></span><span className="row-main"><strong>{String(r.description).replace(/^(PAGO MOVIL|TRANSACCION CONTACTLESS|COMPRA) EN /i,'').split(',')[0]}</strong><small>{r.booking_date} · {energyDrinkCans(r)===1?'1 lata':`${energyDrinkCans(r)} latas`}</small></span><strong>−{euro(Number(r.amount))}</strong></div>)}
+    {purchases.map(r=><div className="list-row" key={r.id}><span className="row-symbol mint"><CupSoda size={17}/></span><span className="row-main"><strong>{String(r.description).replace(/^(PAGO MOVIL|TRANSACCION CONTACTLESS|COMPRA) EN /i,'').split(',')[0]}</strong><small>{dayMonthYear(r.booking_date)} · {energyDrinkCans(r)===1?'1 lata':`${energyDrinkCans(r)} latas`}</small></span><strong>−{euro(Number(r.amount))}</strong></div>)}
     {!purchases.length&&<Empty>No has comprado energéticas en este periodo.</Empty>}
   </Card>;
 }
 
+// Con text-transform: capitalize salía «9 De Diciembre De 2026»: solo va en mayúscula la primera letra.
+const capitalizeFirst=(text:string)=>text.charAt(0).toUpperCase()+text.slice(1);
 const dayMonthYear=(v:string)=>new Intl.DateTimeFormat('es-ES',{dateStyle:'long',timeZone:'Europe/Madrid'}).format(new Date(v));
 
 /** Descarga un objeto como fichero .json sin pasar por el servidor otra vez. */
@@ -431,9 +424,9 @@ function SettingsSection({token,onChange}:{token:string;onChange:()=>Promise<voi
   </>;
 }
 
-type AddType='reminder'|'expense'|'income'|'event'|'habit'|'note';
-const ADD_TYPES:{id:AddType;label:string}[]=[{id:'reminder',label:'Recordatorio'},{id:'expense',label:'Gasto'},{id:'income',label:'Ingreso'},{id:'event',label:'Evento'},{id:'habit',label:'Hábito'},{id:'note',label:'Nota'}];
-const ADD_DONE:Record<AddType,string>={reminder:'Recordatorio creado.',expense:'Gasto apuntado.',income:'Ingreso apuntado.',event:'Evento creado en tu calendario.',habit:'Hábito creado.',note:'Nota guardada.'};
+type AddType='reminder'|'expense'|'income'|'event'|'habit';
+const ADD_TYPES:{id:AddType;label:string}[]=[{id:'reminder',label:'Recordatorio'},{id:'expense',label:'Gasto'},{id:'income',label:'Ingreso'},{id:'event',label:'Evento'},{id:'habit',label:'Hábito'}];
+const ADD_DONE:Record<AddType,string>={reminder:'Recordatorio creado.',expense:'Gasto apuntado.',income:'Ingreso apuntado.',event:'Evento creado en tu calendario.',habit:'Hábito creado.'};
 const madridDateOf=(v:string)=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Madrid'}).format(new Date(v));
 // 1 = lunes … 7 = domingo, como scheduled_days en el servidor.
 const isoWeekday=(date:string)=>new Date(`${date}T12:00:00Z`).getUTCDay()||7;
@@ -523,8 +516,8 @@ function HabitsSection({habits,checks,action}:{habits:Row[];checks:Row[];action:
   </Card>;
 }
 
-type AgendaItem={kind:'event'|'reminder'|'habit';title:string;time:string|null;status?:HabitStatus};
-const AGENDA_KINDS={event:{label:'Evento',Icon:CalendarDays},reminder:{label:'Recordatorio',Icon:Bell},habit:{label:'Hábito',Icon:Flame}};
+type AgendaItem={kind:'event'|'reminder'|'birthday'|'habit';title:string;time:string|null;status?:HabitStatus};
+const AGENDA_KINDS={event:{label:'Evento',Icon:CalendarDays},reminder:{label:'Recordatorio',Icon:Bell},birthday:{label:'Cumpleaños',Icon:Cake},habit:{label:'Hábito',Icon:Flame}};
 const monthTitle=(date:string)=>{const name=new Intl.DateTimeFormat('es-ES',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(`${date}T12:00:00Z`));return name.charAt(0).toUpperCase()+name.slice(1)};
 
 function AgendaDay({items}:{items:AgendaItem[]}){
@@ -532,8 +525,8 @@ function AgendaDay({items}:{items:AgendaItem[]}){
   return <ul className="agenda-items">{items.map((item,i)=>{const {label,Icon}=AGENDA_KINDS[item.kind];return <li key={i} className={`agenda-item ${item.kind} ${item.status??''}`}><Icon size={14} aria-hidden="true"/><span className="sr-only">{label}:</span>{item.time&&<strong>{item.time}</strong>}<span className="agenda-title">{item.title}</span>{item.status&&<small>{HABIT_STATUS[item.status].label}</small>}</li>})}</ul>;
 }
 
-/** Eventos de Google, recordatorios (con sus repeticiones) y hábitos de cada día, por semanas o por meses. */
-function AgendaSection({token,reminders,habits,checks,calendar,saveEvent,goToSettings}:{token:string;reminders:Row[];habits:Row[];checks:Row[];calendar?:Row;saveEvent:(data:object)=>Promise<boolean>;goToSettings:()=>void}) {
+/** Eventos de Google, recordatorios (con sus repeticiones), cumpleaños y hábitos de cada día, por semanas o por meses. */
+function AgendaSection({token,reminders,birthdays,habits,checks,calendar,saveEvent,goToSettings}:{token:string;reminders:Row[];birthdays:Row[];habits:Row[];checks:Row[];calendar?:Row;saveEvent:(data:object)=>Promise<boolean>;goToSettings:()=>void}) {
   const today=todayInMadrid();
   const [view,setView]=useState<'week'|'month'>('week'),[anchor,setAnchor]=useState(today),[selected,setSelected]=useState(today);
   const [eventsByMonth,setEventsByMonth]=useState<Record<string,Row[]>>({}),[problem,setProblem]=useState('');
@@ -556,10 +549,11 @@ function AgendaSection({token,reminders,habits,checks,calendar,saveEvent,goToSet
     const byDay:Record<string,AgendaItem[]>=Object.fromEntries(days.map(d=>[d,[]]));
     for(const e of Object.values(eventsByMonth).flat()){const date=e.date??madridDateOf(e.start);byDay[date]?.push({kind:'event',title:e.title,time:e.start?timeOf(e.start):null})}
     for(const r of reminders)for(const date of reminderDates(r,from,to))byDay[date]?.push({kind:'reminder',title:r.text,time:timeOf(r.remind_at)});
-    for(const d of days){for(const h of habits){const status=habitStatus(h,checks,d,today);if(status!=='rest'&&status!=='before')byDay[d].push({kind:'habit',title:h.name,time:null,status})}
+    for(const d of days){for(const b of birthdays)if(Number(d.slice(5,7))===b.month&&Number(d.slice(8))===b.day)byDay[d].push({kind:'birthday',title:b.name,time:null});
+      for(const h of habits){const status=habitStatus(h,checks,d,today);if(status!=='rest'&&status!=='before')byDay[d].push({kind:'habit',title:h.name,time:null,status})}
       byDay[d].sort((a,b)=>(a.kind==='habit'?1:0)-(b.kind==='habit'?1:0)||(a.time??'').localeCompare(b.time??''))}
     return byDay;
-  },[days,eventsByMonth,reminders,habits,checks,from,to,today]);
+  },[days,eventsByMonth,reminders,birthdays,habits,checks,from,to,today]);
   function move(step:number){
     if(view==='week'){setAnchor(addDays(anchor,7*step));return}
     const month=firstOfMonth(anchor,step);setAnchor(month);setSelected(month.slice(0,7)===today.slice(0,7)?today:month);
@@ -611,7 +605,7 @@ function NewsSection({token}:{token:string}) {
 function MovementSearch({token}:{token:string}) {
   const today=todayInMadrid();
   const [visibleCount,setVisibleCount]=useState(10);
-  const [text,setText]=useState(''),[category,setCategory]=useState(''),[from,setFrom]=useState(()=>addDays(todayInMadrid(),-89)),[to,setTo]=useState(today);
+  const [text,setText]=useState(''),[category,setCategory]=useState(''),[from,setFrom]=useState(()=>periodStart(90)),[to,setTo]=useState(today);
   const [categories,setCategories]=useState<string[]>([]),[results,setResults]=useState<Row[]|null>(null),[busy,setBusy]=useState(false),[problem,setProblem]=useState('');
   useEffect(()=>{api('expense_categories',token).then(setCategories).catch(e=>setProblem(e instanceof Error?e.message:'No se pudieron cargar las categorías.'))},[token]);
   const search=useCallback(async()=>{
@@ -623,19 +617,19 @@ function MovementSearch({token}:{token:string}) {
   // La primera vez enseña los últimos 90 días; después, solo al pulsar Buscar (los filtros se quedan si falla).
   useEffect(()=>{void search()},[token]);
   const spent=(results??[]).filter(r=>r.kind==='expense').reduce((n,r)=>n+r.amount,0),earned=(results??[]).filter(r=>r.kind==='income').reduce((n,r)=>n+r.amount,0);
-  const hasFilters=text||category||from!==addDays(today,-89)||to!==today;
+  const hasFilters=text||category||from!==periodStart(90)||to!==today;
   return <Card title="Movimientos">
     <form className="stack-form" onSubmit={e=>{e.preventDefault();void search()}} role="search" aria-label="Buscar movimientos">
       <div className="form-row"><label>Texto<input value={text} onChange={e=>setText(e.target.value)} maxLength={100} placeholder="Mercadona, Bizum, Netflix…"/></label>
         <label>Categoría<select value={category} onChange={e=>setCategory(e.target.value)}><option value="">Todas</option><option>Ingresos</option>{categories.map(c=><option key={c}>{c}</option>)}</select></label></div>
       <div className="form-row"><label>Desde<input type="date" value={from} max={to} onChange={e=>setFrom(e.target.value)} required/></label><label>Hasta<input type="date" value={to} min={from} max={today} onChange={e=>setTo(e.target.value)} required/></label>
         <button className="primary" type="submit" disabled={busy}><Search size={16}/> {busy?'Buscando…':'Buscar'}</button>
-        {hasFilters&&<button className="secondary" type="button" onClick={()=>{setText('');setCategory('');setFrom(addDays(today,-89));setTo(today)}}>Quitar filtros</button>}</div>
+        {hasFilters&&<button className="secondary" type="button" onClick={()=>{setText('');setCategory('');setFrom(periodStart(90));setTo(today)}}>Quitar filtros</button>}</div>
     </form>
     {problem&&<div className="alert" role="alert"><AlertCircle size={18}/><span>{problem}</span><button className="retry" onClick={()=>void search()}>Reintentar</button></div>}
     {results===null?<Empty>{busy?'Buscando…':'Elige los filtros y pulsa Buscar.'}</Empty>:<>
       <p className="search-summary" role="status"><strong>{results.length===1?'1 movimiento':`${results.length} movimientos`}</strong> · Gastos {euro(spent)} · Ingresos <span className="positive">{euro(earned)}</span> · Balance <span className={earned-spent>=0?'positive':'negative'}>{euro(earned-spent)}</span>{results.length>=300&&' · Se muestran los 300 más recientes: acota las fechas para ver el resto.'}</p>
-      {results.length?<div className="table-wrap" tabIndex={0} role="region" aria-label="Resultados (desliza para ver todas las columnas)"><table><thead><tr><th>Fecha</th><th>Concepto</th><th>Categoría</th><th>Importe</th></tr></thead><tbody>{results.slice(0,visibleCount).map(r=><tr key={`${r.kind}-${r.id}`}><td>{r.booking_date}</td><td>{r.description}</td><td>{r.category}</td><td className={r.kind==='income'?'positive':''}>{r.kind==='income'?'+':'−'}{euro(r.amount)}</td></tr>)}</tbody></table></div>
+      {results.length?<div className="table-wrap" tabIndex={0} role="region" aria-label="Resultados (desliza para ver todas las columnas)"><table><thead><tr><th>Fecha</th><th>Concepto</th><th>Categoría</th><th>Importe</th></tr></thead><tbody>{results.slice(0,visibleCount).map(r=><tr key={`${r.kind}-${r.id}`}><td>{dayMonthYear(r.booking_date)}</td><td>{r.description}</td><td>{r.category}</td><td className={r.kind==='income'?'positive':''}>{r.kind==='income'?'+':'−'}{euro(r.amount)}</td></tr>)}</tbody></table></div>
       :<Empty>No hay movimientos con esos filtros. Prueba a ampliar las fechas o a quitar la categoría.</Empty>}
       {results.length>visibleCount&&<button className="secondary" onClick={()=>setVisibleCount(n=>n+10)}>Ver más movimientos · {Math.min(visibleCount,results.length)} de {results.length}</button>}
     </>}
@@ -666,6 +660,7 @@ function SearchDialog({token,onClose,goTo}:{token:string;onClose:()=>void;goTo:(
   const groups:{title:string;items:SearchTarget[]}[]=results?[
     {title:'Recordatorios',items:results.reminders.map((r:Row)=>({section:'reminders',label:r.text,detail:dateTime(r.remind_at),Icon:Bell}))},
     {title:'Eventos',items:results.events.map((e:Row)=>({section:'calendar',label:e.title,detail:e.start?dateTime(e.start):`${e.date} · Todo el día`,Icon:CalendarDays}))},
+    {title:'Cumpleaños',items:(results.birthdays??[]).map((b:Row)=>({section:'birthdays',label:b.name,detail:`${b.day} de ${new Intl.DateTimeFormat('es-ES',{month:'long'}).format(new Date(2024,b.month-1,1))}`,Icon:Cake}))},
     {title:'Hábitos',items:results.habits.map((h:Row)=>({section:'habits',label:h.name,detail:'Hábito',Icon:Flame}))},
     {title:'Lista de la compra',items:results.shopping.map((i:Row)=>({section:'shopping_items',label:i.text,detail:'Por comprar',Icon:ShoppingBasket}))},
     {title:'Notas',items:(results.notes??[]).map((n:Row)=>({section:'notes',label:n.text,detail:dateTime(n.created_at),Icon:FileText}))},
@@ -816,7 +811,6 @@ function AddDialog({type,setType,token,isCalendarConnected,onClose,onSaved,goToS
     {type==='reminder'&&<ReminderForm save={payload=>save('reminders',payload)}/>}
     {(type==='expense'||type==='income')&&<MoneyForm key={type} kind={type} categories={categories} save={payload=>save(type==='expense'?'expenses':'incomes',payload)}/>}
     {type==='event'&&(isCalendarConnected?<EventForm save={payload=>save('calendar',payload)}/>:<div className="empty">Para crear eventos conecta Google en Ajustes.<br/><button className="text-link" onClick={goToSettings}>Ir a Ajustes →</button></div>)}
-    {type==='note'&&<InlineForm label="Guardar nota" placeholder="Una idea, un enlace, un detalle…" onSubmit={text=>save('notes',{text})}/>}
     {type==='habit'&&<InlineForm label="Crear hábito" placeholder="Por ejemplo: leer 20 minutos…" onSubmit={name=>save('habits',{name})}/>}
   </dialog>;
 }
@@ -893,7 +887,7 @@ export function App(){
   },[]);
   const refresh=useCallback(async(t=token)=>{
     if(!t)return;const sequence=++requestSequence.current;setLoading(true);setError('');setRetry(null);
-    const from=new Date(Date.now()-(period-1)*86400000).toISOString().slice(0,10);
+    const from=periodStart(period);
     // Todo en una petición: con una por recurso, Supabase cortaba la ráfaga con 429.
     const next:Record<string,any>={};const failures:string[]=[];let isAuthProblem=false,isPending=false;
     try{
@@ -940,7 +934,7 @@ export function App(){
   if(!token)return <LoginScreen error={error} setError={setError}/>;
   return <div className="shell"><a className="skip-link" href="#main-content" onClick={e=>{e.preventDefault();contentRef.current?.focus();contentRef.current?.scrollIntoView()}}>Saltar al contenido</a><aside className={`sidebar ${mobileOpen?'open':''}`}><div className="sidebar-top"><div className="identity"><img src={chatbotLogo} alt="Mi asistente"/><small>PANEL PERSONAL</small></div><button className="mobile-close icon-button" aria-label="Cerrar menú" onClick={()=>setMobileOpen(false)}><X/></button></div><nav ref={sidebarNavRef} aria-label="Navegación principal">{NAV_GROUPS.map(group=><div className="nav-group" key={group.label}><p className="nav-group-label">{group.label}</p>{group.sections.map(id=>{const {label,icon:Icon}=navigation.find(n=>n.id===id)!;return <a key={id} href={sectionSearch(window.location.search,id)} className={section===id?'nav-item active':'nav-item'} aria-current={section===id?'page':undefined} onClick={e=>{if(e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();setSection(id)}}><Icon size={19} strokeWidth={1.8} aria-hidden="true"/>{label}</a>})}</div>)}</nav><div className="sidebar-bottom"><div className="sidebar-note"><span className="status-dot"/>Conectado a tu asistente</div><button className="nav-item logout" onClick={logout}><LogOut size={18}/> Cerrar sesión</button></div></aside>{mobileOpen&&<div className="backdrop" onClick={()=>setMobileOpen(false)}/>}
   <div className="workspace"><SkyBackground now={greetingNow}/><header className="topbar">{/* En el móvil, dentro de una sección, la vuelta al inicio ocupa el sitio del menú (que ya está en «Más»). */}{section==='overview'?<button className="mobile-menu icon-button" aria-label="Abrir menú" onClick={()=>setMobileOpen(true)}><Menu/></button>:<button className="mobile-menu icon-button back-home" onClick={()=>setSection('overview')}><ChevronLeft size={20} aria-hidden="true"/> Inicio</button>}<div className="breadcrumbs"><span className="crumb-root">Mi espacio <span>/</span> </span><strong>{current.label}</strong></div><button className="icon-button search-button" onClick={()=>setIsSearching(true)} aria-label="Buscar (atajos: / o Ctrl+K)" title="Buscar · / o Ctrl+K"><Search size={19}/></button><button className="primary add-button" onClick={()=>setAddType('reminder')}><Plus size={17}/> Añadir…</button><button className="refresh icon-button" onClick={()=>void refresh()} disabled={loading} aria-label="Actualizar datos"><RefreshCw size={18} className={loading?'spin':''}/></button></header>
-  <main id="main-content" ref={contentRef} tabIndex={-1} className={`content ${section==='overview'?'overview-content':''}`}><div className="page-heading"><div><div className="eyebrow">PANEL PERSONAL</div><h1>{section==='overview'?contextualGreeting(rows('birthdays'),greetingNow):current.label}</h1><p className={section==='overview'?'overview-subtitle':undefined}>{section==='overview'?funnyLine||'Aquí tienes lo importante de un vistazo.':section==='deliveries'?'Avisos de envío detectados en tus correos.':section==='notes'?'Ideas, enlaces y detalles para tener a mano.':section==='memory'?'Lo que tu asistente sabe de ti. Lo usa para hablarte con gracia.':section==='finances'?'Tus ingresos, gastos y límites en un mismo lugar.':section==='weather'?'Previsión de los próximos 7 días y avisos de AEMET.':section==='settings'?'Cuentas conectadas, permisos y tus datos.':section==='news'?'Titulares de España y del mundo, por temas.':section==='markets'?'Nasdaq, criptomonedas y divisas. Tú eliges qué seguir.':section==='prices'?'Compara precios en tiendas españolas y vigila los que quieras.':section==='transit'?'El 627 y el N907 en tus paradas: próximos buses y horarios.':'Organiza y consulta tus cosas sin salir del panel.'}</p></div><span className="today">{new Intl.DateTimeFormat('es-ES',{dateStyle:'full',timeZone:'Europe/Madrid'}).format(new Date())}</span></div>
+  <main id="main-content" ref={contentRef} tabIndex={-1} className={`content ${section==='overview'?'overview-content':''}`}><div className="page-heading"><div><div className="eyebrow">PANEL PERSONAL</div><h1>{section==='overview'?contextualGreeting(rows('birthdays'),greetingNow):current.label}</h1><p className={section==='overview'?'overview-subtitle':undefined}>{section==='overview'?funnyLine||'Aquí tienes lo importante de un vistazo.':section==='deliveries'?'Avisos de envío detectados en tus correos.':section==='notes'?'Ideas, enlaces y detalles para tener a mano.':section==='memory'?'Lo que tu asistente sabe de ti. Lo usa para hablarte con gracia.':section==='finances'?'Tus ingresos, gastos y límites en un mismo lugar.':section==='weather'?'Previsión de los próximos 7 días y avisos de AEMET.':section==='settings'?'Cuentas conectadas, permisos y tus datos.':section==='news'?'Titulares de España y del mundo, por temas.':section==='markets'?'Nasdaq, criptomonedas y divisas. Tú eliges qué seguir.':section==='prices'?'Compara precios en tiendas españolas y vigila los que quieras.':section==='transit'?'El 627 y el N907 en tus paradas: próximos buses y horarios.':'Organiza y consulta tus cosas sin salir del panel.'}</p></div><span className="today">{capitalizeFirst(new Intl.DateTimeFormat('es-ES',{dateStyle:'full',timeZone:'Europe/Madrid'}).format(new Date()))}</span></div>
   {error&&<div className="alert" role="alert"><AlertCircle size={18}/><span>{error}</span>{retry&&<button className="retry" onClick={retry}>Reintentar</button>}<button onClick={()=>{setError('');setRetry(null)}} aria-label="Cerrar error"><X size={16}/></button></div>}{notice&&<div className="notice" role="status"><Check size={17}/>{notice}</div>}
   <DataFreshness updatedAt={updatedAt} loading={loading} problem={refreshProblem} onRefresh={()=>void refresh()}/>
   {section==='overview'&&<div className="overview-layout"><AssistantChat token={token} onChange={()=>refresh()}/>
@@ -977,8 +971,8 @@ export function App(){
   {section==='birthdays'&&<Card title="Cumpleaños" aside={<span className="count">{rows('birthdays').length} personas</span>}><form className="stack-form" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void action('birthdays','POST',{name:f.get('name'),day:Number(f.get('day')),month:Number(f.get('month')),year:f.get('year')});e.currentTarget.reset()}}><div className="form-row"><label>Nombre<input name="name" required placeholder="Nombre"/></label><label>Día<input name="day" type="number" min="1" max="31" required placeholder="Día"/></label><label>Mes<select name="month">{Array.from({length:12},(_,i)=><option key={i} value={i+1}>{new Intl.DateTimeFormat('es-ES',{month:'long'}).format(new Date(2024,i,1))}</option>)}</select></label><label>Año opcional<input name="year" type="number" min="1900" max="2100" placeholder="Año"/></label><button className="primary" type="submit"><Plus size={17}/> Añadir</button></div></form>{rows('birthdays').sort((a,b)=>a.month-b.month||a.day-b.day).map(r=><div className="list-row" key={r.id}><span className="row-symbol peach"><Cake size={18}/></span><span className="row-main"><strong>{r.name}</strong><small>{r.day} de {new Intl.DateTimeFormat('es-ES',{month:'long'}).format(new Date(2024,r.month-1,1))}{r.year?` · ${r.year}`:''}</small></span><button className="delete icon-button" aria-label={`Eliminar cumpleaños de ${r.name}`} onClick={()=>void action('birthdays','DELETE',undefined,{id:String(r.id)})}><Trash2 size={17}/></button></div>)}{!rows('birthdays').length&&<Empty>Añade un cumpleaños para que no se te pase.</Empty>}</Card>}
   {section==='habits'&&<HabitsSection habits={rows('habits')} checks={rows('habit_checks')} action={action}/>}
   {section==='weight'&&<WeightSection entries={rows('weight_entries')} save={payload=>action('weight_entries','POST',payload)} remove={id=>void action('weight_entries','DELETE',undefined,{id:String(id)})}/>}
-  {section==='calendar'&&<AgendaSection token={token} reminders={rows('reminders')} habits={rows('habits')} checks={rows('habit_checks')} calendar={data.calendar} saveEvent={payload=>action('calendar','POST',payload,undefined,'Evento creado en tu calendario.')} goToSettings={()=>setSection('settings')}/>}
-  {section==='weather'&&<WeatherSection forecasts={Array.isArray(data.weather)?data.weather:undefined} alerts={Array.isArray(data.weather_alerts)?data.weather_alerts:undefined}/>}
+  {section==='calendar'&&<AgendaSection token={token} reminders={rows('reminders')} birthdays={rows('birthdays')} habits={rows('habits')} checks={rows('habit_checks')} calendar={data.calendar} saveEvent={payload=>action('calendar','POST',payload,undefined,'Evento creado en tu calendario.')} goToSettings={()=>setSection('settings')}/>}
+  {section==='weather'&&<WeatherSection forecasts={Array.isArray(data.weather)?data.weather:undefined} alerts={Array.isArray(data.weather_alerts)?data.weather_alerts:undefined} isLoading={loading}/>}
   {section==='news'&&<NewsSection token={token}/>}
   {section==='markets'&&<MarketsSection token={token}/>}
   {section==='prices'&&<PricesSection token={token}/>}

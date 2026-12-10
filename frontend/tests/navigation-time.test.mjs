@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SECTION_ROUTES, sectionFromSearch, sectionSearch, initialSection, readLastSection, rememberSection, LAST_SECTION_KEY } from '../src/navigation.ts';
-import { nextHourInMadrid } from '../src/form-time.ts';
+import { nextHourInMadrid, periodStart } from '../src/form-time.ts';
 
 test('cada sección conserva su destino al abrir o recargar el enlace', () => {
   for (const section of Object.keys(SECTION_ROUTES)) {
@@ -46,4 +46,11 @@ test('solo se guarda el identificador de sección', () => {
   assert.equal(readLastSection(), 'calendar');
   assert.deepEqual([...saved], [[LAST_SECTION_KEY, 'calendar']]);
   delete globalThis.window;
+});
+
+test('el periodo empieza el mismo día en la carga, la gráfica y el filtro, en hora de Madrid', () => {
+  assert.equal(periodStart(90, new Date('2026-12-09T09:00:00Z')), '2026-09-11');
+  // A las 00:30 de Madrid ya es día 10, aunque en UTC siga siendo 9.
+  assert.equal(periodStart(90, new Date('2026-12-09T23:30:00Z')), '2026-09-12');
+  assert.equal(periodStart(7, new Date('2026-12-09T09:00:00Z')), '2026-12-03');
 });
