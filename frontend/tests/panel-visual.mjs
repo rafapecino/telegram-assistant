@@ -20,7 +20,7 @@ const DATA = {
   weight_entries: [{id: 1, date: '2026-12-03', kg: '80.5'}],
   calendar: {connected: true, events: [{title: 'Reunión inventada', start: `${TODAY}T10:00:00Z`, date: TODAY}]},
   bank_connection: {connected: true}, weather: [{place: 'Madrid', days: [{date: TODAY, code: 1, min: 2, max: 12, description: 'Despejado'}]}],
-  weather_alerts: [], debt_settlements: [],
+  weather_alerts: [], debt_settlements: [], bank_balance: null,
 };
 
 // Lo que piden las secciones al abrirse, con la forma que espera cada una.
@@ -35,7 +35,7 @@ const browser = await chromium.launch();
 let failed = false;
 
 /** El panel con sesión iniciada; `dashboard` decide cuándo y qué responde la carga inicial. */
-async function openPanel(path, dashboard = async () => DATA) {
+async function openPanel(path, dashboard = async () => DATA, responses = {}) {
   const page = await browser.newPage({viewport: {width: 1280, height: 900}, timezoneId: 'Europe/Madrid'});
   await page.clock.install({time: new Date(`${TODAY}T09:00:00Z`)});
   await page.clock.resume();
@@ -50,7 +50,7 @@ async function openPanel(path, dashboard = async () => DATA) {
       const data = await dashboard();
       return route.fulfill({json: Object.fromEntries(Object.entries(data).map(([key, value]) => [key, {data: value}]))});
     }
-    return route.fulfill({json: OTHER_RESOURCES[resource] ?? []});
+    return route.fulfill({json: responses[resource] ?? OTHER_RESOURCES[resource] ?? []});
   });
   await page.goto(`http://localhost:5199${path}`);
   return page;
@@ -178,6 +178,34 @@ await check('si el banco solo da el saldo sin retenciones, la tarjeta lo dice', 
   await card.waitFor();
   assert.match((await card.innerText()).replaceAll('\u00a0', ' '), /114,30 €\s+Saldo sin retenciones/);
   await home.close();
+});
+
+const MEDICAL_NOTES = 'Ir en ayunas de 4 a 6 horas\nLlevar la primera orina de la mañana\nLlevar las gafas';
+
+await check('los recordatorios con hora van antes que las tareas sin hora y enseñan sus indicaciones', async () => {
+  const withReminder = async () => ({...DATA, reminders: [{id: 1, text: 'Cita médica', notes: MEDICAL_NOTES,
+    remind_at: '2026-12-15T07:30:00Z', repeat: null, sent_at: null, advance_minutes: 1440}]});
+  const page = await openPanel('/?section=recordatorios', withReminder);
+  const reminders = page.getByRole('heading', {name: 'Tus recordatorios'});
+  const tasks = page.getByRole('heading', {name: 'Tareas sin hora'});
+  await reminders.waitFor();
+  await tasks.waitFor();
+  assert.ok((await reminders.boundingBox()).y < (await tasks.boundingBox()).y, 'las tareas sin hora siguen encima');
+  await page.getByText('Llevar la primera orina de la mañana', {exact: false}).waitFor();
+  await page.close();
+});
+
+await check('la propuesta del chat enseña las indicaciones del recordatorio y se pueden corregir', async () => {
+  const proposal = {resource: 'reminders', values: {text: 'Cita médica', notes: MEDICAL_NOTES, local_datetime: '2026-12-15T08:30'}};
+  const page = await openPanel('/', undefined, {chat_draft: {proposal}});
+  const input = page.getByPlaceholder('Escribe un mensaje…');
+  await input.fill('Recuérdame la cita médica del martes a las 8:30, en ayunas y con gafas');
+  await input.press('Enter');
+  const confirm = page.getByRole('group', {name: '¿Guardo este recordatorio?'});
+  await confirm.getByText('Llevar las gafas', {exact: false}).waitFor();
+  await confirm.getByRole('button', {name: 'Corregir'}).click();
+  assert.equal(await page.locator('dialog[open] textarea[name="notes"]').inputValue(), MEDICAL_NOTES);
+  await page.close();
 });
 
 await browser.close();
