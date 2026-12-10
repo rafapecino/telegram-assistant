@@ -74,11 +74,13 @@ function Empty({children}:{children:ReactNode}) {return <p className="empty">{ch
 type BankBalance={available:number|null;booked:number|null;fetchedAt:string};
 /** Con las retenciones descontadas, como el «disponible» de la app del banco; si el banco no lo da, el contable. */
 const accountBalance=(balance?:BankBalance|null)=>balance?balance.available??balance.booked:null;
+// Sin el disponible se enseña el contable, y hay que decirlo: si no, parece que no cuadra con la app del banco.
+const balanceLabel=(balance:BankBalance)=>balance.available===null?'Saldo sin retenciones':'Saldo en cuenta';
 /** El saldo que da el banco: la suma de los movimientos importados no cuadra con la cuenta. */
 function BankBalanceTile({balance}:{balance?:BankBalance|null}) {
   const amount=accountBalance(balance);
   if(!balance||amount===null)return null;
-  return <div className="finance-metrics account-balance"><div className="metric balance-tile"><span>Saldo en cuenta</span><strong className={amount>=0?'positive':'negative'}>{euro(amount)}</strong><small>{balance.available!==null&&balance.booked!==null&&`Sin retenciones: ${euro(balance.booked)} · `}Consultado el {dateTime(balance.fetchedAt)}</small></div></div>;
+  return <div className="finance-metrics account-balance"><div className="metric balance-tile"><span>{balanceLabel(balance)}</span><strong className={amount>=0?'positive':'negative'}>{euro(amount)}</strong><small>{balance.available!==null&&balance.booked!==null&&`Sin retenciones: ${euro(balance.booked)} · `}Consultado el {dateTime(balance.fetchedAt)}</small></div></div>;
 }
 function InlineForm({label,placeholder,onSubmit,type='text'}:{label:string;placeholder:string;onSubmit:(text:string)=>Promise<boolean>;type?:string}) {
   const [value,setValue]=useState(''),[busy,setBusy]=useState(false);
@@ -949,7 +951,7 @@ export function App(){
   {section==='overview'&&<div className="overview-layout"><AssistantChat token={token} onChange={()=>refresh()}/>
     <TodaySummary token={token} data={data} goTo={setSection} isLoading={loading} onAdd={setAddType} answerHabit={(habitId,done)=>void action('habit_checks','POST',{habit_id:habitId,done},undefined,done?'Hábito apuntado. ¡Bien!':'Apuntado como no hecho hoy.')}/>
     <div className="summary-grid overview-metrics" aria-label="Tus secciones">
-      <SectionLink target="finances" goTo={setSection} className="metric metric-link"><div className="metric-icon warm"><Wallet size={21}/></div><span>Finanzas</span>{accountBalance(data.bank_balance)!==null?<><strong className={accountBalance(data.bank_balance)!>=0?'positive':'negative'}>{euro(accountBalance(data.bank_balance)!)}</strong><small>Saldo en cuenta</small></>:<><strong className={totals.earned-totals.spent>=0?'positive':'negative'}>{euro(totals.earned-totals.spent)}</strong><small>Balance de caja · últimos {period} días</small></>}</SectionLink>
+      <SectionLink target="finances" goTo={setSection} className="metric metric-link"><div className="metric-icon warm"><Wallet size={21}/></div><span>Finanzas</span>{accountBalance(data.bank_balance)!==null?<><strong className={accountBalance(data.bank_balance)!>=0?'positive':'negative'}>{euro(accountBalance(data.bank_balance)!)}</strong><small>{balanceLabel(data.bank_balance)}</small></>:<><strong className={totals.earned-totals.spent>=0?'positive':'negative'}>{euro(totals.earned-totals.spent)}</strong><small>Balance de caja · últimos {period} días</small></>}</SectionLink>
       <SectionLink target="habits" goTo={setSection} className="metric metric-link"><div className="metric-icon mint"><Flame size={21}/></div><span>Hábitos</span><strong>{rows('habit_checks').filter(r=>r.date===todayInMadrid()&&r.done).length} completados</strong><small>Tu progreso de hoy</small></SectionLink>
       <SectionLink target="markets" goTo={setSection} className="metric metric-link"><div className="metric-icon lilac"><TrendingUp size={21}/></div><span>Mercados</span><strong>Tu seguimiento</strong><small>Empresas, cripto y divisas</small></SectionLink>
       <SectionLink target="prices" goTo={setSection} className="metric metric-link"><div className="metric-icon peach"><Tag size={21}/></div><span>Precios</span><strong>Comparar y vigilar</strong><small>Productos y ofertas</small></SectionLink>
