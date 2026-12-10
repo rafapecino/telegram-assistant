@@ -129,7 +129,10 @@ export type StoredMovement = Pick<
   "transaction_key" | "account_uid" | "booking_date" | "amount" | "description"
 >;
 
-function isSameMovement(candidate: NewExpense, stored: StoredMovement): boolean {
+type ComparableMovement = Pick<ExpenseCandidate, "account_uid" | "booking_date" | "amount" | "description">;
+
+/** Mismo movimiento aunque el banco haya cambiado el formato de la descripción o movido la fecha un par de días. */
+export function isSameMovement(candidate: ComparableMovement, stored: ComparableMovement): boolean {
   const dayGap = Math.abs(Date.parse(candidate.booking_date) - Date.parse(stored.booking_date)) / MS_PER_DAY;
   return candidate.account_uid === stored.account_uid && Number(candidate.amount) === Number(stored.amount) &&
     dayGap <= SAME_MOVEMENT_MAX_DAYS &&
