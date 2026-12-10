@@ -74,6 +74,12 @@ await check('Tiempo enseña «Cargando…» y no un error mientras llega la prev
   await page.close();
 });
 
+await check('la fecha de la cabecera solo lleva mayúscula al principio', async () => {
+  const page = await openPanel('/?section=tiempo');
+  assert.equal(await page.locator('.today').innerText(), 'Miércoles, 9 de diciembre de 2026');
+  await page.close();
+});
+
 await browser.close();
 await server.close();
 if (failed) process.exit(1);
