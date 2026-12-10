@@ -11,6 +11,7 @@ import { selectHomeWeather } from './home-weather';
 import chatbotLogo from './assets/chatbot-logo.png';
 import CloudSky from './CloudSky';
 import {SKY_PRESETS, skyPhase} from './sky';
+import {energyDrinkCans} from './spending';
 
 type Row = Record<string, any>;
 
@@ -328,14 +329,6 @@ function TobaccoCard({expenses,period}:{expenses:Row[];period:number}) {
   </Card>;
 }
 
-// Una lata de energética cuesta 1,20 € en las alimentaciones: un pago de 1,20 € o 2,40 € (que no sea un Bizum) son una o
-// dos latas. Las apuntadas a mano desde el chat llevan «ENERGÉTICA xN» y cuentan todas.
-const ENERGY_DRINK_PRICE=1.2;
-function energyDrinkCans(r:Row):number{
-  const description=String(r.description??''),cans=Math.round(Number(r.amount)/ENERGY_DRINK_PRICE);
-  if(/^ENERG[ÉE]TICA/i.test(description))return cans;
-  return !/^BIZUM/i.test(description)&&[1,2].includes(cans)&&Math.abs(cans*ENERGY_DRINK_PRICE-Number(r.amount))<0.001?cans:0;
-}
 const tobaccoTotal=(expenses:Row[])=>expenses.filter(r=>isTobaccoShop(String(r.description??''))).reduce((n,r)=>n+Number(r.amount),0);
 
 function EnergyDrinkCard({expenses,period}:{expenses:Row[];period:number}) {
