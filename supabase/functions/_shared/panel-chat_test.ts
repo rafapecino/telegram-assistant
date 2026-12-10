@@ -7,7 +7,7 @@ import {
   parseChatInput,
   replyToChat,
 } from "./panel-chat.ts";
-import { fakeDb, withFakeFetch } from "./testing.ts";
+import { fakeDb, withFakeFetch, withoutPendingReminder } from "./testing.ts";
 
 const NOW = new Date("2026-10-22T10:00:00Z");
 
@@ -91,11 +91,11 @@ Deno.test("un «sí» escrito contesta la pregunta de hábitos pendiente sin lla
 });
 
 Deno.test("la conversación guardada da contexto al modelo y se guarda con la respuesta", async () => {
-  const { db, queries } = fakeDb((query) =>
+  const { db, queries } = fakeDb(withoutPendingReminder((query) =>
     query[1].startsWith("select(") && query[0] === 'from("chat_messages")'
       ? { data: [{ role: "assistant", text: "No tienes gastos." }, { role: "user", text: "¿Cuánto gasté ayer?" }] }
       : { data: { content: "" } }
-  );
+  ));
   let call = 0;
   const contents = [{ intent: "unknown" }, { answer: "¡Hola!", remember: null }];
   await withFakeFetch(

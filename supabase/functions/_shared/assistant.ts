@@ -12,13 +12,13 @@ import {
 } from "./budgets.ts";
 import { formatExpenseReport, searchExpenses, withTopicFromText } from "./expense-queries.ts";
 import { askGroqForJson } from "./groq.ts";
-import { formatMadridDateTime } from "./madrid-time.ts";
 import { describeSavedManualExpense, saveManualExpense } from "./manual-expenses.ts";
 import { loadMemory, memoryContext, nicknameGuide, parseMemorySuggestion, suggestMemory } from "./memory.ts";
 import { type ConversationTurn, interpretMessage, type MessageIntent, withConversation } from "./message-intent.ts";
+import { askForReminderDate, completePendingReminder } from "./pending-reminder.ts";
 import { replyToPersonalIntent } from "./personal-replies.ts";
 import { withPersonalTone } from "./personal-tone.ts";
-import { describeRepeat, saveReminder } from "./reminders.ts";
+import { describeSavedReminder, saveReminder } from "./reminders.ts";
 import type { BotReply } from "./telegram.ts";
 
 /** Lo que sabe hacer el asistente, para que el modelo lo explique si se le pregunta. */
@@ -99,6 +99,9 @@ export async function replyToText(
   now: Date,
   history: ConversationTurn[] = [],
 ): Promise<string | BotReply> {
+  // Si se le acaba de preguntar el día de un recordatorio, el mensaje puede ser la respuesta.
+  const completed = await completePendingReminder(db, text, now);
+  if (completed !== null) return completed;
   const intent = await interpretMessage(text, now, history);
   const reply = await replyToIntent(db, intent, text, now, history);
   // La conversación general ya sale con su tono; las respuestas con botones se dejan como están.
@@ -119,10 +122,10 @@ async function replyToIntent(
     case "invalid":
       return intent.message;
     case "reminder":
-      await saveReminder(db, intent.text, intent.remindAt, intent.repeat, intent.advanceMinutes);
-      return `Te recordaré "${intent.text}" el ${formatMadridDateTime(intent.remindAt)}${
-        describeRepeat(intent.repeat)
-      }.`;
+      await saveReminder(db, intent.text, intent.remindAt, intent.repeat, intent.advanceMinutes, intent.notes ?? null);
+      return describeSavedReminder(intent);
+    case "reminder_needs_date":
+      return askForReminderDate(db, intent);
     case "expenses_query": {
       const query = withTopicFromText(intent.query, text);
       const { expenses, bankNames } = await searchExpenses(db, query);

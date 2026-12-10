@@ -191,3 +191,77 @@ Deno.test("se puede elegir no tener aviso previo, también en los que se repiten
   });
   assertStringIncludes(sent.queries.at(-1)![1], '"advance_at":null');
 });
+
+const MEDICAL_NOTES = "Ir en ayunas de 4 a 6 horas\nLlevar la primera orina de la mañana\nLlevar las gafas";
+
+Deno.test("un recordatorio guarda sus indicaciones aparte del texto", () => {
+  assertEquals(
+    parseReminderRequest(
+      { text: " Cita médica ", notes: ` ${MEDICAL_NOTES} `, local_datetime: "2026-10-22T08:30" },
+      NOW,
+    ),
+    {
+      kind: "reminder",
+      text: "Cita médica",
+      remindAt: new Date("2026-10-22T06:30:00Z"),
+      repeat: null,
+      notes: MEDICAL_NOTES,
+    },
+  );
+});
+
+Deno.test("sin día, el recordatorio queda pendiente de la fecha en vez de inventarla", () => {
+  assertEquals(parseReminderRequest({ text: "Cita médica", notes: MEDICAL_NOTES, local_datetime: null }, NOW), {
+    kind: "reminder_needs_date",
+    text: "Cita médica",
+    repeat: null,
+    notes: MEDICAL_NOTES,
+  });
+});
+
+Deno.test("unas indicaciones demasiado largas se rechazan", () => {
+  const request = parseReminderRequest(
+    { text: "x", notes: "a".repeat(1001), local_datetime: "2026-10-22T08:30" },
+    NOW,
+  );
+  assertEquals(request.kind, "invalid");
+});
+
+Deno.test("guardar un recordatorio guarda también sus indicaciones", async () => {
+  const { db, queries } = fakeDb(() => ({ error: null }));
+  await saveReminder(db, "Cita médica", new Date("2026-10-22T06:30:00Z"), null, 1440, MEDICAL_NOTES);
+  assertStringIncludes(queries[0][1], `"notes":${JSON.stringify(MEDICAL_NOTES)}`);
+});
+
+Deno.test("el aviso y el aviso previo llevan las indicaciones debajo", async () => {
+  const reminder = { id: 7, text: "Cita médica", notes: MEDICAL_NOTES, remind_at: "2026-10-21T10:30:00Z" };
+  const advance = fakeDb((query) =>
+    query.some((step) => step.startsWith('update({"advance_notified_at"'))
+      ? { data: [reminder] }
+      : { data: [] }
+  ).db;
+  const due = fakeDb((query) =>
+    query.some((step) => step.startsWith('update({"advance_notified_at"'))
+      ? { data: [] }
+      : { data: [{ ...reminder, repeat: null, repeat_day: null, advance_minutes: 1440 }] }
+  ).db;
+  await withTelegram(async (requests) => {
+    await sendDueReminders(advance, NOW);
+    await sendDueReminders(due, NOW);
+    const sent = await Promise.all(requests.map((request) => request.json()));
+    assertEquals(sent.map((message) => message.text), [
+      `🔔 Aviso previo: Cita médica\n📅 miércoles, 21 de octubre, 12:30\n\n${MEDICAL_NOTES}`,
+      `⏰ Cita médica\n\n${MEDICAL_NOTES}`,
+    ]);
+  });
+});
+
+Deno.test("posponer conserva las indicaciones", async () => {
+  const { db, queries } = fakeDb((query) =>
+    query.includes("maybeSingle()")
+      ? { data: { text: "Cita médica", notes: MEDICAL_NOTES }, error: null }
+      : { error: null }
+  );
+  await applyReminderButton(db, { action: "1h", reminderId: 7 }, NOW);
+  assertStringIncludes(queries[1][1], `"notes":${JSON.stringify(MEDICAL_NOTES)}`);
+});
