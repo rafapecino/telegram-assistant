@@ -10,3 +10,9 @@ export function madridNow(date = new Date()) {
 export function nextHourInMadrid(now = new Date()) {
   return madridNow(new Date(Math.ceil((now.getTime() + 60_000) / 3_600_000) * 3_600_000));
 }
+
+/** Primer día de un periodo de `days` días que acaba hoy, en Madrid. Lo usan la carga, la gráfica y el filtro. */
+export function periodStart(days: number, now = new Date()) {
+  const today = madridNow(now).date;
+  return new Date(Date.parse(`${today}T12:00:00Z`) - (days - 1) * 86_400_000).toISOString().slice(0, 10);
+}

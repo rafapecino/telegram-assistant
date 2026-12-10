@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { createClient } from '@supabase/supabase-js';
 import { LayoutDashboard, Wallet, Bell, ShoppingBasket, Cake, Flame, CalendarDays, LogOut, Plus, Trash2, RefreshCw, ArrowUpRight, ArrowDownRight, Menu, X, Check, AlertCircle, Send, Scale, Cigarette, CupSoda, Mic, Square, Brain, CloudSun, AlertTriangle, Settings, Download, ChevronLeft, ChevronRight, Newspaper, Search, TrendingUp, Lightbulb, Tag, FileText, Pencil, Bus } from 'lucide-react';
 import { sectionFromSearch, sectionSearch, initialSection, readLastSection, rememberSection, type Section } from './navigation';
-import { madridNow, nextHourInMadrid } from './form-time';
+import { madridNow, nextHourInMadrid, periodStart } from './form-time';
 import {DataFreshness,FinanceInsights,NotesPanel,ProposalConfirm,ProposalEditor,UndoTray,useUndoQueue} from './ExperiencePanels';
 import {dayFocus,isDraftCandidate,type Draft} from './experience';
 import {contextualGreeting} from './greetings';
@@ -85,11 +85,10 @@ function chartCategory(r:Row):string{
 }
 
 function SpendingChart({expenses,period}:{expenses:Row[];period:number}) {
-  const now=new Date(), bars=period===7?7:period===30?10:13, daysPerBar=period===7?1:period===30?3:7;
+  const today=madridNow().date, first=periodStart(period), bars=period===7?7:period===30?10:13, daysPerBar=period===7?1:period===30?3:7;
+  // 13 barras de 7 días son 91: la primera se recorta para empezar el mismo día que los datos y el filtro.
   const buckets=Array.from({length:bars},(_,i)=>{
-    const end=new Date(now);end.setUTCDate(end.getUTCDate()-(bars-1-i)*daysPerBar);
-    const start=new Date(end);start.setUTCDate(start.getUTCDate()-daysPerBar+1);
-    const from=start.toISOString().slice(0,10), to=end.toISOString().slice(0,10);
+    const to=addDays(today,-(bars-1-i)*daysPerBar), start=addDays(to,1-daysPerBar), from=start<first?first:start;
     return {from,to,value:expenses.filter(r=>r.booking_date>=from&&r.booking_date<=to).reduce((n,r)=>n+Number(r.amount),0)};
   });
   const highest=Math.max(1,...buckets.map(b=>b.value)), total=expenses.reduce((n,r)=>n+Number(r.amount),0);
@@ -605,7 +604,7 @@ function NewsSection({token}:{token:string}) {
 function MovementSearch({token}:{token:string}) {
   const today=todayInMadrid();
   const [visibleCount,setVisibleCount]=useState(10);
-  const [text,setText]=useState(''),[category,setCategory]=useState(''),[from,setFrom]=useState(()=>addDays(todayInMadrid(),-89)),[to,setTo]=useState(today);
+  const [text,setText]=useState(''),[category,setCategory]=useState(''),[from,setFrom]=useState(()=>periodStart(90)),[to,setTo]=useState(today);
   const [categories,setCategories]=useState<string[]>([]),[results,setResults]=useState<Row[]|null>(null),[busy,setBusy]=useState(false),[problem,setProblem]=useState('');
   useEffect(()=>{api('expense_categories',token).then(setCategories).catch(e=>setProblem(e instanceof Error?e.message:'No se pudieron cargar las categorías.'))},[token]);
   const search=useCallback(async()=>{
@@ -617,14 +616,14 @@ function MovementSearch({token}:{token:string}) {
   // La primera vez enseña los últimos 90 días; después, solo al pulsar Buscar (los filtros se quedan si falla).
   useEffect(()=>{void search()},[token]);
   const spent=(results??[]).filter(r=>r.kind==='expense').reduce((n,r)=>n+r.amount,0),earned=(results??[]).filter(r=>r.kind==='income').reduce((n,r)=>n+r.amount,0);
-  const hasFilters=text||category||from!==addDays(today,-89)||to!==today;
+  const hasFilters=text||category||from!==periodStart(90)||to!==today;
   return <Card title="Movimientos">
     <form className="stack-form" onSubmit={e=>{e.preventDefault();void search()}} role="search" aria-label="Buscar movimientos">
       <div className="form-row"><label>Texto<input value={text} onChange={e=>setText(e.target.value)} maxLength={100} placeholder="Mercadona, Bizum, Netflix…"/></label>
         <label>Categoría<select value={category} onChange={e=>setCategory(e.target.value)}><option value="">Todas</option><option>Ingresos</option>{categories.map(c=><option key={c}>{c}</option>)}</select></label></div>
       <div className="form-row"><label>Desde<input type="date" value={from} max={to} onChange={e=>setFrom(e.target.value)} required/></label><label>Hasta<input type="date" value={to} min={from} max={today} onChange={e=>setTo(e.target.value)} required/></label>
         <button className="primary" type="submit" disabled={busy}><Search size={16}/> {busy?'Buscando…':'Buscar'}</button>
-        {hasFilters&&<button className="secondary" type="button" onClick={()=>{setText('');setCategory('');setFrom(addDays(today,-89));setTo(today)}}>Quitar filtros</button>}</div>
+        {hasFilters&&<button className="secondary" type="button" onClick={()=>{setText('');setCategory('');setFrom(periodStart(90));setTo(today)}}>Quitar filtros</button>}</div>
     </form>
     {problem&&<div className="alert" role="alert"><AlertCircle size={18}/><span>{problem}</span><button className="retry" onClick={()=>void search()}>Reintentar</button></div>}
     {results===null?<Empty>{busy?'Buscando…':'Elige los filtros y pulsa Buscar.'}</Empty>:<>
@@ -888,7 +887,7 @@ export function App(){
   },[]);
   const refresh=useCallback(async(t=token)=>{
     if(!t)return;const sequence=++requestSequence.current;setLoading(true);setError('');setRetry(null);
-    const from=new Date(Date.now()-(period-1)*86400000).toISOString().slice(0,10);
+    const from=periodStart(period);
     // Todo en una petición: con una por recurso, Supabase cortaba la ráfaga con 429.
     const next:Record<string,any>={};const failures:string[]=[];let isAuthProblem=false,isPending=false;
     try{

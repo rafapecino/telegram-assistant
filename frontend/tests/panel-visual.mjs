@@ -23,6 +23,12 @@ const DATA = {
   weather_alerts: [], debt_settlements: [],
 };
 
+// Lo que piden las secciones al abrirse, con la forma que espera cada una.
+const OTHER_RESOURCES = {
+  greeting: {text: 'Hola'}, finance_insights: {expenses: [], truncated: false}, life: {tasks: [], debts: [], goals: []},
+  weekly_review: {text: ''},
+};
+
 const server = await createServer({root: fileURLToPath(new URL('..', import.meta.url)), logLevel: 'error', server: {port: 5199, strictPort: true}});
 await server.listen();
 const browser = await chromium.launch();
@@ -44,7 +50,7 @@ async function openPanel(path, dashboard = async () => DATA) {
       const data = await dashboard();
       return route.fulfill({json: Object.fromEntries(Object.entries(data).map(([key, value]) => [key, {data: value}]))});
     }
-    return route.fulfill({json: resource === 'greeting' ? {text: 'Hola'} : []});
+    return route.fulfill({json: OTHER_RESOURCES[resource] ?? []});
   });
   await page.goto(`http://localhost:5199${path}`);
   return page;
@@ -77,6 +83,16 @@ await check('Tiempo enseña «Cargando…» y no un error mientras llega la prev
 await check('la fecha de la cabecera solo lleva mayúscula al principio', async () => {
   const page = await openPanel('/?section=tiempo');
   assert.equal(await page.locator('.today').innerText(), 'Miércoles, 9 de diciembre de 2026');
+  await page.close();
+});
+
+await check('con 90 días, la gráfica, la carga y el filtro «Desde» empiezan el mismo día', async () => {
+  const page = await openPanel('/?section=finanzas');
+  const request = page.waitForRequest((r) => r.url().includes('resource=dashboard') && r.url().includes('from=2026-09-11'));
+  await page.getByRole('button', {name: '90 días'}).click();
+  await request;
+  assert.match(await page.locator('.bar-slot').first().getAttribute('title'), /^2026-09-11 – /);
+  assert.equal(await page.getByLabel('Desde').inputValue(), '2026-09-11');
   await page.close();
 });
 
