@@ -11,7 +11,7 @@ import { selectHomeWeather } from './home-weather';
 import chatbotLogo from './assets/chatbot-logo.png';
 import CloudSky from './CloudSky';
 import {SKY_PRESETS, skyPhase} from './sky';
-import {energyDrinkCans} from './spending';
+import {energyDrinkCans,isTobaccoShop} from './spending';
 
 type Row = Record<string, any>;
 
@@ -316,8 +316,6 @@ function BizumCard({expenses,incomes,period}:{expenses:Row[];incomes:Row[];perio
   </Card>;
 }
 
-// Mismos patrones que TOBACCO_PATTERNS del backend: el banco nombra los estancos «EXPENDEDURIA 16», «ESTANCO…» o «TABACOS…».
-const isTobaccoShop=(description:string)=>/expendedur|estanc|tabac/i.test(description);
 
 function TobaccoCard({expenses,period}:{expenses:Row[];period:number}) {
   const purchases=expenses.filter(r=>isTobaccoShop(String(r.description??''))).sort((a,b)=>b.booking_date.localeCompare(a.booking_date));

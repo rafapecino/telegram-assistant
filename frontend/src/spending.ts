@@ -1,4 +1,7 @@
-// Qué gastos son latas de energética. Lo usan el panel y el asistente, para que los dos cuenten lo mismo.
+// Qué gastos son tabaco y cuáles latas de energética. Lo usan el panel y el asistente, para que los dos cuenten lo mismo.
+
+/** El banco no dice «estanco»: los estancos aparecen como «EXPENDEDURIA 16», «ESTANCO…» o «TABACOS…». */
+export const isTobaccoShop = (description: string) => /expendedur|estanc|tabac/i.test(description);
 
 // Una lata cuesta 1,20 € en las alimentaciones: un pago de 1,20 € o 2,40 € (que no sea un Bizum) son una o dos latas.
 export const ENERGY_DRINK_PRICE = 1.2;
