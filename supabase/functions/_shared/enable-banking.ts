@@ -161,3 +161,16 @@ export async function fetchTransactions(accountUid: string, dateFrom: string): P
   } while (continuationKey);
   return transactions;
 }
+
+export interface BankBalance {
+  balance_amount: { amount: string; currency: string };
+  balance_type: string;
+}
+
+export async function fetchBalances(accountUid: string): Promise<BankBalance[]> {
+  const { balances } = await enableBankingRequest<{ balances: BankBalance[] }>(
+    "GET",
+    `/accounts/${accountUid}/balances`,
+  );
+  return balances;
+}

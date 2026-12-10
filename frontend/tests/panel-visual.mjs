@@ -148,6 +148,24 @@ await check('«Añadir…» no se mueve en vertical al cambiar de pestaña', asy
   await page.close();
 });
 
+await check('Finanzas y el Inicio enseñan el saldo que da el banco, no la suma de movimientos', async () => {
+  const withBalance = async () => ({...DATA, bank_balance: {available: 109, booked: 114.3, fetchedAt: `${TODAY}T13:00:00Z`}});
+  const finances = await openPanel('/?section=finanzas', withBalance);
+  const tile = finances.locator('.account-balance');
+  await tile.waitFor();
+  const text = (await tile.innerText()).replaceAll('\u00a0', ' ');
+  assert.match(text, /Saldo en cuenta/);
+  assert.match(text, /109,00 €/);
+  assert.match(text, /Sin retenciones: 114,30 €/);
+  assert.match(text, /14:00/);
+  await finances.close();
+  const home = await openPanel('/', withBalance);
+  const card = home.locator('.overview-metrics').getByRole('link', {name: /Finanzas/});
+  await card.waitFor();
+  assert.match((await card.innerText()).replaceAll('\u00a0', ' '), /109,00 €\s+Saldo en cuenta/);
+  await home.close();
+});
+
 await browser.close();
 await server.close();
 if (failed) process.exit(1);

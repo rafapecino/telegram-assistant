@@ -10,6 +10,7 @@ Bot personal de Telegram que:
 - Entiende notas de voz.
 - Importa cada día a las 8:00 los movimientos de la cuenta bancaria: clasifica los gastos por categoría y guarda los
   ingresos para el balance.
+- Pide al banco el saldo de la cuenta a las 8:00, 14:00 y 20:00 y lo enseña en Finanzas y en el Inicio.
 - Envía un resumen de gastos los domingos a las 20:00.
 - Lleva la lista de la compra ("añade leche y pan"), con un botón por cosa para tacharla.
 - Guarda notas sueltas ("apunta que la talla de Marta es la 38") y responde preguntas sobre ellas.

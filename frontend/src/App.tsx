@@ -35,7 +35,7 @@ const NAV_GROUPS:{label:string;sections:Section[]}[]=[
   {label:'Consultas',sections:['finances','weather','news','markets','prices','transit']},
   {label:'Mi asistente',sections:['notes','memory','settings']}
 ];
-const resources = ['expenses','incomes','budgets','reminders','shopping_items','birthdays','habits','habit_checks','weight_entries','calendar','bank_connection','memory','weather','weather_alerts','debt_settlements'] as const;
+const resources = ['expenses','incomes','budgets','reminders','shopping_items','birthdays','habits','habit_checks','weight_entries','calendar','bank_connection','memory','weather','weather_alerts','debt_settlements','bank_balance'] as const;
 const euro = (v:number) => new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'}).format(v);
 const dateTime = (v:string) => new Intl.DateTimeFormat('es-ES',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Madrid'}).format(new Date(v));
 const todayInMadrid = () => new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Madrid'}).format(new Date());
@@ -71,6 +71,15 @@ function SectionLink({target,goTo,className,children}:{target:Section;goTo:(sect
   return <a href={sectionSearch(window.location.search,target)} className={className} onClick={e=>{if(e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();goTo(target)}}>{children}</a>;
 }
 function Empty({children}:{children:ReactNode}) {return <p className="empty">{children}</p>}
+type BankBalance={available:number|null;booked:number|null;fetchedAt:string};
+/** Con las retenciones descontadas, como el «disponible» de la app del banco; si el banco no lo da, el contable. */
+const accountBalance=(balance?:BankBalance|null)=>balance?balance.available??balance.booked:null;
+/** El saldo que da el banco: la suma de los movimientos importados no cuadra con la cuenta. */
+function BankBalanceTile({balance}:{balance?:BankBalance|null}) {
+  const amount=accountBalance(balance);
+  if(!balance||amount===null)return null;
+  return <div className="finance-metrics account-balance"><div className="metric balance-tile"><span>Saldo en cuenta</span><strong className={amount>=0?'positive':'negative'}>{euro(amount)}</strong><small>{balance.available!==null&&balance.booked!==null&&`Sin retenciones: ${euro(balance.booked)} · `}Consultado el {dateTime(balance.fetchedAt)}</small></div></div>;
+}
 function InlineForm({label,placeholder,onSubmit,type='text'}:{label:string;placeholder:string;onSubmit:(text:string)=>Promise<boolean>;type?:string}) {
   const [value,setValue]=useState(''),[busy,setBusy]=useState(false);
   async function submit(e:FormEvent){e.preventDefault();if(!value.trim())return;setBusy(true);try{if(await onSubmit(value.trim())!==false)setValue('')}finally{setBusy(false)}}
@@ -940,7 +949,7 @@ export function App(){
   {section==='overview'&&<div className="overview-layout"><AssistantChat token={token} onChange={()=>refresh()}/>
     <TodaySummary token={token} data={data} goTo={setSection} isLoading={loading} onAdd={setAddType} answerHabit={(habitId,done)=>void action('habit_checks','POST',{habit_id:habitId,done},undefined,done?'Hábito apuntado. ¡Bien!':'Apuntado como no hecho hoy.')}/>
     <div className="summary-grid overview-metrics" aria-label="Tus secciones">
-      <SectionLink target="finances" goTo={setSection} className="metric metric-link"><div className="metric-icon warm"><Wallet size={21}/></div><span>Finanzas</span><strong className={totals.earned-totals.spent>=0?'positive':'negative'}>{euro(totals.earned-totals.spent)}</strong><small>Balance de caja · últimos {period} días</small></SectionLink>
+      <SectionLink target="finances" goTo={setSection} className="metric metric-link"><div className="metric-icon warm"><Wallet size={21}/></div><span>Finanzas</span>{accountBalance(data.bank_balance)!==null?<><strong className={accountBalance(data.bank_balance)!>=0?'positive':'negative'}>{euro(accountBalance(data.bank_balance)!)}</strong><small>Saldo en cuenta</small></>:<><strong className={totals.earned-totals.spent>=0?'positive':'negative'}>{euro(totals.earned-totals.spent)}</strong><small>Balance de caja · últimos {period} días</small></>}</SectionLink>
       <SectionLink target="habits" goTo={setSection} className="metric metric-link"><div className="metric-icon mint"><Flame size={21}/></div><span>Hábitos</span><strong>{rows('habit_checks').filter(r=>r.date===todayInMadrid()&&r.done).length} completados</strong><small>Tu progreso de hoy</small></SectionLink>
       <SectionLink target="markets" goTo={setSection} className="metric metric-link"><div className="metric-icon lilac"><TrendingUp size={21}/></div><span>Mercados</span><strong>Tu seguimiento</strong><small>Empresas, cripto y divisas</small></SectionLink>
       <SectionLink target="prices" goTo={setSection} className="metric metric-link"><div className="metric-icon peach"><Tag size={21}/></div><span>Precios</span><strong>Comparar y vigilar</strong><small>Productos y ofertas</small></SectionLink>
@@ -948,6 +957,7 @@ export function App(){
     <details className="home-more"><summary>Próximos planes</summary><div className="home-more-content"><div className="two-cols overview-upcoming"><Card className="section-card" title={<SectionLink target="reminders" goTo={setSection} className="card-section-link">Próximos recordatorios <ArrowUpRight size={16} aria-hidden="true"/></SectionLink>}>{rows('reminders').length?rows('reminders').slice(0,4).map(r=><div className="list-row" key={r.id}><span className="row-symbol lilac"><Bell size={17}/></span><span className="row-main"><strong>{r.text}</strong><small>{dateTime(r.remind_at)}</small></span></div>):<Empty>No tienes recordatorios pendientes.</Empty>}</Card><Card className="section-card" title={<SectionLink target="calendar" goTo={setSection} className="card-section-link">En tu calendario <ArrowUpRight size={16} aria-hidden="true"/></SectionLink>}>{data.calendar?.problem?<Empty>{data.calendar.problem}</Empty>:data.calendar?.connected?data.calendar.events.length?data.calendar.events.slice(0,4).map((e:Row,i:number)=><div className="list-row" key={i}><span className="row-symbol mint"><CalendarDays size={17}/></span><span className="row-main"><strong>{e.title}</strong><small>{e.start?dateTime(e.start):e.date}</small></span></div>):<Empty>No hay eventos en los próximos días.</Empty>:<Empty>Conecta Google Calendar para ver tus eventos.</Empty>}</Card></div></div></details>
   </div>}
   {section==='finances'&&<>
+    <BankBalanceTile balance={data.bank_balance}/>
     <div className="section-toolbar"><div className="segmented" role="group" aria-label="Periodo de finanzas">{[7,30,90].map(p=><button key={p} className={period===p?'selected':''} aria-pressed={period===p} onClick={()=>setPeriod(p)}>{p} días</button>)}</div></div><div className="summary-grid finance-metrics"><div className="metric income-tile"><span>Ingresos sin reembolsos</span><strong className="positive">{euro(totals.earned-totals.reimbursements)}</strong><small><ArrowUpRight size={14}/> En el periodo</small></div><div className="metric expense-tile"><span>Gastos</span><strong>{euro(totals.spent)}</strong><small><ArrowDownRight size={14}/> En el periodo</small></div><div className="metric balance-tile"><span>Balance de caja</span><strong className={totals.earned-totals.spent>=0?'positive':'negative'}>{euro(totals.earned-totals.spent)}</strong><small>Entradas − salidas</small></div></div>
     {totals.reimbursements>0&&<p className="form-hint">Reembolsos conciliados: {euro(totals.reimbursements)}. Separados de los ingresos y conservados en el balance de caja.</p>}
     <Card title="Análisis de gastos"><SpendingChart expenses={expenses} period={period}/></Card>

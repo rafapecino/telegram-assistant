@@ -92,9 +92,10 @@ la función (`madridClock`), así el cambio de horario no las desplaza:
 
 | Hora (Madrid) | Tarea |
 |---|---|
-| 8:00 | Consulta de AEMET (se guarda en `weather_alerts`) y resumen de la mañana, que incluye los avisos; importación del banco, presupuestos y conciliación de deudas |
+| 8:00 | Consulta de AEMET (se guarda en `weather_alerts`) y resumen de la mañana, que incluye los avisos; importación del banco, presupuestos y conciliación de deudas; saldo de la cuenta (`bank_balances`) |
 | 10:00 | Vigilancia de precios (SerpApi) |
-| 14:00 | Nueva consulta de AEMET y mensaje con los avisos, si los hay |
+| 14:00 | Nueva consulta de AEMET y mensaje con los avisos, si los hay; saldo de la cuenta |
+| 20:00 | Saldo de la cuenta (el banco limita a unas 4 las consultas diarias sin el usuario delante) |
 | 21:00 | Pregunta de hábitos |
 | Domingo 20:00 | Importación del banco y repaso semanal (`sendLifeWeeklyReview`: gastos, hábitos, agenda, cumpleaños, deudas y bajadas de precio) |
 
