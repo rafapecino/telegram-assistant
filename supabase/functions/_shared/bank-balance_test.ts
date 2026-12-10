@@ -47,6 +47,26 @@ Deno.test("guarda el saldo de cada cuenta conectada", async () => {
   );
 });
 
+Deno.test("apunta en el registro qué tipos de saldo da el banco, sin los importes", async () => {
+  const { db } = fakeDb((query) =>
+    query[0] === 'from("bank_sessions")' ? { data: ACTIVE_SESSION, error: null } : { error: null }
+  );
+  const logged: string[] = [];
+  const originalLog = console.log;
+  console.log = (message: string) => logged.push(message);
+  try {
+    await withEnableBanking(
+      () => Response.json({ balances: [balance("ITBD", "114.30"), balance("FWAV", "109.00")] }),
+      async () => {
+        await refreshBankBalances(db, new Date("2026-12-10T13:00:00Z"));
+      },
+    );
+  } finally {
+    console.log = originalLog;
+  }
+  assertEquals(logged, ["Tipos de saldo del banco: ITBD, FWAV"]);
+});
+
 Deno.test("sin conexión vigente no pide nada al banco", async () => {
   const { db } = fakeDb(() => ({ data: null, error: null }));
   await withEnableBanking(() => Response.json({}), async (requests) => {
