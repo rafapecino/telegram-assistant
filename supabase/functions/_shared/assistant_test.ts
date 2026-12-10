@@ -1,6 +1,6 @@
 import { assertEquals, assertRejects } from "jsr:@std/assert@1.0.19";
 import { replyToText } from "./assistant.ts";
-import { fakeDb, withFakeFetch } from "./testing.ts";
+import { fakeDb, withFakeFetch, withoutPendingReminder } from "./testing.ts";
 
 const NOW = new Date("2026-10-22T10:00:00Z");
 
@@ -11,7 +11,7 @@ function groqAnswering(...contents: unknown[]) {
 }
 
 Deno.test("lo que no es ninguna funcionalidad se contesta como pregunta general", async () => {
-  const { db, queries } = fakeDb(() => ({}));
+  const { db, queries } = fakeDb(withoutPendingReminder(() => ({})));
   await withFakeFetch(
     { GROQ_API_KEY: "g" },
     groqAnswering({ intent: "unknown" }, { answer: "Lo pintó Picasso en 1937." }),
@@ -20,12 +20,14 @@ Deno.test("lo que no es ninguna funcionalidad se contesta como pregunta general"
       assertEquals(requests.length, 2);
     },
   );
-  // Solo lee la memoria, para hablarle con lo que sabe de él.
-  assertEquals(queries.map((query) => query[0]), ['from("memory")']);
+  // Solo mira si esperaba la fecha de un recordatorio y lee la memoria, para hablarle con lo que sabe de él.
+  assertEquals(queries.map((query) => query[0]), ['from("pending_reminders")', 'from("memory")']);
 });
 
 Deno.test("lo que es una funcionalidad la ejecuta sobre los datos", async () => {
-  const { db, queries } = fakeDb((query) => query[1].startsWith("select(") ? { data: [{ id: 1, text: "leche" }] } : {});
+  const { db, queries } = fakeDb(
+    withoutPendingReminder((query) => query[1].startsWith("select(") ? { data: [{ id: 1, text: "leche" }] } : {}),
+  );
   await withFakeFetch(
     { GROQ_API_KEY: "g" },
     groqAnswering({ intent: "shopping", action: "add", items: ["pan"] }),
@@ -34,11 +36,11 @@ Deno.test("lo que es una funcionalidad la ejecuta sobre los datos", async () => 
       assertEquals(typeof reply === "object" && reply.buttons?.length, 1);
     },
   );
-  assertEquals(queries[1], ['from("shopping_items")', 'insert([{"text":"pan"}])']);
+  assertEquals(queries[2], ['from("shopping_items")', 'insert([{"text":"pan"}])']);
 });
 
 Deno.test("el historial llega al modelo para entender las continuaciones", async () => {
-  const { db } = fakeDb(() => ({ data: [] }));
+  const { db } = fakeDb(withoutPendingReminder(() => ({ data: [] })));
   const history = [
     { role: "user" as const, text: "¿Cuánto gasté ayer?" },
     { role: "assistant" as const, text: "No tienes gastos del 21 de octubre." },
@@ -75,9 +77,9 @@ Deno.test("si el modelo no da una respuesta válida, falla con un mensaje claro"
 });
 
 Deno.test("si cuenta algo nuevo de sí mismo, la respuesta pregunta si apuntarlo en la memoria", async () => {
-  const { db, queries } = fakeDb((query) =>
+  const { db, queries } = fakeDb(withoutPendingReminder((query) =>
     query[0] === 'from("memory_suggestions")' ? { data: { id: 3 } } : { data: { content: "Es ingeniero." } }
-  );
+  ));
   await withFakeFetch(
     { GROQ_API_KEY: "g" },
     groqAnswering({ intent: "unknown" }, { answer: "¡Buen plan, Petzi!", remember: "Corre una maratón en abril" }),
@@ -91,8 +93,28 @@ Deno.test("si cuenta algo nuevo de sí mismo, la respuesta pregunta si apuntarlo
       });
     },
   );
-  assertEquals(queries[1].slice(0, 2), [
+  assertEquals(queries[2].slice(0, 2), [
     'from("memory_suggestions")',
     'insert({"text":"Corre una maratón en abril","answer":"¡Buen plan, Petzi!"})',
   ]);
+});
+
+Deno.test("una cita sin día pregunta cuándo es en vez de inventar la fecha", async () => {
+  const { db, queries } = fakeDb(withoutPendingReminder(() => ({ error: null })));
+  const intent = {
+    intent: "reminder",
+    text: "Cita médica",
+    notes: "Ir en ayunas de 4 a 6 horas\nLlevar las gafas",
+    local_datetime: null,
+    repeat: null,
+    advance_minutes: null,
+  };
+  await withFakeFetch({ GROQ_API_KEY: "g" }, groqAnswering(intent), async () => {
+    assertEquals(
+      await replyToText(db, "Cita médica. Ayunas de 4-6 horas. Con gafas.", NOW),
+      "¿Qué día y a qué hora es «Cita médica»?",
+    );
+  });
+  assertEquals(queries.some((query) => query[0] === 'from("reminders")'), false);
+  assertEquals(queries.at(-1)?.[0], 'from("pending_reminders")');
 });

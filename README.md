@@ -4,6 +4,8 @@ Bot personal de Telegram que:
 
 - Crea recordatorios a partir de frases normales ("recuérdame llamar a Juan el jueves a las 17:00"), también
   recurrentes ("cada lunes a las 9 sacar la basura"). Cada aviso trae botones: Hecho, +1 h y Mañana 9:00.
+- Guarda aparte las indicaciones de una cita («ir en ayunas, llevar las gafas») y las repite en el aviso previo y en el
+  aviso. Si no dices qué día es, pregunta cuándo y completa el recordatorio con tu respuesta.
 - Responde preguntas sobre tus gastos ("¿cuánto he gastado esta semana en restaurantes?") y tu balance ("¿cuánto he
   ahorrado este mes?").
 - Guarda presupuestos mensuales ("pon un límite de 200 € al mes en restaurantes") y avisa al pasar del 80 % y del 100 %.

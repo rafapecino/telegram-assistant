@@ -14,3 +14,7 @@ Deno.test('recorta los textos y permite completar importes ausentes en el editor
  const draft=parsePanelDraft({resource:'expenses',values:{description:'x'.repeat(300),amount:''}});
  assertEquals(draft?.values.description,'x'.repeat(200));assertEquals(draft?.values.amount,'');
 });
+Deno.test('un recordatorio conserva sus indicaciones enteras y puede venir sin fecha',()=>{
+ const notes='Ir en ayunas de 4 a 6 horas\nLlevar la primera orina de la mañana\n'+'x'.repeat(300);
+ assertEquals(parsePanelDraft({resource:'reminders',values:{text:'Cita médica',notes,local_datetime:''}}),{resource:'reminders',values:{text:'Cita médica',notes,local_datetime:''}});
+});

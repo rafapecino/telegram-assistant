@@ -34,6 +34,11 @@ export function fakeDb(respond: (query: string[]) => unknown): { db: SupabaseCli
   return { db: db as unknown as SupabaseClient, queries };
 }
 
+/** Para `fakeDb`: ningún recordatorio esperando su fecha (cada mensaje lo mira antes que nada) y lo demás, `respond`. */
+export function withoutPendingReminder(respond: (query: string[]) => unknown): (query: string[]) => unknown {
+  return (query) => query[0] === 'from("pending_reminders")' ? { data: null, error: null } : respond(query);
+}
+
 export async function generateTestKeyPair(): Promise<{ pem: string; publicKey: CryptoKey }> {
   const keyPair = await crypto.subtle.generateKey(
     { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },

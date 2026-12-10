@@ -15,13 +15,29 @@ const REPEAT_LABELS: Record<Repeat, string> = {
 
 /** Formato que el modelo debe devolver cuando el mensaje pide un recordatorio (ver message-intent.ts). */
 export const REMINDER_INTENT_FORMAT =
-  'Pide un recordatorio: {"intent": "reminder", "text": "<qué hay que recordar, breve>", ' +
-  '"local_datetime": "YYYY-MM-DDTHH:mm", "repeat": null, "advance_minutes": null}. local_datetime es la hora local de Madrid de la primera vez; ' +
-  'sin hora indicada, usa las 09:00. Si se repite, repeat es "daily" (cada día), "weekdays" (de lunes a viernes), ' +
+  'Pide un recordatorio, o cuenta una cita o un compromiso suyo aunque no diga «recuérdame»: ' +
+  '{"intent": "reminder", "text": "<qué hay que recordar, breve>", "notes": null, ' +
+  '"local_datetime": "YYYY-MM-DDTHH:mm", "repeat": null, "advance_minutes": null}. notes son las indicaciones o ' +
+  'detalles que debe tener presentes (preparación, qué llevar, cómo ir), una por línea, sin quitar ninguna; ' +
+  'si no hay, null. local_datetime es la hora local de Madrid de la primera vez; si no se repite y no dice qué día, ' +
+  'local_datetime es null: no lo inventes. Con día pero sin hora, usa las 09:00. ' +
+  'Si se repite, repeat es "daily" (cada día), "weekdays" (de lunes a viernes), ' +
   '"weekly" (cada semana) o "monthly" (cada mes); si no, null. advance_minutes es 0 si pide que no haya aviso previo, 30 o 1440 solo si pide expresamente ese aviso previo; si no, null.';
 
+// Lo bastante para unas indicaciones de una cita, no para pegar un documento entero.
+const MAX_NOTES_LENGTH = 1000;
+
+interface ReminderDetails {
+  text: string;
+  repeat: Repeat | null;
+  advanceMinutes?: AdvanceMinutes;
+  notes?: string;
+}
+
 export type ReminderRequest =
-  | { kind: "reminder"; text: string; remindAt: Date; repeat: Repeat | null; advanceMinutes?: AdvanceMinutes }
+  | ({ kind: "reminder"; remindAt: Date } & ReminderDetails)
+  // Sin día: se pregunta antes de guardarlo (ver pending-reminder.ts).
+  | ({ kind: "reminder_needs_date" } & ReminderDetails)
   | { kind: "invalid"; message: string };
 
 function invalidReminder(reason: string): ReminderRequest {
@@ -44,9 +60,20 @@ function atSameLocalTime(instant: Date, date: string): Date {
 
 /** Valida la respuesta del modelo: puede equivocarse y no queremos guardar basura. */
 export function parseReminderRequest(raw: unknown, now: Date): ReminderRequest {
-  const candidate = raw as { text?: unknown; local_datetime?: unknown; repeat?: unknown; advance_minutes?: unknown } | null;
+  const candidate = raw as {
+    text?: unknown;
+    notes?: unknown;
+    local_datetime?: unknown;
+    repeat?: unknown;
+    advance_minutes?: unknown;
+  } | null;
   if (typeof candidate?.text !== "string" || candidate.text.trim() === "") {
     return invalidReminder("no he entendido qué quieres que te recuerde");
+  }
+  const notes = candidate.notes ?? null;
+  if (notes !== null && typeof notes !== "string") return invalidReminder("no he entendido las indicaciones");
+  if (typeof notes === "string" && notes.trim().length > MAX_NOTES_LENGTH) {
+    return invalidReminder(`las indicaciones pasan de ${MAX_NOTES_LENGTH} caracteres`);
   }
   const repeat = candidate.repeat ?? null;
   if (repeat !== null && !isRepeat(repeat)) return invalidReminder("no he entendido cada cuánto se repite");
@@ -54,9 +81,17 @@ export function parseReminderRequest(raw: unknown, now: Date): ReminderRequest {
   if (advance !== null && advance !== 0 && advance !== 30 && advance !== 1440) {
     return invalidReminder("no he entendido cuándo avisarte antes");
   }
+  const details: ReminderDetails = {
+    text: candidate.text.trim(),
+    repeat,
+    ...(advance === null ? {} : { advanceMinutes: advance as AdvanceMinutes }),
+    ...(notes?.trim() ? { notes: notes.trim() } : {}),
+  };
+  const localDateTime = candidate.local_datetime ?? null;
+  if (localDateTime === null || localDateTime === "") return { kind: "reminder_needs_date", ...details };
   let remindAt: Date;
   try {
-    remindAt = madridLocalToUtc(String(candidate.local_datetime));
+    remindAt = madridLocalToUtc(String(localDateTime));
   } catch {
     return invalidReminder("no he entendido la fecha");
   }
@@ -69,8 +104,7 @@ export function parseReminderRequest(raw: unknown, now: Date): ReminderRequest {
   // «De lunes a viernes a las 9:30» dicho a las 10: si se repite, empieza la próxima vez en vez de rechazarlo.
   if (repeat !== null && remindAt <= now) remindAt = nextOccurrenceAfter(remindAt, repeat, null, now);
   if (remindAt <= now) return invalidReminder("la fecha que he entendido ya ha pasado");
-  return { kind: "reminder", text: candidate.text.trim(), remindAt, repeat,
-    ...(advance === null ? {} : { advanceMinutes: advance as AdvanceMinutes }) };
+  return { kind: "reminder", remindAt, ...details };
 }
 
 export function suggestAdvanceMinutes(text: string, remindAt: Date, now: Date): 30 | 1440 {
@@ -81,6 +115,15 @@ export function suggestAdvanceMinutes(text: string, remindAt: Date, now: Date): 
 }
 
 /** Para la confirmación: "" si no se repite, " y después cada semana" si se repite. */
+/** La respuesta al guardar un recordatorio, con las indicaciones para que se vea que no se han perdido. */
+export function describeSavedReminder(
+  request: { text: string; remindAt: Date; repeat: Repeat | null; notes?: string },
+): string {
+  const when = `${formatMadridDateTime(request.remindAt)}${describeRepeat(request.repeat)}`;
+  const saved = `Te recordaré "${request.text}" el ${when}.`;
+  return request.notes ? `${saved}\n\nCon estas indicaciones:\n${request.notes}` : saved;
+}
+
 export function describeRepeat(repeat: Repeat | null): string {
   return repeat ? ` y después ${REPEAT_LABELS[repeat]}` : "";
 }
@@ -130,6 +173,7 @@ export async function saveReminder(
   remindAt: Date,
   repeat: Repeat | null = null,
   advanceMinutes?: AdvanceMinutes,
+  notes: string | null = null,
 ): Promise<void> {
   const now = new Date();
   const minutes = advanceMinutes ?? suggestAdvanceMinutes(text, remindAt, now);
@@ -141,6 +185,7 @@ export async function saveReminder(
     advance_at: minutes > 0 && advanceAt > now.getTime() ? new Date(advanceAt).toISOString() : null,
     repeat,
     repeat_day: repeat === "monthly" ? Number(madridClock(remindAt).localDate.slice(8)) : null,
+    notes,
   });
   if (error) throw new Error(`No se pudo guardar el recordatorio: ${error.message}`);
 }
@@ -201,13 +246,13 @@ export function snoozeUntil(action: "1h" | "tomorrow", now: Date): Date {
  * sola vez: si el original se repite, sigue con su calendario.
  */
 export async function applyReminderButton(db: SupabaseClient, button: ReminderButton, now: Date): Promise<string> {
-  const { data: reminder, error } = await db.from("reminders").select("text").eq("id", button.reminderId)
+  const { data: reminder, error } = await db.from("reminders").select("text, notes").eq("id", button.reminderId)
     .maybeSingle();
   if (error) throw new Error(`No se pudo leer el recordatorio: ${error.message}`);
   if (!reminder) return "Este recordatorio ya no existe.";
   if (button.action === "done") return `⏰ ${reminder.text}\n\n✅ Hecho`;
   const until = snoozeUntil(button.action, now);
-  await saveReminder(db, reminder.text, until);
+  await saveReminder(db, reminder.text, until, null, undefined, reminder.notes ?? null);
   return `⏰ ${reminder.text}\n\nPospuesto al ${formatMadridDateTime(until)}.`;
 }
 
@@ -216,6 +261,7 @@ export async function applyReminderButton(db: SupabaseClient, button: ReminderBu
 interface DueReminder {
   id: number;
   text: string;
+  notes: string | null;
   remind_at: string;
   repeat: Repeat | null;
   repeat_day: number | null;
@@ -233,17 +279,23 @@ async function reschedule(db: SupabaseClient, reminder: DueReminder & { repeat: 
   if (error) throw new Error(`No se pudo programar la siguiente vez de "${reminder.text}": ${error.message}`);
 }
 
+/** Las indicaciones van en el mismo aviso: es cuando hacen falta (por ejemplo, el ayuno la víspera). */
+export function withNotes(message: string, notes: string | null | undefined): string {
+  return notes ? `${message}\n\n${notes}` : message;
+}
+
 export async function sendDueReminders(db: SupabaseClient, now: Date): Promise<number> {
   const { data: advance, error: advanceError } = await db.from("reminders")
     .update({ advance_notified_at: now.toISOString() })
     .is("sent_at", null).is("advance_notified_at", null)
     .not("advance_at", "is", null).lte("advance_at", now.toISOString())
     .gt("remind_at", now.toISOString())
-    .select("id, text, remind_at");
+    .select("id, text, notes, remind_at");
   if (advanceError) throw new Error(`No se pudieron leer los avisos previos: ${advanceError.message}`);
   for (const reminder of advance ?? []) {
     try {
-      await sendTelegramMessage(`🔔 Aviso previo: ${reminder.text}\n📅 ${formatMadridDateTime(new Date(reminder.remind_at))}`);
+      const when = formatMadridDateTime(new Date(reminder.remind_at));
+      await sendTelegramMessage(withNotes(`🔔 Aviso previo: ${reminder.text}\n📅 ${when}`, reminder.notes));
     } catch (sendError) {
       await db.from("reminders").update({ advance_notified_at: null }).eq("id", reminder.id);
       throw sendError;
@@ -254,12 +306,12 @@ export async function sendDueReminders(db: SupabaseClient, now: Date): Promise<n
     .update({ sent_at: now.toISOString() })
     .is("sent_at", null)
     .lte("remind_at", now.toISOString())
-    .select("id, text, remind_at, repeat, repeat_day, advance_minutes");
+    .select("id, text, notes, remind_at, repeat, repeat_day, advance_minutes");
   if (error) throw new Error(`No se pudieron leer los recordatorios pendientes: ${error.message}`);
 
   for (const reminder of dueReminders as DueReminder[]) {
     try {
-      await sendTelegramMessage(`⏰ ${reminder.text}`, reminderButtons(reminder.id));
+      await sendTelegramMessage(withNotes(`⏰ ${reminder.text}`, reminder.notes), reminderButtons(reminder.id));
     } catch (sendError) {
       // Se desmarca para que el siguiente minuto lo reintente.
       await db.from("reminders").update({ sent_at: null }).eq("id", reminder.id);
