@@ -1,9 +1,11 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.117.3";
-import { addDaysToDate, madridClock } from "./madrid-time.ts";
+import { addDaysToDate, madridClock, madridLocalToUtc } from "./madrid-time.ts";
 import { sendTelegramMessage, type TelegramButton } from "./telegram.ts";
 import { tidyName } from "./text.ts";
 
 export const HABIT_QUESTION_HOUR = 21;
+export const HABIT_ADVANCE_MINUTES = 30;
+const MS_PER_MINUTE = 60_000;
 const HISTORY_DAYS = 60;
 
 /** Formato que el modelo debe devolver cuando el mensaje habla de hábitos (ver message-intent.ts). */
@@ -37,6 +39,9 @@ export interface Habit {
   id: number;
   name: string;
   scheduled_days?: number[];
+  /** «HH:MM:SS» tal como lo da Postgres; sin hora se pregunta a las 21:00. */
+  ask_time?: string | null;
+  advance_reminder?: boolean;
 }
 
 export interface HabitCheck {
@@ -131,11 +136,13 @@ export function formatHabitList(habits: Habit[], checks: HabitCheck[], today: st
       doneLastWeek(own, today, days)
     } de ${days.length} días previstos esta semana`;
   });
-  return [`Tus hábitos (te pregunto los días elegidos a las ${HABIT_QUESTION_HOUR}:00):`, ...lines].join("\n");
+  const when = `a las ${HABIT_QUESTION_HOUR}:00 o a la hora que les pongas`;
+  return [`Tus hábitos (te pregunto los días elegidos ${when}):`, ...lines].join("\n");
 }
 
 export async function listHabits(db: SupabaseClient): Promise<Habit[]> {
-  const { data, error } = await db.from("habits").select("id, name, scheduled_days").order("created_at");
+  const { data, error } = await db.from("habits").select("id, name, scheduled_days, ask_time, advance_reminder")
+    .order("created_at");
   if (error) throw new Error(`No se pudieron leer los hábitos: ${error.message}`);
   return data;
 }
@@ -166,30 +173,59 @@ export async function recordHabit(db: SupabaseClient, habit: Habit, date: string
   return currentStreak(checks, date, habit.scheduled_days ?? ALL_DAYS);
 }
 
+/** Pregunta por Telegram y la guarda en el chat del panel, con los botones de sí y no. */
+async function askHabit(db: SupabaseClient, habit: Habit, today: string): Promise<void> {
+  const question = `¿Has hecho «${habit.name}» hoy?`, buttons = habitButtons(habit.id, today);
+  const telegramMessageId = await sendTelegramMessage(question, buttons);
+  const { error } = await db.from("chat_messages").insert({
+    role: "assistant",
+    text: question,
+    buttons,
+    telegram_message_id: telegramMessageId ?? null,
+  });
+  if (error) throw new Error(`No se pudo guardar la pregunta de «${habit.name}» en el chat: ${error.message}`);
+}
+
+/** Hábitos que tocan ese día y aún no se han apuntado. */
+async function pendingHabits(db: SupabaseClient, date: string): Promise<Habit[]> {
+  const habits = await listHabits(db);
+  if (habits.length === 0) return [];
+  const answered = new Set(
+    (await loadChecks(db, date)).filter((check) => check.date === date).map((check) => check.habit_id),
+  );
+  return habits.filter((habit) =>
+    (habit.scheduled_days ?? ALL_DAYS).includes(weekday(date)) && !answered.has(habit.id)
+  );
+}
+
 /**
- * A las 21:00 pregunta por cada hábito que aún no se haya apuntado hoy, por Telegram y en el chat del panel. Devuelve
- * cuántas preguntas ha hecho.
+ * A las 21:00 pregunta por cada hábito sin hora que aún no se haya apuntado hoy, por Telegram y en el chat del panel.
+ * Devuelve cuántas preguntas ha hecho.
  */
 export async function askHabits(db: SupabaseClient, now: Date): Promise<number> {
   const today = madridClock(now).localDate;
-  const habits = await listHabits(db);
-  if (habits.length === 0) return 0;
-  const answered = new Set(
-    (await loadChecks(db, today)).filter((check) => check.date === today).map((check) => check.habit_id),
-  );
-  const pending = habits.filter((habit) =>
-    (habit.scheduled_days ?? ALL_DAYS).includes(weekday(today)) && !answered.has(habit.id)
-  );
-  for (const habit of pending) {
-    const question = `¿Has hecho «${habit.name}» hoy?`, buttons = habitButtons(habit.id, today);
-    const telegramMessageId = await sendTelegramMessage(question, buttons);
-    const { error } = await db.from("chat_messages").insert({
-      role: "assistant",
-      text: question,
-      buttons,
-      telegram_message_id: telegramMessageId ?? null,
-    });
-    if (error) throw new Error(`No se pudo guardar la pregunta de «${habit.name}» en el chat: ${error.message}`);
-  }
+  const pending = (await pendingHabits(db, today)).filter((habit) => !habit.ask_time);
+  for (const habit of pending) await askHabit(db, habit, today);
   return pending.length;
+}
+
+/**
+ * Cada minuto: pregunta por los hábitos con hora justo a su hora y, si lo tienen pedido, avisa 30 minutos antes. Se
+ * cuenta por minuto entero porque la tarea va cada minuto. Devuelve cuántos mensajes ha mandado.
+ */
+export async function sendTimedHabitMessages(db: SupabaseClient, now: Date): Promise<number> {
+  const minute = Math.floor(now.getTime() / MS_PER_MINUTE) * MS_PER_MINUTE;
+  const today = madridClock(now).localDate;
+  let sent = 0;
+  for (const habit of (await pendingHabits(db, today)).filter((habit) => habit.ask_time)) {
+    const askAt = madridLocalToUtc(`${today}T${habit.ask_time!.slice(0, 5)}`).getTime();
+    if (askAt === minute) {
+      await askHabit(db, habit, today);
+      sent++;
+    } else if (habit.advance_reminder && askAt - HABIT_ADVANCE_MINUTES * MS_PER_MINUTE === minute) {
+      await sendTelegramMessage(`⏰ En ${HABIT_ADVANCE_MINUTES} minutos: «${habit.name}».`);
+      sent++;
+    }
+  }
+  return sent;
 }

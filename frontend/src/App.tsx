@@ -515,12 +515,19 @@ function HabitsSection({habits,checks,action}:{habits:Row[];checks:Row[];action:
     const days:number[]=habit.scheduled_days??ALL_DAYS,next=days.includes(day)?days.filter(d=>d!==day):[...days,day].sort();
     if(next.length)void action('habits','POST',{id:habit.id,scheduled_days:next},undefined,'Días guardados.');
   }
+  // La hora y el aviso van siempre juntos: el servidor no acepta el aviso previo sin hora ni antes de las 00:30.
+  function saveTime(habit:Row,askTime:string,isAdvanceWanted:boolean){
+    const canAdvance=askTime>='00:30';
+    void action('habits','POST',{id:habit.id,ask_time:askTime||null,advance_reminder:isAdvanceWanted&&canAdvance},undefined,'Hora guardada.');
+  }
   return <Card title="Mis hábitos" aside={<span className="count">{habits.length} hábitos</span>}>
     <InlineForm label="Crear hábito" placeholder="Por ejemplo: leer 20 minutos…" onSubmit={name=>action('habits','POST',{name},undefined,'Hábito creado.')}/>
     <p className="habit-legend" aria-hidden="true">{(['done','missed','unanswered','rest'] as HabitStatus[]).map(status=><span key={status}><span className={`habit-cell ${status}`}>{HABIT_STATUS[status].mark}</span> {HABIT_STATUS[status].label}</span>)}</p>
     {habits.map(habit=>{const stats=habitStats(habit,checks,today),days:number[]=habit.scheduled_days??ALL_DAYS;return <article className="habit-block" key={habit.id} aria-label={habit.name}>
       <div className="habit-head"><span className="row-symbol warm"><Flame size={18}/></span><div className="row-main"><strong>{habit.name}</strong><small>Racha: {stats.current} {stats.current===1?'día':'días'} · Mejor: {stats.best} · Últimas 4 semanas: {stats.percent===null?'—':`${stats.percent} %`}</small></div><button className="delete icon-button" aria-label={`Eliminar hábito ${habit.name}`} onClick={()=>{if(window.confirm(`¿Eliminar «${habit.name}» y todo su historial?`))void action('habits','DELETE',undefined,{id:String(habit.id)},'Hábito eliminado.')}}><Trash2 size={17}/></button></div>
       <div className="habit-days" role="group" aria-label={`Días en que toca ${habit.name}`}>{DAY_INITIALS.map((initial,i)=><button key={initial} className={days.includes(i+1)?'selected':''} aria-pressed={days.includes(i+1)} disabled={days.length===1&&days.includes(i+1)} title={days.length===1&&days.includes(i+1)?'Tiene que tocar al menos un día':undefined} onClick={()=>toggleDay(habit,i+1)}><span aria-hidden="true">{initial}</span><span className="sr-only">{['lunes','martes','miércoles','jueves','viernes','sábado','domingo'][i]}</span></button>)}</div>
+      <div className="habit-time"><label>Hora de la pregunta <input type="time" defaultValue={habit.ask_time?.slice(0,5)??''} onBlur={e=>{const askTime=e.currentTarget.value;if(askTime!==(habit.ask_time?.slice(0,5)??''))saveTime(habit,askTime,Boolean(habit.advance_reminder))}}/></label><small>{habit.ask_time?'':'Sin hora: te pregunto a las 21:00.'}</small>
+        <label className="habit-advance"><input type="checkbox" checked={Boolean(habit.advance_reminder)} disabled={!habit.ask_time||habit.ask_time.slice(0,5)<'00:30'} onChange={e=>saveTime(habit,habit.ask_time.slice(0,5),e.currentTarget.checked)}/> Avisarme 30 minutos antes</label></div>
       {weeks.map((monday,n)=><div className="habit-week" key={monday}><span className="habit-week-name">{weekName(n)}</span><div className="habit-cells">{Array.from({length:7},(_,i)=>{const date=addDays(monday,i),status=habitStatus(habit,checks,date,today),canMark=date<=today&&date>=oldest&&status!=='rest'&&status!=='before';const label=`${longDay(date)}: ${HABIT_STATUS[status].label}`;
         return canMark?<button key={date} className={`habit-cell ${status}`} aria-label={`${label}. Pulsa para marcar como ${status==='done'?'no hecho':'hecho'}`} title={label} onClick={()=>void action('habit_checks','POST',{habit_id:habit.id,date,done:status!=='done'},undefined,status==='done'?'Marcado como no hecho.':'Hábito apuntado. ¡Bien!')}>{HABIT_STATUS[status].mark}</button>:<span key={date} className={`habit-cell ${status}`} role="img" aria-label={label} title={label}>{HABIT_STATUS[status].mark}</span>})}</div></div>)}
     </article>})}
@@ -562,7 +569,7 @@ function AgendaSection({token,reminders,birthdays,habits,checks,calendar,saveEve
     for(const e of Object.values(eventsByMonth).flat()){const date=e.date??madridDateOf(e.start);byDay[date]?.push({kind:'event',title:e.title,time:e.start?timeOf(e.start):null})}
     for(const r of reminders)for(const date of reminderDates(r,from,to))byDay[date]?.push({kind:'reminder',title:r.text,time:timeOf(r.remind_at)});
     for(const d of days){for(const b of birthdays)if(Number(d.slice(5,7))===b.month&&Number(d.slice(8))===b.day)byDay[d].push({kind:'birthday',title:b.name,time:null});
-      for(const h of habits){const status=habitStatus(h,checks,d,today);if(status!=='rest'&&status!=='before')byDay[d].push({kind:'habit',title:h.name,time:null,status})}
+      for(const h of habits){const status=habitStatus(h,checks,d,today);if(status!=='rest'&&status!=='before')byDay[d].push({kind:'habit',title:h.name,time:h.ask_time?.slice(0,5)??null,status})}
       byDay[d].sort((a,b)=>(a.kind==='habit'?1:0)-(b.kind==='habit'?1:0)||(a.time??'').localeCompare(b.time??''))}
     return byDay;
   },[days,eventsByMonth,reminders,birthdays,habits,checks,from,to,today]);

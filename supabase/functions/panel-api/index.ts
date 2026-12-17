@@ -40,7 +40,7 @@ const resources = new Set(["shopping_items", "notes", "birthdays", "habits", "re
 const editable = new Set(["shopping_items", "notes", "birthdays", "habits", "reminders", "weight_entries"]);
 const fields: Record<string, string> = {
   shopping_items: "id,text,created_at", notes: "id,text,created_at",
-  birthdays: "id,name,day,month,year", habits: "id,name,created_at,scheduled_days",
+  birthdays: "id,name,day,month,year", habits: "id,name,created_at,scheduled_days,ask_time,advance_reminder",
   reminders: "id,text,notes,remind_at,repeat,sent_at,advance_minutes", expenses: "id,booking_date,amount,category,description,currency",
   incomes: "id,booking_date,amount,description,currency", weight_entries: "id,date,kg",
 };
@@ -82,6 +82,26 @@ function validScheduledDays(value: unknown): number[] {
     throw new UserFacingError("Elige al menos un día de la semana.");
   }
   return [...value].sort((a, b) => a - b);
+}
+function validHabitTime(value: unknown): string | null {
+  if (value === null || value === "") return null;
+  if (typeof value !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) throw new UserFacingError("Hora no válida.");
+  return value;
+}
+/** Solo cambia lo que llega: guardar la hora no debe reiniciar los días, ni al revés. */
+function habitChanges(input: Record<string, unknown>): Record<string, unknown> {
+  const changes: Record<string, unknown> = {};
+  if ("scheduled_days" in input) changes.scheduled_days = validScheduledDays(input.scheduled_days);
+  if ("advance_reminder" in input && !("ask_time" in input)) throw new UserFacingError("Falta la hora del hábito.");
+  if ("ask_time" in input) {
+    const askTime = validHabitTime(input.ask_time), advance = input.advance_reminder ?? false;
+    if (typeof advance !== "boolean") throw new UserFacingError("Aviso previo no válido.");
+    // El aviso de 30 minutos antes de una hora anterior a las 00:30 caería el día de antes, que no se mira.
+    if (advance && (askTime === null || askTime < "00:30")) throw new UserFacingError("El aviso previo necesita una hora a partir de las 00:30.");
+    Object.assign(changes, { ask_time: askTime, advance_reminder: advance });
+  }
+  if (!Object.keys(changes).length) throw new UserFacingError("No hay nada que cambiar en el hábito.");
+  return changes;
 }
 async function body(request: Request, maxBody = MAX_BODY): Promise<Record<string, unknown>> {
   if (Number(request.headers.get("content-length") ?? 0) > maxBody) throw new UserFacingError("Solicitud demasiado grande.");
@@ -241,7 +261,7 @@ Deno.serve(async (request) => {
         const scheduled_days = validScheduledDays(input.scheduled_days ?? [1, 2, 3, 4, 5, 6, 7]);
         const { error } = input.id == null
           ? await db.from(resource).insert({ name: validText(input.name, 100), scheduled_days })
-          : await db.from(resource).update({ scheduled_days }).eq("id", validId(input.id));
+          : await db.from(resource).update(habitChanges(input)).eq("id", validId(input.id));
         if (error) throw error;
       } else if (resource === "habit_checks") {
         const id = validId(input.habit_id); if (typeof input.done !== "boolean") throw new UserFacingError("Respuesta no válida.");
