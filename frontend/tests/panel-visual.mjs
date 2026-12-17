@@ -208,6 +208,15 @@ await check('la propuesta del chat enseña las indicaciones del recordatorio y s
   await page.close();
 });
 
+await check('en el móvil, dentro de una sección, el botón de arriba abre el menú y no hay barra abajo', async () => {
+  const page = await openPanel('/?section=compra');
+  await page.setViewportSize({width: 390, height: 844});
+  await page.getByRole('button', {name: 'Abrir menú'}).click();
+  assert.equal((await page.locator('aside.sidebar.open [aria-current="page"]').innerText()).trim(), 'Lista de la compra');
+  assert.equal(await page.getByRole('navigation', {name: 'Accesos rápidos'}).count(), 0);
+  await page.close();
+});
+
 await browser.close();
 await server.close();
 if (failed) process.exit(1);
