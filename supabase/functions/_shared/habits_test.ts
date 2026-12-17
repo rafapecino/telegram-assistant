@@ -9,6 +9,7 @@ import {
   parseHabitButton,
   parseHabitRequest,
   recordHabit,
+  sendTimedHabitMessages,
 } from "./habits.ts";
 import { describeRequests, fakeDb, withTelegram } from "./testing.ts";
 
@@ -102,7 +103,7 @@ Deno.test("la lista de hábitos enseña racha y semana de cada uno", () => {
     TODAY,
   );
   assertEquals(text.split("\n"), [
-    "Tus hábitos (te pregunto los días elegidos a las 21:00):",
+    "Tus hábitos (te pregunto los días elegidos a las 21:00 o a la hora que les pongas):",
     "• Leer: racha de 1 día · 1 de 7 días previstos esta semana",
     "• Correr: racha de 0 días · 0 de 7 días previstos esta semana",
   ]);
@@ -120,4 +121,40 @@ Deno.test("en varios días dice qué días toca cada rutina", () => {
     "Rutinas:\n• Leer: todos los días\n• Correr: lunes y jueves\n• Nadar: sábado",
   );
   assertEquals(formatHabitsForRange([habits[2]], "2026-10-19", "2026-10-21"), "");
+});
+
+// Datos inventados: «Correr» a las 18:00 con aviso previo, «Estirar» a las 18:00 sin aviso y ya apuntado, «Leer» sin hora.
+const TIMED_HABITS = [
+  { id: 1, name: "Correr", ask_time: "18:00:00", advance_reminder: true },
+  { id: 2, name: "Estirar", ask_time: "18:00:00", advance_reminder: false },
+  { id: 3, name: "Leer", ask_time: null, advance_reminder: false },
+];
+function timedHabitsDb() {
+  return fakeDb((query) =>
+    query[0] === 'from("habits")' ? { data: TIMED_HABITS } : { data: checks({ [TODAY]: true }, 2) }
+  );
+}
+async function timedTexts(at: string): Promise<string[]> {
+  const { db } = timedHabitsDb();
+  let texts: string[] = [];
+  await withTelegram(async (requests) => {
+    await sendTimedHabitMessages(db, new Date(at));
+    texts = await Promise.all(requests.map(async (request) => (await request.json()).text));
+  });
+  return texts;
+}
+
+Deno.test("un hábito con hora avisa 30 minutos antes y pregunta a su hora; el ya apuntado no", async () => {
+  // 22 de octubre, horario de verano: 15:30 UTC son las 17:30 en Madrid.
+  assertEquals(await timedTexts("2026-10-22T15:30:20Z"), ["⏰ En 30 minutos: «Correr»."]);
+  assertEquals(await timedTexts("2026-10-22T16:00:40Z"), ["¿Has hecho «Correr» hoy?"]);
+  assertEquals(await timedTexts("2026-10-22T16:01:00Z"), []);
+});
+
+Deno.test("a las 21:00 solo se preguntan los hábitos sin hora", async () => {
+  const { db } = timedHabitsDb();
+  await withTelegram(async (requests) => {
+    assertEquals(await askHabits(db, new Date("2026-10-22T19:00:00Z")), 1);
+    assertEquals((await requests[0].json()).text, "¿Has hecho «Leer» hoy?");
+  });
 });

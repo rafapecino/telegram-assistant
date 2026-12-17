@@ -6,7 +6,7 @@ import { checkBudgetAlerts } from "../_shared/budgets.ts";
 import { createAdminClient, functionUrl, getInternalSecret } from "../_shared/database.ts";
 import { errorMessage } from "../_shared/env.ts";
 import { importRecentExpenses } from "../_shared/expenses.ts";
-import { askHabits, HABIT_QUESTION_HOUR } from "../_shared/habits.ts";
+import { askHabits, HABIT_QUESTION_HOUR, sendTimedHabitMessages } from "../_shared/habits.ts";
 import { madridClock } from "../_shared/madrid-time.ts";
 import { MORNING_SUMMARY_HOUR, sendMorningSummary } from "../_shared/morning.ts";
 import { sendMeetingAlerts } from "../_shared/outlook.ts";
@@ -67,6 +67,10 @@ async function habitQuestions(db: SupabaseClient, now: Date): Promise<string> {
   return `Preguntados ${await askHabits(db, now)} hábitos`;
 }
 
+async function timedHabits(db: SupabaseClient, now: Date): Promise<string> {
+  return `Enviados ${await sendTimedHabitMessages(db, now)} mensajes de hábitos con hora`;
+}
+
 /** Hace todas las tareas aunque alguna falle (el resumen no depende del banco) y luego cuenta las que fallaron. */
 async function runAll(db: SupabaseClient, now: Date, tasks: ((db: SupabaseClient, now: Date) => Promise<string>)[]) {
   const results: string[] = [];
@@ -102,7 +106,7 @@ async function runJob(db: SupabaseClient, job: string, now: Date): Promise<strin
   switch (job) {
     case "reminders":
       // Por separado: si Outlook falla, los recordatorios se mandan igual.
-      return runAll(db, now, [dueReminders, meetingAlerts]);
+      return runAll(db, now, [dueReminders, meetingAlerts, timedHabits]);
     case "hourly":
       return runHourlyJobs(db, now);
     case "import-expenses":
