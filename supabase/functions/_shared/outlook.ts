@@ -140,7 +140,32 @@ export async function listOutlookEvents(dateFrom: string, dateTo: string): Promi
   const ics = await response.text();
   const events = parseOutlookEvents(ics, dateFrom, dateTo);
   console.log(describeIcsRead(ics, response.headers, dateFrom, dateTo, events.length));
+  if (dateFrom === dateTo) console.log(describeDayStructure(ics, dateFrom));
   return events;
+}
+
+// Solo propiedades de fecha y repetición: ni títulos, ni UID, ni asistentes, ni lugar.
+const STRUCTURE_PROPERTIES = /^(DTSTART|DTEND|DURATION|RRULE|RDATE|EXDATE|RECURRENCE-ID|STATUS)[;:]/;
+
+/**
+ * Diagnóstico temporal: compara pedir solo el día con pedir el mes entero (como la Agenda) y enseña la forma de los
+ * eventos que nombran ese día, para encontrar cuál no lee el resumen.
+ */
+export function describeDayStructure(ics: string, date: string): string {
+  const compact = date.replaceAll("-", "");
+  const monthEnd = addDaysToDate(`${date.slice(0, 8)}01`, 40).slice(0, 8) + "01";
+  const inMonth = parseOutlookEvents(ics, `${date.slice(0, 8)}01`, addDaysToDate(monthEnd, -1))
+    .filter((event) => (event.start ? madridClock(event.start).localDate : event.date) === date).length;
+  const unfolded = ics.replace(/\r?\n[ \t]/g, "");
+  const blocks = unfolded.split(/^BEGIN:VEVENT/m).slice(1).map((block) => block.split(/^END:VEVENT/m)[0]);
+  const uids = blocks.map((block) => block.match(/^UID:(.*)$/m)?.[1]?.trim() ?? "");
+  const shapes = blocks.flatMap((block, index) => {
+    const lines = block.split(/\r?\n/).filter((line) => STRUCTURE_PROPERTIES.test(line));
+    if (!lines.some((line) => line.includes(compact))) return [];
+    const sameUid = uids.filter((uid) => uid === uids[index]).length;
+    return [`[${sameUid} con el mismo UID] ${lines.join(" | ")}`];
+  });
+  return `Outlook ${date}: ${inMonth} pidiendo el mes; eventos que nombran el día: ${shapes.join(" ;; ") || "ninguno"}`;
 }
 
 /**
