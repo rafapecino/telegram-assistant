@@ -1,13 +1,6 @@
 import { assertEquals, assertRejects } from "jsr:@std/assert@1.0.19";
 import { CalendarNotConnectedError } from "./calendar.ts";
-import {
-  describeDayStructure,
-  describeIcsRead,
-  listAllEvents,
-  meetingsToAlert,
-  parseOutlookEvents,
-  sendMeetingAlerts,
-} from "./outlook.ts";
+import { listAllEvents, meetingsToAlert, parseOutlookEvents, sendMeetingAlerts } from "./outlook.ts";
 import { fakeDb, TELEGRAM_ENV, withFakeFetch } from "./testing.ts";
 
 const ICS_ENV = { OUTLOOK_CALENDAR_ICS_URL: "https://outlook.example.com/calendario.ics" };
@@ -157,25 +150,27 @@ Deno.test("una reunión movida cuya serie no viene en el fichero sale igual, com
   ]);
 });
 
-Deno.test("el registro de lectura de Outlook solo lleva números y cabeceras, nunca títulos", () => {
-  const line = describeIcsRead(ICS, new Headers({ age: "120" }), "2026-12-09", "2026-12-09", 3);
-  assertEquals(line.includes("Daily") || line.includes("Esteban") || line.includes("Formación"), false);
-  assertEquals(
-    line,
-    `Outlook leído: ${ICS.length} bytes, 5 eventos, 3 entre 2026-12-09 y 2026-12-09, 3 menciones de 2026-12-09, ` +
-      "last-modified=- age=120 etag=- x-cache=-",
+Deno.test("una reunión de la serie adelantada una semana sale el día al que se movió, no el original", () => {
+  const ics = ICS.replace(
+    "END:VCALENDAR",
+    `BEGIN:VEVENT
+UID:quincenal-1
+SUMMARY:Seguimiento quincenal
+DTSTART;TZID=Romance Standard Time:20260521T110000
+DTEND;TZID=Romance Standard Time:20260521T120000
+RRULE:FREQ=WEEKLY;UNTIL=20271216T100000Z;INTERVAL=2;BYDAY=TH;WKST=MO
+EXDATE;TZID=Romance Standard Time:20261217T110000
+END:VEVENT
+BEGIN:VEVENT
+UID:quincenal-1
+RECURRENCE-ID;TZID=Romance Standard Time:20261224T110000
+SUMMARY:Seguimiento quincenal
+DTSTART;TZID=Romance Standard Time:20261217T110000
+DTEND;TZID=Romance Standard Time:20261217T123000
+END:VEVENT
+END:VCALENDAR`,
   );
-});
-
-Deno.test("la forma de los eventos del día lleva fechas y repetición, nunca títulos", () => {
-  const line = describeDayStructure(ICS, "2026-12-10");
-  assertEquals(line.includes("Daily"), false);
-  assertEquals(line.includes("serie-1"), false);
-  assertEquals(
-    line,
-    "Outlook 2026-12-10: 1 pidiendo el mes; eventos que nombran el día: [3 con el mismo UID] " +
-      "RECURRENCE-ID;TZID=Romance Standard Time:20261210T093000 | DTSTART;TZID=Romance Standard Time:20261210T110000 | " +
-      "DTEND;TZID=Romance Standard Time:20261210T111500 ;; [1 con el mismo UID] DTSTART;VALUE=DATE:20261209 | " +
-      "DTEND;VALUE=DATE:20261210",
-  );
+  const titlesOn = (date: string) => parseOutlookEvents(ics, date, date).map((event) => event.title);
+  assertEquals(titlesOn("2026-12-17"), ["Daily del equipo", "Seguimiento quincenal"]);
+  assertEquals(titlesOn("2026-12-24"), ["Daily del equipo"]);
 });

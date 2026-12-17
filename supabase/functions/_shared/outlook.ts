@@ -9,8 +9,6 @@ import { sendTelegramMessage } from "./telegram.ts";
 const ICS_URL_SECRET = "OUTLOOK_CALENDAR_ICS_URL";
 export const MEETING_ALERT_MINUTES = 15;
 const MS_PER_MINUTE = 60_000;
-// Margen al descartar por fecha local antes de convertir zonas: cubre reuniones movidas de una serie.
-const MOVED_OCCURRENCE_MARGIN_DAYS = 7;
 
 export function isOutlookConfigured(): boolean {
   return Boolean(Deno.env.get(ICS_URL_SECRET));
@@ -50,8 +48,6 @@ interface DayRange {
   /** Límites en fecha local con un día de margen, para descartar sin convertir zonas. */
   earliest: number;
   latest: number;
-  /** Desde dónde merece mirar una serie: una reunión movida pudo empezar días antes. */
-  firstUsefulInSeries: number;
 }
 
 function toDayRange(dateFrom: string, dateTo: string): DayRange {
@@ -60,7 +56,6 @@ function toDayRange(dateFrom: string, dateTo: string): DayRange {
     to: madridLocalToUtc(`${addDaysToDate(dateTo, 1)}T00:00`),
     earliest: dayNumber(addDaysToDate(dateFrom, -1)),
     latest: dayNumber(addDaysToDate(dateTo, 1)),
-    firstUsefulInSeries: dayNumber(addDaysToDate(dateFrom, -MOVED_OCCURRENCE_MARGIN_DAYS)),
   };
 }
 
@@ -89,8 +84,10 @@ function seriesEvents(series: InstanceType<typeof ICAL.Event>, range: DayRange):
   const found: CalendarEvent[] = [];
   const iterator = series.iterator();
   for (let next = iterator.next(); next && wallDay(next) <= range.latest; next = iterator.next()) {
-    if (wallDay(next) < range.firstUsefulInSeries) continue;
+    if (wallDay(next) < range.earliest) continue;
     const occurrence = series.getOccurrenceDetails(next);
+    // Las movidas o canceladas se leen como sueltas, por su fecha real.
+    if (occurrence.item !== series) continue;
     const event = eventInRange(range, occurrence.item, occurrence.startDate, occurrence.endDate);
     if (event) found.push(event);
   }
@@ -113,11 +110,13 @@ export function parseOutlookEvents(ics: string, dateFrom: string, dateTo: string
   const seriesParts = components.filter(isSeriesPart).map((component) => new ICAL.Event(component));
   const masters = new Map(seriesParts.filter((part) => !part.isRecurrenceException()).map((part) => [part.uid, part]));
   const singles = components.filter((component) => !isSeriesPart(component));
-  // Las reuniones movidas o canceladas de una serie vienen aparte, con RECURRENCE-ID; sin su serie, van sueltas.
+  // Las reuniones movidas o canceladas de una serie vienen aparte, con RECURRENCE-ID, y se leen como sueltas por su
+  // fecha real: una adelantada semanas no saldría recorriendo la serie solo hasta el día pedido. Se relacionan con su
+  // serie para que esta no las repita en su fecha original.
   for (const exception of seriesParts.filter((part) => part.isRecurrenceException())) {
     const master = masters.get(exception.uid);
-    if (master) master.relateException(exception);
-    else singles.push(exception.component);
+    master?.relateException(exception);
+    singles.push(exception.component);
   }
   return [
     ...singles.map((component) => singleEvent(component, range)).filter((event) => event !== null),
@@ -137,53 +136,7 @@ export async function listOutlookEvents(dateFrom: string, dateTo: string): Promi
     await response.body?.cancel();
     throw new Error(`Outlook respondió ${response.status} al leer el calendario del trabajo.`);
   }
-  const ics = await response.text();
-  const events = parseOutlookEvents(ics, dateFrom, dateTo);
-  console.log(describeIcsRead(ics, response.headers, dateFrom, dateTo, events.length));
-  if (dateFrom === dateTo) console.log(describeDayStructure(ics, dateFrom));
-  return events;
-}
-
-// Solo propiedades de fecha y repetición: ni títulos, ni UID, ni asistentes, ni lugar.
-const STRUCTURE_PROPERTIES = /^(DTSTART|DTEND|DURATION|RRULE|RDATE|EXDATE|RECURRENCE-ID|STATUS)[;:]/;
-
-/**
- * Diagnóstico temporal: compara pedir solo el día con pedir el mes entero (como la Agenda) y enseña la forma de los
- * eventos que nombran ese día, para encontrar cuál no lee el resumen.
- */
-export function describeDayStructure(ics: string, date: string): string {
-  const compact = date.replaceAll("-", "");
-  const monthEnd = addDaysToDate(`${date.slice(0, 8)}01`, 40).slice(0, 8) + "01";
-  const inMonth = parseOutlookEvents(ics, `${date.slice(0, 8)}01`, addDaysToDate(monthEnd, -1))
-    .filter((event) => (event.start ? madridClock(event.start).localDate : event.date) === date).length;
-  const unfolded = ics.replace(/\r?\n[ \t]/g, "");
-  const blocks = unfolded.split(/^BEGIN:VEVENT/m).slice(1).map((block) => block.split(/^END:VEVENT/m)[0]);
-  const uids = blocks.map((block) => block.match(/^UID:(.*)$/m)?.[1]?.trim() ?? "");
-  const shapes = blocks.flatMap((block, index) => {
-    const lines = block.split(/\r?\n/).filter((line) => STRUCTURE_PROPERTIES.test(line));
-    if (!lines.some((line) => line.includes(compact))) return [];
-    const sameUid = uids.filter((uid) => uid === uids[index]).length;
-    return [`[${sameUid} con el mismo UID] ${lines.join(" | ")}`];
-  });
-  return `Outlook ${date}: ${inMonth} pidiendo el mes; eventos que nombran el día: ${shapes.join(" ;; ") || "ninguno"}`;
-}
-
-/**
- * Diagnóstico temporal: desde el 16 de diciembre las tareas automáticas no ven reuniones que el panel sí ve. Solo
- * números y cabeceras de caché, nunca títulos, para comparar lo que recibe cada función sin leer datos personales.
- */
-export function describeIcsRead(
-  ics: string,
-  headers: Headers,
-  dateFrom: string,
-  dateTo: string,
-  found: number,
-): string {
-  const vevents = ics.match(/^BEGIN:VEVENT/gm)?.length ?? 0;
-  const mentions = ics.split(dateFrom.replaceAll("-", "")).length - 1;
-  const cache = ["last-modified", "age", "etag", "x-cache"].map((name) => `${name}=${headers.get(name) ?? "-"}`);
-  return `Outlook leído: ${ics.length} bytes, ${vevents} eventos, ${found} entre ${dateFrom} y ${dateTo}, ` +
-    `${mentions} menciones de ${dateFrom}, ${cache.join(" ")}`;
+  return parseOutlookEvents(await response.text(), dateFrom, dateTo);
 }
 
 /** Google (si está conectado) y Outlook (si está el enlace), juntos y en orden. Sin ninguno, explica cómo conectar. */
