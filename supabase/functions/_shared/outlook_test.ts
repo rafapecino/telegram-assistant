@@ -1,6 +1,13 @@
 import { assertEquals, assertRejects } from "jsr:@std/assert@1.0.19";
 import { CalendarNotConnectedError } from "./calendar.ts";
-import { describeIcsRead, listAllEvents, meetingsToAlert, parseOutlookEvents, sendMeetingAlerts } from "./outlook.ts";
+import {
+  describeDayStructure,
+  describeIcsRead,
+  listAllEvents,
+  meetingsToAlert,
+  parseOutlookEvents,
+  sendMeetingAlerts,
+} from "./outlook.ts";
 import { fakeDb, TELEGRAM_ENV, withFakeFetch } from "./testing.ts";
 
 const ICS_ENV = { OUTLOOK_CALENDAR_ICS_URL: "https://outlook.example.com/calendario.ics" };
@@ -157,5 +164,18 @@ Deno.test("el registro de lectura de Outlook solo lleva números y cabeceras, nu
     line,
     `Outlook leído: ${ICS.length} bytes, 5 eventos, 3 entre 2026-12-09 y 2026-12-09, 3 menciones de 2026-12-09, ` +
       "last-modified=- age=120 etag=- x-cache=-",
+  );
+});
+
+Deno.test("la forma de los eventos del día lleva fechas y repetición, nunca títulos", () => {
+  const line = describeDayStructure(ICS, "2026-12-10");
+  assertEquals(line.includes("Daily"), false);
+  assertEquals(line.includes("serie-1"), false);
+  assertEquals(
+    line,
+    "Outlook 2026-12-10: 1 pidiendo el mes; eventos que nombran el día: [3 con el mismo UID] " +
+      "RECURRENCE-ID;TZID=Romance Standard Time:20261210T093000 | DTSTART;TZID=Romance Standard Time:20261210T110000 | " +
+      "DTEND;TZID=Romance Standard Time:20261210T111500 ;; [1 con el mismo UID] DTSTART;VALUE=DATE:20261209 | " +
+      "DTEND;VALUE=DATE:20261210",
   );
 });
