@@ -1,6 +1,6 @@
 import { assertEquals, assertRejects } from "jsr:@std/assert@1.0.19";
 import { CalendarNotConnectedError } from "./calendar.ts";
-import { listAllEvents, meetingsToAlert, parseOutlookEvents, sendMeetingAlerts } from "./outlook.ts";
+import { describeIcsRead, listAllEvents, meetingsToAlert, parseOutlookEvents, sendMeetingAlerts } from "./outlook.ts";
 import { fakeDb, TELEGRAM_ENV, withFakeFetch } from "./testing.ts";
 
 const ICS_ENV = { OUTLOOK_CALENDAR_ICS_URL: "https://outlook.example.com/calendario.ics" };
@@ -148,4 +148,14 @@ Deno.test("una reunión movida cuya serie no viene en el fichero sale igual, com
   assertEquals(parseOutlookEvents(ics, "2026-12-09", "2026-12-09").map((event) => event.title), [
     "Revisión trimestral",
   ]);
+});
+
+Deno.test("el registro de lectura de Outlook solo lleva números y cabeceras, nunca títulos", () => {
+  const line = describeIcsRead(ICS, new Headers({ age: "120" }), "2026-12-09", "2026-12-09", 3);
+  assertEquals(line.includes("Daily") || line.includes("Esteban") || line.includes("Formación"), false);
+  assertEquals(
+    line,
+    `Outlook leído: ${ICS.length} bytes, 5 eventos, 3 entre 2026-12-09 y 2026-12-09, 3 menciones de 2026-12-09, ` +
+      "last-modified=- age=120 etag=- x-cache=-",
+  );
 });

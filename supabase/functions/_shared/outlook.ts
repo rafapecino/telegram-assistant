@@ -137,7 +137,28 @@ export async function listOutlookEvents(dateFrom: string, dateTo: string): Promi
     await response.body?.cancel();
     throw new Error(`Outlook respondió ${response.status} al leer el calendario del trabajo.`);
   }
-  return parseOutlookEvents(await response.text(), dateFrom, dateTo);
+  const ics = await response.text();
+  const events = parseOutlookEvents(ics, dateFrom, dateTo);
+  console.log(describeIcsRead(ics, response.headers, dateFrom, dateTo, events.length));
+  return events;
+}
+
+/**
+ * Diagnóstico temporal: desde el 16 de diciembre las tareas automáticas no ven reuniones que el panel sí ve. Solo
+ * números y cabeceras de caché, nunca títulos, para comparar lo que recibe cada función sin leer datos personales.
+ */
+export function describeIcsRead(
+  ics: string,
+  headers: Headers,
+  dateFrom: string,
+  dateTo: string,
+  found: number,
+): string {
+  const vevents = ics.match(/^BEGIN:VEVENT/gm)?.length ?? 0;
+  const mentions = ics.split(dateFrom.replaceAll("-", "")).length - 1;
+  const cache = ["last-modified", "age", "etag", "x-cache"].map((name) => `${name}=${headers.get(name) ?? "-"}`);
+  return `Outlook leído: ${ics.length} bytes, ${vevents} eventos, ${found} entre ${dateFrom} y ${dateTo}, ` +
+    `${mentions} menciones de ${dateFrom}, ${cache.join(" ")}`;
 }
 
 /** Google (si está conectado) y Outlook (si está el enlace), juntos y en orden. Sin ninguno, explica cómo conectar. */
