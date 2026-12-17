@@ -6,6 +6,7 @@ import {
   parseReminderButton,
   parseReminderRequest,
   saveReminder,
+  describeSavedReminder,
   sendDueReminders,
   snoozeUntil,
 } from "./reminders.ts";
@@ -71,6 +72,38 @@ Deno.test("si el bot ha estado parado, la siguiente vez salta a la primera que a
     nextOccurrenceAfter(new Date("2026-10-01T07:00:00Z"), "daily", null, NOW),
     new Date("2026-10-22T07:00:00Z"),
   );
+});
+
+Deno.test("cada semana con días elegidos va al siguiente de esos días, también de una semana a otra", () => {
+  // Miércoles 4 de noviembre de 2026 a las 9:00 (08:00 UTC); toca lunes y miércoles.
+  assertEquals(
+    nextOccurrence(new Date("2026-11-04T08:00:00Z"), "weekly", null, [1, 3]),
+    new Date("2026-11-09T08:00:00Z"),
+  );
+  assertEquals(
+    nextOccurrence(new Date("2026-11-09T08:00:00Z"), "weekly", null, [1, 3]),
+    new Date("2026-11-11T08:00:00Z"),
+  );
+});
+
+Deno.test("cada viernes dicho un miércoles empieza este viernes, aunque la fecha dada sea hoy", () => {
+  // NOW es el miércoles 21 de octubre a las 12:00 en Madrid.
+  const request = parseReminderRequest(
+    { text: "Cerrar el TR", local_datetime: "2026-10-21T12:00", repeat: "weekly", repeat_weekdays: [5] },
+    NOW,
+  );
+  assertEquals(request.kind === "reminder" && request.remindAt, new Date("2026-10-23T10:00:00Z"));
+  assertEquals(request.kind === "reminder" && request.repeatWeekdays, [5]);
+  if (request.kind !== "reminder") throw new Error("debía ser un recordatorio");
+  assertStringIncludes(describeSavedReminder(request), "y después cada viernes");
+});
+
+Deno.test("los días de la semana solo valen con cada semana y bien escritos", () => {
+  const base = { text: "x", local_datetime: "2026-10-26T21:00" };
+  for (const wrong of [{ repeat: "daily", repeat_weekdays: [5] }, { repeat: "weekly", repeat_weekdays: [] },
+    { repeat: "weekly", repeat_weekdays: [0] }, { repeat: "weekly", repeat_weekdays: [5, 5] }]) {
+    assertEquals(parseReminderRequest({ ...base, ...wrong }, NOW).kind, "invalid");
+  }
 });
 
 Deno.test("lee los botones del aviso y descarta los que no son de un recordatorio", () => {

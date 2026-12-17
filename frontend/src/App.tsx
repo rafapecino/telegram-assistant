@@ -114,20 +114,26 @@ function SpendingChart({expenses,period}:{expenses:Row[];period:number}) {
 }
 
 function ReminderForm({save}:{save:(data:object)=>Promise<boolean>}) {
-  const [when,setWhen]=useState(nextHourInMadrid),[busy,setBusy]=useState(false);
-  const {date,time}=when;
+  const [when,setWhen]=useState(nextHourInMadrid),[busy,setBusy]=useState(false),[repeat,setRepeat]=useState(''),[weekdays,setWeekdays]=useState<number[]>([]);
+  const {date,time}=when,isWeekly=repeat==='weekly';
+  function toggleWeekday(day:number){setWeekdays(days=>days.includes(day)?days.filter(d=>d!==day):[...days,day].sort())}
   async function submit(e:FormEvent<HTMLFormElement>){
-    e.preventDefault();const form=e.currentTarget,data=new FormData(form);setBusy(true);
-    try{if(await save({text:data.get('text'),notes:data.get('notes'),local_datetime:`${date}T${time}`,repeat:data.get('repeat')||null,advance_minutes:data.get('advance')?Number(data.get('advance')):null})){form.reset();setWhen(nextHourInMadrid())}}
+    e.preventDefault();const form=e.currentTarget,data=new FormData(form);
+    if(isWeekly&&!weekdays.length){window.alert('Elige al menos un día de la semana.');return}
+    setBusy(true);
+    // Cada semana no pide fecha: se manda hoy y el servidor la lleva al primer día elegido que aún no haya pasado.
+    const payload={text:data.get('text'),notes:data.get('notes'),local_datetime:`${isWeekly?madridNow().date:date}T${time}`,repeat:repeat||null,advance_minutes:data.get('advance')?Number(data.get('advance')):null,...(isWeekly?{repeat_weekdays:weekdays}:{})};
+    try{if(await save(payload)){form.reset();setWhen(nextHourInMadrid());setRepeat('');setWeekdays([])}}
     finally{setBusy(false)}
   }
   return <form className="stack-form" onSubmit={submit}><input name="text" required maxLength={500} placeholder="¿Qué quieres recordar?" aria-label="Texto del recordatorio"/>
     <textarea name="notes" maxLength={1000} rows={2} placeholder="Indicaciones, opcional (por ejemplo: ir en ayunas, llevar las gafas)" aria-label="Indicaciones del recordatorio"/>
-    <div className="form-row"><label>Fecha<input type="date" value={date} onChange={e=>setWhen({...when,date:e.target.value})} required/></label><label>Hora<input type="time" value={time} onChange={e=>setWhen({...when,time:e.target.value})} required/></label>
-    <label>Repetición<select name="repeat"><option value="">Una vez</option><option value="daily">Cada día</option><option value="weekdays">Lunes a viernes</option><option value="weekly">Cada semana</option><option value="monthly">Cada mes</option></select></label>
+    <div className="form-row">{!isWeekly&&<label>Fecha<input type="date" value={date} onChange={e=>setWhen({...when,date:e.target.value})} required/></label>}<label>Hora<input type="time" value={time} onChange={e=>setWhen({...when,time:e.target.value})} required/></label>
+    <label>Repetición<select name="repeat" value={repeat} onChange={e=>{setRepeat(e.target.value);if(e.target.value==='weekly'&&!weekdays.length)setWeekdays([isoWeekday(date)])}}><option value="">Una vez</option><option value="daily">Cada día</option><option value="weekdays">Lunes a viernes</option><option value="weekly">Cada semana</option><option value="monthly">Cada mes</option></select></label>
     <label>Aviso previo<select name="advance"><option value="">Automático</option><option value="0">Sin aviso previo</option><option value="30">30 minutos antes</option><option value="1440">Un día antes</option></select></label>
     <button className="primary" type="submit" disabled={busy}><Plus size={17}/> Crear recordatorio</button></div>
-    <p className="form-hint">Proponemos la próxima hora en punto (hora de Madrid). Revisa la fecha y la hora antes de guardar.</p></form>
+    {isWeekly&&<div className="habit-days" role="group" aria-label="Días de la semana en que avisa">{DAY_INITIALS.map((initial,i)=><button type="button" key={initial} className={weekdays.includes(i+1)?'selected':''} aria-pressed={weekdays.includes(i+1)} onClick={()=>toggleWeekday(i+1)}><span aria-hidden="true">{initial}</span><span className="sr-only">{WEEKDAY_NAMES[i+1]}</span></button>)}</div>}
+    <p className="form-hint">{isWeekly?'Te aviso esos días a esa hora, empezando por el primero que llegue (hora de Madrid).':'Proponemos la próxima hora en punto (hora de Madrid). Revisa la fecha y la hora antes de guardar.'}</p></form>
 }
 
 function EventForm({save}:{save:(data:object)=>Promise<boolean>}) {
@@ -455,6 +461,15 @@ function MoneyForm({kind,categories,save}:{kind:'expense'|'income';categories:st
 
 const ALL_DAYS=[1,2,3,4,5,6,7];
 const DAY_INITIALS=['L','M','X','J','V','S','D'];
+// Índice = día ISO (1 lunes … 7 domingo), como repeat_weekdays.
+const WEEKDAY_NAMES=['','lunes','martes','miércoles','jueves','viernes','sábado','domingo'];
+const REPEAT_LABELS:Record<string,string>={daily:'cada día',weekdays:'de lunes a viernes',weekly:'cada semana',monthly:'cada mes'};
+function repeatLabel(reminder:Row):string{
+  const days:number[]=reminder.repeat==='weekly'?reminder.repeat_weekdays??[]:[];
+  if(!days.length)return REPEAT_LABELS[reminder.repeat]??reminder.repeat;
+  const names=days.map(day=>WEEKDAY_NAMES[day]);
+  return `cada ${names.length===1?names[0]:`${names.slice(0,-1).join(', ')} y ${names.at(-1)}`}`;
+}
 const pad2=(n:number)=>String(n).padStart(2,'0');
 const addDays=(date:string,days:number)=>new Date(Date.parse(`${date}T12:00:00Z`)+days*DAY_MS).toISOString().slice(0,10);
 const mondayOf=(date:string)=>addDays(date,1-isoWeekday(date));
@@ -463,8 +478,9 @@ const longDay=(date:string)=>new Intl.DateTimeFormat('es-ES',{weekday:'long',day
 const timeOf=(v:string)=>new Intl.DateTimeFormat('es-ES',{timeStyle:'short',timeZone:'Europe/Madrid'}).format(new Date(v));
 
 /** Siguiente vez de un recordatorio que se repite, con las mismas reglas que el servidor (reminders.ts). */
-function nextRepeat(date:string,repeat:string,monthDay:number):string{
+function nextRepeat(date:string,repeat:string,monthDay:number,weekdays:number[]|null):string{
   if(repeat==='daily')return addDays(date,1);
+  if(repeat==='weekly'&&weekdays?.length){let next=addDays(date,1);while(!weekdays.includes(isoWeekday(next)))next=addDays(next,1);return next}
   if(repeat==='weekly')return addDays(date,7);
   if(repeat==='weekdays'){let next=addDays(date,1);while(isoWeekday(next)>5)next=addDays(next,1);return next}
   const [year,month]=date.split('-').map(Number),nextYear=month===12?year+1:year,nextMonth=month%12+1;
@@ -474,7 +490,7 @@ function nextRepeat(date:string,repeat:string,monthDay:number):string{
 function reminderDates(reminder:Row,from:string,to:string):string[]{
   const first=madridDateOf(reminder.remind_at),dates:string[]=[];
   if(!reminder.repeat)return first>=from&&first<=to?[first]:[];
-  for(let date=first,count=0;date<=to&&count<400;date=nextRepeat(date,reminder.repeat,Number(first.slice(8))),count++){if(date>=from)dates.push(date)}
+  for(let date=first,count=0;date<=to&&count<400;date=nextRepeat(date,reminder.repeat,Number(first.slice(8)),reminder.repeat_weekdays??null),count++){if(date>=from)dates.push(date)}
   return dates;
 }
 
@@ -983,7 +999,7 @@ export function App(){
     <details className="finance-detail"><summary>Deudas y gastos compartidos</summary><LifePanels api={panelApi} view="finances" onChanged={()=>refresh()}/></details>
   </>}
   {section==='deliveries'&&<Card title="Pedidos y entregas"><DeliveriesPanel api={panelApi}/></Card>}
-  {section==='reminders'&&<Card title="Tus recordatorios" aside={<span className="count">{rows('reminders').length} pendientes</span>}><ReminderForm save={payload=>action('reminders','POST',payload)}/>{rows('reminders').map(r=><div className="list-row" key={r.id}><span className="row-symbol lilac"><Bell size={17}/></span><span className="row-main"><strong>{r.text}</strong>{r.notes&&<span className="reminder-notes">{r.notes}</span>}<small>{dateTime(r.remind_at)} {r.repeat?`· ${r.repeat}`:''} · {r.advance_minutes===0?'Sin aviso previo':`Aviso ${r.advance_minutes===1440?'un día':'30 min'} antes`}</small></span><button className="delete icon-button" aria-label={`Eliminar ${r.text}`} onClick={()=>void action('reminders','DELETE',undefined,{id:String(r.id)})}><Trash2 size={17}/></button></div>)}{!rows('reminders').length&&<Empty>Añade tu primer recordatorio arriba.</Empty>}</Card>}
+  {section==='reminders'&&<Card title="Tus recordatorios" aside={<span className="count">{rows('reminders').length} pendientes</span>}><ReminderForm save={payload=>action('reminders','POST',payload)}/>{rows('reminders').map(r=><div className="list-row" key={r.id}><span className="row-symbol lilac"><Bell size={17}/></span><span className="row-main"><strong>{r.text}</strong>{r.notes&&<span className="reminder-notes">{r.notes}</span>}<small>{dateTime(r.remind_at)} {r.repeat?`· ${repeatLabel(r)}`:''} · {r.advance_minutes===0?'Sin aviso previo':`Aviso ${r.advance_minutes===1440?'un día':'30 min'} antes`}</small></span><button className="delete icon-button" aria-label={`Eliminar ${r.text}`} onClick={()=>void action('reminders','DELETE',undefined,{id:String(r.id)})}><Trash2 size={17}/></button></div>)}{!rows('reminders').length&&<Empty>Añade tu primer recordatorio arriba.</Empty>}</Card>}
   {section==='reminders'&&<Card title="Tareas sin hora"><LifePanels api={panelApi} view="tasks"/></Card>}
   {section==='shopping_items'&&<Card title="Por comprar" aside={<span className="count">{rows('shopping_items').length} productos</span>}><InlineForm label="Añadir producto" placeholder="Añadir a la lista…" onSubmit={text=>action('shopping_items','POST',{text})}/>{rows('shopping_items').map(r=><div className="list-row" key={r.id}><button className="check-button" aria-label={`Marcar ${r.text} como comprado`} onClick={()=>void action('shopping_items','DELETE',undefined,{id:String(r.id)},'Tachado de la lista.')}><Check size={16}/></button><span className="row-main"><strong>{r.text}</strong></span><button className="delete icon-button" aria-label={`Eliminar ${r.text}`} onClick={()=>void action('shopping_items','DELETE',undefined,{id:String(r.id)})}><Trash2 size={17}/></button></div>)}{!rows('shopping_items').length&&<Empty>Tu lista está vacía. Añade algo que necesites.</Empty>}</Card>}
   {section==='birthdays'&&<Card title="Cumpleaños" aside={<span className="count">{rows('birthdays').length} personas</span>}><form className="stack-form" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void action('birthdays','POST',{name:f.get('name'),day:Number(f.get('day')),month:Number(f.get('month')),year:f.get('year')});e.currentTarget.reset()}}><div className="form-row"><label>Nombre<input name="name" required placeholder="Nombre"/></label><label>Día<input name="day" type="number" min="1" max="31" required placeholder="Día"/></label><label>Mes<select name="month">{Array.from({length:12},(_,i)=><option key={i} value={i+1}>{new Intl.DateTimeFormat('es-ES',{month:'long'}).format(new Date(2024,i,1))}</option>)}</select></label><label>Año opcional<input name="year" type="number" min="1900" max="2100" placeholder="Año"/></label><button className="primary" type="submit"><Plus size={17}/> Añadir</button></div></form>{rows('birthdays').sort((a,b)=>a.month-b.month||a.day-b.day).map(r=><div className="list-row" key={r.id}><span className="row-symbol peach"><Cake size={18}/></span><span className="row-main"><strong>{r.name}</strong><small>{r.day} de {new Intl.DateTimeFormat('es-ES',{month:'long'}).format(new Date(2024,r.month-1,1))}{r.year?` · ${r.year}`:''}</small></span><button className="delete icon-button" aria-label={`Eliminar cumpleaños de ${r.name}`} onClick={()=>void action('birthdays','DELETE',undefined,{id:String(r.id)})}><Trash2 size={17}/></button></div>)}{!rows('birthdays').length&&<Empty>Añade un cumpleaños para que no se te pase.</Empty>}</Card>}
