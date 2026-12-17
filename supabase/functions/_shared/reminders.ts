@@ -6,6 +6,9 @@ export type Repeat = "daily" | "weekdays" | "weekly" | "monthly";
 // 0: sin aviso previo; 30: media hora antes; 1440: un día antes.
 export type AdvanceMinutes = 0 | 30 | 1440;
 
+// Índice = día ISO (1 lunes … 7 domingo).
+const WEEKDAY_NAMES = ["", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
+
 const REPEAT_LABELS: Record<Repeat, string> = {
   daily: "cada día",
   weekdays: "de lunes a viernes",
@@ -30,6 +33,8 @@ const MAX_NOTES_LENGTH = 1000;
 interface ReminderDetails {
   text: string;
   repeat: Repeat | null;
+  // Solo con "weekly": días ISO en que toca. Sin ellos, cada 7 días desde la primera vez.
+  repeatWeekdays?: number[];
   advanceMinutes?: AdvanceMinutes;
   notes?: string;
 }
@@ -46,6 +51,19 @@ function invalidReminder(reason: string): ReminderRequest {
 
 function isRepeat(value: unknown): value is Repeat {
   return typeof value === "string" && value in REPEAT_LABELS;
+}
+
+function isoWeekday(date: string): number {
+  return weekdayOf(date) || 7;
+}
+
+/** null si no vienen días; undefined si vienen mal. */
+function parseRepeatWeekdays(value: unknown): number[] | null | undefined {
+  if (value === undefined || value === null) return null;
+  if (!Array.isArray(value) || value.length === 0 || value.length > 7) return undefined;
+  if (!value.every((day) => Number.isInteger(day) && day >= 1 && day <= 7)) return undefined;
+  const days = [...new Set(value as number[])].sort();
+  return days.length === value.length ? days : undefined;
 }
 
 function isWeekend(date: string): boolean {
@@ -65,6 +83,7 @@ export function parseReminderRequest(raw: unknown, now: Date): ReminderRequest {
     notes?: unknown;
     local_datetime?: unknown;
     repeat?: unknown;
+    repeat_weekdays?: unknown;
     advance_minutes?: unknown;
   } | null;
   if (typeof candidate?.text !== "string" || candidate.text.trim() === "") {
@@ -77,6 +96,10 @@ export function parseReminderRequest(raw: unknown, now: Date): ReminderRequest {
   }
   const repeat = candidate.repeat ?? null;
   if (repeat !== null && !isRepeat(repeat)) return invalidReminder("no he entendido cada cuánto se repite");
+  const repeatWeekdays = parseRepeatWeekdays(candidate.repeat_weekdays);
+  if (repeatWeekdays === undefined || (repeatWeekdays !== null && repeat !== "weekly")) {
+    return invalidReminder("no he entendido qué días de la semana se repite");
+  }
   const advance = candidate.advance_minutes ?? null;
   if (advance !== null && advance !== 0 && advance !== 30 && advance !== 1440) {
     return invalidReminder("no he entendido cuándo avisarte antes");
@@ -84,6 +107,7 @@ export function parseReminderRequest(raw: unknown, now: Date): ReminderRequest {
   const details: ReminderDetails = {
     text: candidate.text.trim(),
     repeat,
+    ...(repeatWeekdays === null ? {} : { repeatWeekdays }),
     ...(advance === null ? {} : { advanceMinutes: advance as AdvanceMinutes }),
     ...(notes?.trim() ? { notes: notes.trim() } : {}),
   };
@@ -101,8 +125,14 @@ export function parseReminderRequest(raw: unknown, now: Date): ReminderRequest {
     while (isWeekend(date)) date = addDaysToDate(date, 1);
     remindAt = atSameLocalTime(remindAt, date);
   }
+  if (repeatWeekdays !== null) {
+    // Igual con los días elegidos: si la fecha dada no es uno de ellos, empieza el siguiente que lo sea.
+    let date = madridClock(remindAt).localDate;
+    while (!repeatWeekdays.includes(isoWeekday(date))) date = addDaysToDate(date, 1);
+    remindAt = atSameLocalTime(remindAt, date);
+  }
   // «De lunes a viernes a las 9:30» dicho a las 10: si se repite, empieza la próxima vez en vez de rechazarlo.
-  if (repeat !== null && remindAt <= now) remindAt = nextOccurrenceAfter(remindAt, repeat, null, now);
+  if (repeat !== null && remindAt <= now) remindAt = nextOccurrenceAfter(remindAt, repeat, null, now, repeatWeekdays);
   if (remindAt <= now) return invalidReminder("la fecha que he entendido ya ha pasado");
   return { kind: "reminder", remindAt, ...details };
 }
@@ -117,14 +147,19 @@ export function suggestAdvanceMinutes(text: string, remindAt: Date, now: Date): 
 /** Para la confirmación: "" si no se repite, " y después cada semana" si se repite. */
 /** La respuesta al guardar un recordatorio, con las indicaciones para que se vea que no se han perdido. */
 export function describeSavedReminder(
-  request: { text: string; remindAt: Date; repeat: Repeat | null; notes?: string },
+  request: { text: string; remindAt: Date; repeat: Repeat | null; repeatWeekdays?: number[]; notes?: string },
 ): string {
-  const when = `${formatMadridDateTime(request.remindAt)}${describeRepeat(request.repeat)}`;
+  const when = `${formatMadridDateTime(request.remindAt)}${describeRepeat(request.repeat, request.repeatWeekdays)}`;
   const saved = `Te recordaré "${request.text}" el ${when}.`;
   return request.notes ? `${saved}\n\nCon estas indicaciones:\n${request.notes}` : saved;
 }
 
-export function describeRepeat(repeat: Repeat | null): string {
+export function describeRepeat(repeat: Repeat | null, repeatWeekdays?: number[] | null): string {
+  if (repeat === "weekly" && repeatWeekdays?.length) {
+    const names = repeatWeekdays.map((day) => WEEKDAY_NAMES[day]);
+    const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} y ${names.at(-1)}`;
+    return ` y después cada ${list}`;
+  }
   return repeat ? ` y después ${REPEAT_LABELS[repeat]}` : "";
 }
 
@@ -139,7 +174,12 @@ function sameDayNextMonth(date: string, day: number): string {
 }
 
 /** Siguiente vez de un recordatorio que se repite, a la misma hora local de Madrid. */
-export function nextOccurrence(previous: Date, repeat: Repeat, repeatDay: number | null): Date {
+export function nextOccurrence(
+  previous: Date,
+  repeat: Repeat,
+  repeatDay: number | null,
+  repeatWeekdays: number[] | null = null,
+): Date {
   const date = madridClock(previous).localDate;
   let next: string;
   switch (repeat) {
@@ -147,7 +187,10 @@ export function nextOccurrence(previous: Date, repeat: Repeat, repeatDay: number
       next = addDaysToDate(date, 1);
       break;
     case "weekly":
-      next = addDaysToDate(date, 7);
+      if (repeatWeekdays?.length) {
+        next = addDaysToDate(date, 1);
+        while (!repeatWeekdays.includes(isoWeekday(next))) next = addDaysToDate(next, 1);
+      } else next = addDaysToDate(date, 7);
       break;
     case "weekdays":
       next = addDaysToDate(date, 1);
@@ -161,9 +204,15 @@ export function nextOccurrence(previous: Date, repeat: Repeat, repeatDay: number
 }
 
 /** Si el bot ha estado parado, salta las veces que ya han pasado: la siguiente siempre es futura. */
-export function nextOccurrenceAfter(previous: Date, repeat: Repeat, repeatDay: number | null, now: Date): Date {
-  let next = nextOccurrence(previous, repeat, repeatDay);
-  while (next <= now) next = nextOccurrence(next, repeat, repeatDay);
+export function nextOccurrenceAfter(
+  previous: Date,
+  repeat: Repeat,
+  repeatDay: number | null,
+  now: Date,
+  repeatWeekdays: number[] | null = null,
+): Date {
+  let next = nextOccurrence(previous, repeat, repeatDay, repeatWeekdays);
+  while (next <= now) next = nextOccurrence(next, repeat, repeatDay, repeatWeekdays);
   return next;
 }
 
@@ -174,6 +223,7 @@ export async function saveReminder(
   repeat: Repeat | null = null,
   advanceMinutes?: AdvanceMinutes,
   notes: string | null = null,
+  repeatWeekdays: number[] | null = null,
 ): Promise<void> {
   const now = new Date();
   const minutes = advanceMinutes ?? suggestAdvanceMinutes(text, remindAt, now);
@@ -185,6 +235,7 @@ export async function saveReminder(
     advance_at: minutes > 0 && advanceAt > now.getTime() ? new Date(advanceAt).toISOString() : null,
     repeat,
     repeat_day: repeat === "monthly" ? Number(madridClock(remindAt).localDate.slice(8)) : null,
+    repeat_weekdays: repeat === "weekly" ? repeatWeekdays : null,
     notes,
   });
   if (error) throw new Error(`No se pudo guardar el recordatorio: ${error.message}`);
@@ -265,11 +316,12 @@ interface DueReminder {
   remind_at: string;
   repeat: Repeat | null;
   repeat_day: number | null;
+  repeat_weekdays: number[] | null;
   advance_minutes: AdvanceMinutes;
 }
 
 async function reschedule(db: SupabaseClient, reminder: DueReminder & { repeat: Repeat }, now: Date): Promise<void> {
-  const next = nextOccurrenceAfter(new Date(reminder.remind_at), reminder.repeat, reminder.repeat_day, now);
+  const next = nextOccurrenceAfter(new Date(reminder.remind_at), reminder.repeat, reminder.repeat_day, now, reminder.repeat_weekdays);
   const { error } = await db.from("reminders")
     .update({ remind_at: next.toISOString(), sent_at: null,
       advance_at: reminder.advance_minutes > 0 && next.getTime() - reminder.advance_minutes * 60_000 >= now.getTime()
@@ -306,7 +358,7 @@ export async function sendDueReminders(db: SupabaseClient, now: Date): Promise<n
     .update({ sent_at: now.toISOString() })
     .is("sent_at", null)
     .lte("remind_at", now.toISOString())
-    .select("id, text, notes, remind_at, repeat, repeat_day, advance_minutes");
+    .select("id, text, notes, remind_at, repeat, repeat_day, repeat_weekdays, advance_minutes");
   if (error) throw new Error(`No se pudieron leer los recordatorios pendientes: ${error.message}`);
 
   for (const reminder of dueReminders as DueReminder[]) {

@@ -217,6 +217,31 @@ await check('en el móvil, dentro de una sección, el botón de arriba abre el m
   await page.close();
 });
 
+await check('cada semana pide los días en vez de la fecha y la lista lo dice en español', async () => {
+  const sent = [];
+  const reminder = {id: 7, text: 'Cerrar el TR', notes: null, remind_at: '2026-12-11T11:00:00Z', repeat: 'weekly',
+    repeat_weekdays: [5], sent_at: null, advance_minutes: 30};
+  const page = await openPanel('/?section=recordatorios', async () => ({...DATA, reminders: sent.length ? [reminder] : []}));
+  await page.route(`${API_HOST}/**`, async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({json: {ok: true}});
+  });
+  await page.getByLabel('Texto del recordatorio').fill('Cerrar el TR');
+  await page.getByLabel('Repetición').selectOption('weekly');
+  assert.equal(await page.getByLabel('Fecha', {exact: true}).count(), 0);
+  // Por defecto marca el día de la fecha propuesta (miércoles 9); se cambia a solo el viernes.
+  const days = page.getByRole('group', {name: 'Días de la semana en que avisa'});
+  await days.getByRole('button', {name: 'miércoles'}).click();
+  await days.getByRole('button', {name: 'viernes'}).click();
+  await page.getByRole('button', {name: 'Crear recordatorio'}).click();
+  await page.getByText('cada viernes').waitFor();
+  assert.equal(sent[0].repeat, 'weekly');
+  assert.deepEqual(sent[0].repeat_weekdays, [5]);
+  assert.equal(sent[0].local_datetime.slice(0, 10), TODAY);
+  await page.close();
+});
+
 await browser.close();
 await server.close();
 if (failed) process.exit(1);

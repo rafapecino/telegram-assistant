@@ -41,7 +41,7 @@ const editable = new Set(["shopping_items", "notes", "birthdays", "habits", "rem
 const fields: Record<string, string> = {
   shopping_items: "id,text,created_at", notes: "id,text,created_at",
   birthdays: "id,name,day,month,year", habits: "id,name,created_at,scheduled_days,ask_time,advance_reminder",
-  reminders: "id,text,notes,remind_at,repeat,sent_at,advance_minutes", expenses: "id,booking_date,amount,category,description,currency",
+  reminders: "id,text,notes,remind_at,repeat,repeat_weekdays,sent_at,advance_minutes", expenses: "id,booking_date,amount,category,description,currency",
   incomes: "id,booking_date,amount,description,currency", weight_entries: "id,date,kg",
 };
 const MAX_BODY = 4096;
@@ -274,10 +274,10 @@ Deno.serve(async (request) => {
         await recordHabit(db, data, date, input.done);
       } else if (resource === "reminders") {
         const reminder = parseReminderRequest({ text: input.text, notes: input.notes || null, local_datetime: input.local_datetime,
-          repeat: input.repeat ?? null, advance_minutes: input.advance_minutes ?? null }, now);
+          repeat: input.repeat ?? null, repeat_weekdays: input.repeat_weekdays ?? null, advance_minutes: input.advance_minutes ?? null }, now);
         if (reminder.kind === "invalid") throw new UserFacingError(reminder.message);
         if (reminder.kind === "reminder_needs_date") throw new UserFacingError("Falta la fecha del recordatorio.");
-        await saveReminder(db, reminder.text, reminder.remindAt, reminder.repeat, reminder.advanceMinutes, reminder.notes ?? null);
+        await saveReminder(db, reminder.text, reminder.remindAt, reminder.repeat, reminder.advanceMinutes, reminder.notes ?? null, reminder.repeatWeekdays ?? null);
       } else if (resource === "market_watchlist") {
         if (input.kind !== "stock" && input.kind !== "crypto" && input.kind !== "currency") throw new UserFacingError("Elige qué tipo es.");
         const asset = await followAsset(db, input.kind as MarketKind, String(input.query ?? ""));
