@@ -33,9 +33,10 @@ function dayNumber(date: string): number {
   return Number(date.replaceAll("-", ""));
 }
 
-function toCalendarEvent(item: InstanceType<typeof ICAL.Event>, start: IcalTime): CalendarEvent {
+function toCalendarEvent(item: InstanceType<typeof ICAL.Event>, start: IcalTime, end: IcalTime): CalendarEvent {
   const title = item.summary?.trim() || "(sin título)";
-  return start.isDate ? { title, start: null, date: start.toString() } : { title, start: toInstant(start), date: null };
+  if (start.isDate) return { title, start: null, date: start.toString() };
+  return { title, start: toInstant(start), date: null, end: toInstant(end) };
 }
 
 function isCancelled(item: InstanceType<typeof ICAL.Event>): boolean {
@@ -67,7 +68,7 @@ function eventInRange(
 ): CalendarEvent | null {
   const startInstant = toInstant(start);
   const overlaps = startInstant < range.to && (toInstant(end) > range.from || startInstant >= range.from);
-  return overlaps && !isCancelled(item) ? toCalendarEvent(item, start) : null;
+  return overlaps && !isCancelled(item) ? toCalendarEvent(item, start, end) : null;
 }
 
 /** Construir el ICAL.Event es lo caro: antes se descarta por la fecha local del propio fichero. */

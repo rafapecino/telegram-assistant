@@ -242,6 +242,41 @@ await check('cada semana pide los días en vez de la fecha y la lista lo dice en
   await page.close();
 });
 
+await check('en el móvil, los resúmenes rápidos son botones táctiles que se deslizan y el resumen se lee desde arriba', async () => {
+  const summary = ['🗓️ Próxima semana: del lunes, 14 de diciembre al domingo, 20 de diciembre', '',
+    ...Array.from({length: 30}, (_, i) => `• Evento inventado ${i + 1}`)].join('\n');
+  let messages = [];
+  const sent = [];
+  const page = await openPanel('/');
+  await page.setViewportSize({width: 390, height: 844});
+  await page.route(`${API_HOST}/**`, async (route) => {
+    const resource = new URL(route.request().url()).searchParams.get('resource');
+    if (resource === 'chat_messages') return route.fulfill({json: messages});
+    if (resource !== 'chat') return route.fallback();
+    sent.push(route.request().postDataJSON());
+    messages = [{role: 'user', text: 'Resumen de la próxima semana'}, {role: 'assistant', text: summary}];
+    return route.fulfill({json: {text: summary}});
+  });
+  const shortcuts = page.getByRole('group', {name: 'Resúmenes rápidos'});
+  const sizes = await shortcuts.getByRole('button').evaluateAll((buttons) => buttons.map((b) => b.getBoundingClientRect().height));
+  assert.equal(sizes.length, 5);
+  assert.ok(sizes.every((height) => height >= 44), `botones de ${sizes.join(', ')} px`);
+  // No caben todos: la fila se desliza en vez de romper la página en horizontal.
+  assert.ok(await shortcuts.evaluate((row) => row.scrollWidth > row.clientWidth));
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+  await shortcuts.getByRole('button', {name: 'Próxima semana'}).click();
+  const title = page.getByText('🗓️ Próxima semana', {exact: false});
+  await title.waitFor();
+  assert.deepEqual(sent, [{shortcut: 'next_week'}]);
+  // El historial crece y enseña el principio del resumen, no su última línea.
+  const isTitleVisible = await page.locator('.chat-log').evaluate((log) => {
+    const bubble = log.lastElementChild.getBoundingClientRect(), box = log.getBoundingClientRect();
+    return bubble.top >= box.top - 1 && bubble.top < box.bottom && box.height > 300;
+  });
+  assert.equal(isTitleVisible, true);
+  await page.close();
+});
+
 await browser.close();
 await server.close();
 if (failed) process.exit(1);

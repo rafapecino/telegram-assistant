@@ -156,7 +156,12 @@ async function describeEvents(db: SupabaseClient, dateFrom: string, dateTo: stri
 }
 
 /** "¿Qué tengo hoy?": recordatorios, hábitos, cumpleaños y eventos del calendario de esos días. */
-async function replyToAgenda(db: SupabaseClient, dateFrom: string, dateTo: string, today: string): Promise<string> {
+export async function replyToAgenda(
+  db: SupabaseClient,
+  dateFrom: string,
+  dateTo: string,
+  today: string,
+): Promise<string> {
   const sections = [formatRemindersBetween(await listRemindersBetween(db, dateFrom, dateTo))];
   const habits = await listHabits(db);
   // De un día se dice si ya está hecho; de varios, qué días toca cada rutina.

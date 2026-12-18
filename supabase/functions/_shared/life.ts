@@ -135,7 +135,8 @@ export const LIFE_INTENT_FORMAT='Tareas sin hora: {"intent":"life","resource":"t
 export async function replyToLife(db:SupabaseClient,input:Record<string,unknown>,now:Date){
  const today=madridClock(now).localDate,resource=String(input.resource);
  if(resource==='list'){
-  const data=await loadLife(db,today);return ['📌 Pendientes',...data.tasks.filter(t=>!t.completed_at).slice(0,10).map(t=>`• Tarea #${t.id}: ${t.text}`),...data.debts.filter(d=>d.status==='open').slice(0,10).map(d=>`• ${d.person}: ${d.direction==='receivable'?'te debe':'debes'} ${euro(Number(d.amount))}`)].join('\n');
+  const data=await loadLife(db,today);const lines=[...data.tasks.filter(t=>!t.completed_at).slice(0,10).map(t=>`• Tarea #${t.id}: ${t.text}`),...data.debts.filter(d=>d.status==='open').slice(0,10).map(d=>`• ${d.person}: ${d.direction==='receivable'?'te debe':'debes'} ${euro(Number(d.amount))}`)];
+  return lines.length?['📌 Pendientes',...lines].join('\n'):'📌 No tienes tareas sin hora ni deudas pendientes.';
  }
  if(!['tasks','debts','consumption_goals'].includes(resource))throw new UserFacingError('Pídeme crear una tarea, una deuda o un objetivo.');
  await lifeWrite(db,resource,input,today);return resource==='tasks'?'Tarea guardada, sin hora. La verás en Inicio hasta completarla.':resource==='debts'?'Deuda guardada. Solo se salda automáticamente si coinciden nombre bancario, importe y una única deuda pendiente.':'Objetivo semanal guardado. Puedes ver el progreso en Inicio.';

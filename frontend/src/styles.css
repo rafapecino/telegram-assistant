@@ -178,3 +178,18 @@ a.nav-item{text-decoration:none}
 .workspace{position:relative;background:transparent}.sky-background{position:fixed;top:0;bottom:0;left:244px;right:0;z-index:-1;pointer-events:none}.sky-background::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(8,20,45,.35),rgba(8,20,45,.1) 45%)}@media(max-width:850px){.sky-background{left:0}}.page-heading h1,.page-heading p,.page-heading .eyebrow,.freshness,.freshness.is-stale,.content>footer{color:#fff;text-shadow:0 1px 8px rgba(0,0,0,.45)}
 .reminder-notes{display:block;white-space:pre-line;color:#42546d;font-size:.88rem;margin:2px 0 4px}
 .habit-time{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:0 0 12px;font-size:13px;color:#4d5d73}.habit-time label{display:inline-flex;align-items:center;gap:8px}.habit-time input[type=time]{min-height:40px;border:1px solid #cfdcef;border-radius:9px;padding:6px 10px;font:inherit}.habit-advance input{width:20px;height:20px;margin:0}
+/* Resúmenes rápidos del chat: en escritorio caben en una o dos filas; en el móvil, una fila que se desliza con el
+   dedo y llega hasta el borde de la tarjeta, para que el botón cortado indique que hay más. */
+.chat-shortcuts{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 8px}
+.chat-shortcut{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border:1px solid #cfdcef;border-radius:999px;background:#fff;color:#1b2435;font-size:13px;font-weight:700;white-space:nowrap;touch-action:manipulation}
+.chat-shortcut svg{color:#1469ce;flex-shrink:0}
+.chat-shortcut:hover:not(:disabled){border-color:#1469ce;background:#f2f7ff}
+.chat-shortcut:disabled{opacity:.55;cursor:default}
+.overview-layout .chat-log.is-expanded{height:auto;min-height:190px;max-height:min(60vh,560px)}
+@media(max-width:850px),(pointer:coarse){.chat-shortcut{min-height:44px}}
+@media(max-width:850px){
+ .chat-shortcuts{flex-wrap:nowrap;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none;margin:-4px -16px 4px;padding:6px 16px;scroll-padding:0 16px}
+ .chat-shortcuts::-webkit-scrollbar{display:none}
+ .chat-shortcut{flex-shrink:0;scroll-snap-align:start}
+ .overview-layout .chat-log.is-expanded{min-height:160px;max-height:62dvh}
+}

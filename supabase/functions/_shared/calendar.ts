@@ -208,11 +208,14 @@ export interface CalendarEvent {
   start: Date | null;
   /** Fecha (YYYY-MM-DD) de los eventos de todo el día. */
   date: string | null;
+  /** Instante de fin de los eventos con hora, cuando se conoce: hace falta para saber qué ratos quedan libres. */
+  end?: Date;
 }
 
 interface GoogleEvent {
   summary?: string;
   start?: { dateTime?: string; date?: string };
+  end?: { dateTime?: string };
 }
 
 export function toCalendarEvent(event: GoogleEvent): CalendarEvent {
@@ -220,6 +223,7 @@ export function toCalendarEvent(event: GoogleEvent): CalendarEvent {
     title: event.summary?.trim() || "(sin título)",
     start: event.start?.dateTime ? new Date(event.start.dateTime) : null,
     date: event.start?.date ?? null,
+    ...(event.start?.dateTime && event.end?.dateTime ? { end: new Date(event.end.dateTime) } : {}),
   };
 }
 

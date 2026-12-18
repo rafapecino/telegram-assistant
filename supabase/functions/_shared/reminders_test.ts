@@ -1,6 +1,7 @@
 import { assertEquals, assertStringIncludes } from "jsr:@std/assert@1.0.19";
 import {
   applyReminderButton,
+  listRemindersBetween,
   nextOccurrence,
   nextOccurrenceAfter,
   parseReminderButton,
@@ -104,6 +105,23 @@ Deno.test("los días de la semana solo valen con cada semana y bien escritos", (
     { repeat: "weekly", repeat_weekdays: [0] }, { repeat: "weekly", repeat_weekdays: [5, 5] }]) {
     assertEquals(parseReminderRequest({ ...base, ...wrong }, NOW).kind, "invalid");
   }
+});
+
+Deno.test("la agenda de otra semana despliega los recordatorios que se repiten y no repite los de una vez", async () => {
+  // Próxima vez guardada: viernes 23 de octubre a las 12:00 (cada viernes) y lunes 26 a las 9:00 (cada día).
+  const { db } = fakeDb(() => ({
+    data: [
+      { text: "Cerrar el TR", remind_at: "2026-10-23T10:00:00Z", repeat: "weekly", repeat_day: null, repeat_weekdays: [5] },
+      { text: "Pastilla", remind_at: "2026-10-26T08:00:00Z", repeat: "daily", repeat_day: null, repeat_weekdays: null },
+      { text: "Dentista", remind_at: "2026-10-28T15:00:00Z", repeat: null, repeat_day: null, repeat_weekdays: null },
+    ],
+  }));
+  const found = await listRemindersBetween(db, "2026-10-29", "2026-10-30");
+  assertEquals(found, [
+    { text: "Pastilla", remind_at: "2026-10-29T08:00:00.000Z" },
+    { text: "Pastilla", remind_at: "2026-10-30T08:00:00.000Z" },
+    { text: "Cerrar el TR", remind_at: "2026-10-30T11:00:00.000Z" },
+  ]);
 });
 
 Deno.test("lee los botones del aviso y descarta los que no son de un recordatorio", () => {
