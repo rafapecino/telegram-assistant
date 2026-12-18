@@ -25,6 +25,28 @@ Deno.test("rechaza mensajes vacíos o enormes", () => {
   assertThrows(() => parseChatInput({ message: "a".repeat(1001) }), Error, "Escribe un mensaje");
 });
 
+Deno.test("los atajos se aceptan solo si existen", () => {
+  assertEquals(parseChatInput({ shortcut: "next_week" }), { kind: "shortcut", shortcut: "next_week" });
+  assertThrows(() => parseChatInput({ shortcut: "toString" }), Error, "Ese atajo no existe.");
+  assertThrows(() => parseChatInput({ shortcut: 3 }), Error, "Ese atajo no existe.");
+});
+
+Deno.test("un atajo responde sin llamar a Groq y queda en la conversación con su pregunta", async () => {
+  const { db, queries } = fakeDb(() => ({ data: [] }));
+  await withFakeFetch({}, () => {
+    throw new Error("Un atajo no debe salir a internet");
+  }, async (requests) => {
+    const reply = await replyToChat(db, parseChatInput({ shortcut: "pending" }), NOW);
+    assertEquals(reply, { text: "📌 No tienes tareas sin hora ni deudas pendientes." });
+    assertEquals(requests.length, 0);
+  });
+  assertEquals(queries.at(-1), [
+    'from("chat_messages")',
+    'insert([{"role":"user","text":"¿Qué tengo pendiente?"},' +
+    '{"role":"assistant","text":"📌 No tienes tareas sin hora ni deudas pendientes."}])',
+  ]);
+});
+
 Deno.test("los botones de las respuestas funcionan también en el panel", async () => {
   const { db, queries } = fakeDb(() => ({ data: [] }));
   assertEquals(await replyToChat(db, parseChatInput({ button: "shop:done:4" }), NOW), {

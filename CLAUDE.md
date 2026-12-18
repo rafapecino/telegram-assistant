@@ -67,6 +67,8 @@ frontend/              React 19 + Vite + TypeScript; casi toda la interfaz está
 7. En el panel, si `isDraftCandidate` (`experience.ts`) ve que el mensaje crea algo, primero se pide `chat_draft`. La
    propuesta se muestra en la conversación como pregunta de sí o no (`ProposalConfirm`) y solo se guarda al confirmar,
    con el mismo endpoint que los formularios. «Corregir» abre `ProposalEditor`.
+8. Los botones de resumen del chat del Inicio (mañana, esta semana, próxima semana, huecos libres y pendientes) mandan
+   `{shortcut}` en vez de texto: `planning.ts` monta la respuesta con los datos guardados, sin pasar por Groq.
 
 **Para añadir una funcionalidad:** crea `_shared/<nombre>.ts` con su `…_INTENT_FORMAT`, su tipo de petición, su
 `parse…` y su `replyTo…`. Regístrala en `message-intent.ts` (tipo, prompt y parse) y en `personal-replies.ts`, añade

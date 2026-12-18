@@ -31,8 +31,8 @@ Deno.test("qué tengo hoy: recordatorios, hábitos que tocan, cumpleaños y avis
     NOW,
   );
   assertEquals(queries[0].slice(2, 4), [
-    'gte("remind_at", "2026-10-21T22:00:00.000Z")',
     'lt("remind_at", "2026-10-22T22:00:00.000Z")',
+    'or("repeat.not.is.null,remind_at.gte.\\"2026-10-21T22:00:00.000Z\\"")',
   ]);
   assertEquals(
     reply?.text,

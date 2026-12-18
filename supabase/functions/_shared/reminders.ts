@@ -250,12 +250,25 @@ export async function listRemindersBetween(
   dateFrom: string,
   dateTo: string,
 ): Promise<{ text: string; remind_at: string }[]> {
-  const { data, error } = await db.from("reminders").select("text, remind_at")
-    .gte("remind_at", madridLocalToUtc(`${dateFrom}T00:00`).toISOString())
-    .lt("remind_at", madridLocalToUtc(`${addDaysToDate(dateTo, 1)}T00:00`).toISOString())
+  const from = madridLocalToUtc(`${dateFrom}T00:00`), to = madridLocalToUtc(`${addDaysToDate(dateTo, 1)}T00:00`);
+  // Los que se repiten solo guardan la próxima vez: sin desplegarlos, uno de cada viernes no saldría la semana que
+  // viene. Por eso se piden también los que se repiten aunque su próxima vez sea anterior a esos días.
+  const { data, error } = await db.from("reminders").select("text, remind_at, repeat, repeat_day, repeat_weekdays")
+    .lt("remind_at", to.toISOString())
+    .or(`repeat.not.is.null,remind_at.gte."${from.toISOString()}"`)
     .order("remind_at");
   if (error) throw new Error(`No se pudieron leer los recordatorios: ${error.message}`);
-  return data ?? [];
+  const occurrences: { text: string; remind_at: string }[] = [];
+  for (const reminder of (data ?? []) as Omit<DueReminder, "id" | "notes" | "advance_minutes">[]) {
+    let at = new Date(reminder.remind_at);
+    // El tope solo evita un bucle sin fin si un dato viniera mal: un mes de avisos diarios son 31.
+    for (let count = 0; at < to && count < 400; count++) {
+      if (at >= from) occurrences.push({ text: reminder.text, remind_at: at.toISOString() });
+      if (!reminder.repeat) break;
+      at = nextOccurrence(at, reminder.repeat, reminder.repeat_day, reminder.repeat_weekdays);
+    }
+  }
+  return occurrences.sort((a, b) => a.remind_at.localeCompare(b.remind_at));
 }
 
 export function formatRemindersBetween(reminders: { text: string; remind_at: string }[]): string {
