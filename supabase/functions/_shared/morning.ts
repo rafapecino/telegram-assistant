@@ -2,7 +2,7 @@ import type { SupabaseClient } from "npm:@supabase/supabase-js@2.117.3";
 import { loadStoredAlerts, morningAlertLines } from "./aemet.ts";
 import { type Birthday, birthdaysOn, listBirthdays, nameWithAge } from "./birthdays.ts";
 import { type CalendarEvent, CalendarNotConnectedError } from "./calendar.ts";
-import { errorMessage } from "./env.ts";
+import { describeError } from "./errors.ts";
 import { addDaysToDate, madridClock, madridLocalToUtc } from "./madrid-time.ts";
 import { listAllEvents } from "./outlook.ts";
 import { sendTelegramMessage } from "./telegram.ts";
@@ -54,7 +54,7 @@ async function section(label: string, load: () => Promise<string[]>): Promise<st
     return await load();
   } catch (error) {
     console.error(`Resumen de la mañana: no se pudo consultar ${label}`, error);
-    return [`(No he podido consultar ${label}: ${errorMessage(error)})`];
+    return [`(No he podido consultar ${label}: ${describeError(error)})`];
   }
 }
 

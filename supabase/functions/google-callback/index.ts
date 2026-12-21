@@ -1,6 +1,6 @@
 import { completeCalendarLink, InvalidCalendarLinkError } from "../_shared/calendar.ts";
 import { createAdminClient } from "../_shared/database.ts";
-import { errorMessage } from "../_shared/env.ts";
+import { describeError } from "../_shared/errors.ts";
 import { sendTelegramMessage } from "../_shared/telegram.ts";
 
 // Supabase no sirve HTML en peticiones GET a funciones, así que la página es texto plano.
@@ -34,6 +34,6 @@ Deno.serve(async (request) => {
     // Un enlace reutilizado no es un fallo de la conexión: basta con decirlo en la página.
     if (error instanceof InvalidCalendarLinkError) return textPage(error.message, 400);
     console.error(error);
-    return notifyAndRespond(`No se pudo conectar el calendario: ${errorMessage(error)}`, 500);
+    return notifyAndRespond(`No se pudo conectar el calendario: ${describeError(error)}`, 500);
   }
 });

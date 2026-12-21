@@ -5,6 +5,7 @@ import { BALANCE_HOURS, refreshBankBalances } from "../_shared/bank-balance.ts";
 import { checkBudgetAlerts } from "../_shared/budgets.ts";
 import { createAdminClient, functionUrl, getInternalSecret } from "../_shared/database.ts";
 import { errorMessage } from "../_shared/env.ts";
+import { describeError } from "../_shared/errors.ts";
 import { importRecentExpenses } from "../_shared/expenses.ts";
 import { askHabits, HABIT_QUESTION_HOUR, sendTimedHabitMessages } from "../_shared/habits.ts";
 import { madridClock } from "../_shared/madrid-time.ts";
@@ -71,8 +72,25 @@ async function timedHabits(db: SupabaseClient, now: Date): Promise<string> {
   return `Enviados ${await sendTimedHabitMessages(db, now)} mensajes de hábitos con hora`;
 }
 
+type Task = (db: SupabaseClient, now: Date) => Promise<string>;
+
+// Nombre de cada parte en el aviso de fallo: «reminders» u «hourly» no decían qué había fallado.
+const TASK_LABELS = new Map<Task, string>([
+  [dueReminders, "Recordatorios"],
+  [meetingAlerts, "Avisos de reuniones de Outlook"],
+  [timedHabits, "Hábitos con hora"],
+  [refreshAlerts, "Avisos de AEMET"],
+  [morningSummary, "Resumen de la mañana"],
+  [middayAlerts, "Avisos de AEMET de mediodía"],
+  [importAndCheckBudgets, "Importación de gastos del banco"],
+  [importAndSummarize, "Repaso semanal"],
+  [bankBalances, "Saldo del banco"],
+  [habitQuestions, "Pregunta de hábitos"],
+  [priceWatches, "Vigilancia de precios"],
+]);
+
 /** Hace todas las tareas aunque alguna falle (el resumen no depende del banco) y luego cuenta las que fallaron. */
-async function runAll(db: SupabaseClient, now: Date, tasks: ((db: SupabaseClient, now: Date) => Promise<string>)[]) {
+async function runAll(db: SupabaseClient, now: Date, tasks: Task[]) {
   const results: string[] = [];
   const failures: string[] = [];
   for (const task of tasks) {
@@ -80,17 +98,17 @@ async function runAll(db: SupabaseClient, now: Date, tasks: ((db: SupabaseClient
       results.push(await task(db, now));
     } catch (error) {
       console.error(task.name, error);
-      failures.push(errorMessage(error));
+      failures.push(`• ${TASK_LABELS.get(task) ?? task.name}: ${describeError(error)}`);
     }
   }
-  if (failures.length > 0) throw new Error(failures.join(" | "));
+  if (failures.length > 0) throw new Error(failures.join("\n"));
   return results.join("; ");
 }
 
 // pg_cron funciona en UTC: la hora de Madrid se comprueba aquí para no desfasarse con el cambio de horario.
 async function runHourlyJobs(db: SupabaseClient, now: Date): Promise<string> {
   const clock = madridClock(now);
-  const tasks: ((db: SupabaseClient, now: Date) => Promise<string>)[] = [];
+  const tasks: Task[] = [];
   // Primero se guardan los avisos: el resumen de la mañana los lee de la tabla.
   if (clock.hour === MORNING_SUMMARY_HOUR) tasks.push(refreshAlerts, morningSummary);
   if (clock.hour === MIDDAY_ALERTS_HOUR) tasks.push(middayAlerts);
@@ -142,7 +160,7 @@ Deno.serve(async (request) => {
     return Response.json({ job, result: await runJob(db, job, new Date()) });
   } catch (error) {
     console.error(job, error);
-    await sendTelegramMessage(`Ha fallado la tarea "${job}": ${errorMessage(error)}`)
+    await sendTelegramMessage(`⚠️ Ha fallado una tarea automática:\n${describeError(error)}`)
       .catch((sendError) => console.error("No se pudo avisar por Telegram", sendError));
     return Response.json({ job, error: errorMessage(error) }, { status: 500 });
   }
