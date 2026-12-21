@@ -9,6 +9,7 @@ import { sendTelegramMessage } from "./telegram.ts";
 const ICS_URL_SECRET = "OUTLOOK_CALENDAR_ICS_URL";
 export const MEETING_ALERT_MINUTES = 15;
 const MS_PER_MINUTE = 60_000;
+const DOWNLOAD_TIMEOUT_SECONDS = 10;
 
 export function isOutlookConfigured(): boolean {
   return Boolean(Deno.env.get(ICS_URL_SECRET));
@@ -132,12 +133,26 @@ function sortKey(event: CalendarEvent): number {
 export async function listOutlookEvents(dateFrom: string, dateTo: string): Promise<CalendarEvent[]> {
   const url = Deno.env.get(ICS_URL_SECRET);
   if (!url) return [];
-  const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
-  if (!response.ok) {
-    await response.body?.cancel();
-    throw new Error(`Outlook respondió ${response.status} al leer el calendario del trabajo.`);
+  return parseOutlookEvents(await downloadIcs(url), dateFrom, dateTo);
+}
+
+/** El tiempo agotado se traduce: «Signal timed out», tal cual llega a Telegram, no dice qué ha fallado. */
+async function downloadIcs(url: string): Promise<string> {
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_SECONDS * 1000) });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error(`Outlook respondió ${response.status} al leer el calendario del trabajo.`);
+    }
+    return await response.text();
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "TimeoutError") {
+      throw new Error(
+        `Outlook no respondió en ${DOWNLOAD_TIMEOUT_SECONDS} segundos al leer el calendario del trabajo.`,
+      );
+    }
+    throw error;
   }
-  return parseOutlookEvents(await response.text(), dateFrom, dateTo);
 }
 
 /** Google (si está conectado) y Outlook (si está el enlace), juntos y en orden. Sin ninguno, explica cómo conectar. */
@@ -177,7 +192,7 @@ export async function sendMeetingAlerts(now: Date): Promise<number> {
   const day = madridClock(new Date(now.getTime() + MEETING_ALERT_MINUTES * MS_PER_MINUTE)).localDate;
   let events: CalendarEvent[];
   try {
-    events = await listOutlookEvents(day, day);
+    events = await listOutlookEventsWithRetry(day);
   } catch (error) {
     // Madrid va a horas enteras de UTC: el minuto es el mismo.
     if (now.getUTCMinutes() === 0) throw error;
@@ -187,4 +202,17 @@ export async function sendMeetingAlerts(now: Date): Promise<number> {
   const due = meetingsToAlert(events, now);
   for (const meeting of due) await sendTelegramMessage(describeMeetingAlert(meeting));
   return due.length;
+}
+
+/**
+ * Outlook tarda a veces más de la cuenta (un par de veces al día, de unas 1.400 lecturas). Se reintenta en el acto: así
+ * no se pierde el aviso de ese minuto ni llega un error por Telegram por un fallo que no se repite.
+ */
+async function listOutlookEventsWithRetry(day: string): Promise<CalendarEvent[]> {
+  try {
+    return await listOutlookEvents(day, day);
+  } catch (error) {
+    console.error("Avisos de reuniones: Outlook falló, se reintenta", error);
+    return await listOutlookEvents(day, day);
+  }
 }
