@@ -142,6 +142,35 @@ Deno.test("manda el aviso por Telegram y, si Outlook falla, solo da el error una
   assertEquals(await sendMeetingAlerts(new Date("2026-12-09T11:15:00Z")), 0);
 });
 
+Deno.test("un tiempo agotado suelto de Outlook se reintenta; si se repite, el error se explica en español", async () => {
+  const timeout = () => Promise.reject(new DOMException("Signal timed out.", "TimeoutError"));
+  let outlookCalls = 0;
+  const failsOnce = (request: Request) => {
+    if (new URL(request.url).hostname !== "outlook.example.com") {
+      return Promise.resolve(Response.json({ ok: true, result: { message_id: 1 } }));
+    }
+    outlookCalls++;
+    return outlookCalls === 1 ? timeout() : Promise.resolve(new Response(ICS));
+  };
+  await withFakeFetch({ ...ICS_ENV, ...TELEGRAM_ENV }, failsOnce, async () => {
+    assertEquals(await sendMeetingAlerts(new Date("2026-12-09T11:15:00Z")), 1);
+  });
+  assertEquals(outlookCalls, 2);
+
+  outlookCalls = 0;
+  await withFakeFetch(ICS_ENV, failsOnce, async () => {
+    assertEquals(await sendMeetingAlerts(new Date("2026-12-09T11:00:00Z")), 0);
+  });
+
+  await withFakeFetch(ICS_ENV, timeout, async () => {
+    await assertRejects(
+      () => sendMeetingAlerts(new Date("2026-12-09T11:00:00Z")),
+      Error,
+      "Outlook no respondió en 10 segundos",
+    );
+  });
+});
+
 Deno.test("una reunión movida cuya serie no viene en el fichero sale igual, como suelta", () => {
   const ics = "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:sin-serie\nSUMMARY:Revisión trimestral\n" +
     "RECURRENCE-ID:20261208T090000Z\nDTSTART:20261209T090000Z\nDTEND:20261209T100000Z\nEND:VEVENT\nEND:VCALENDAR";
