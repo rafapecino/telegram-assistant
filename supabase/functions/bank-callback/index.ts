@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.117.3";
 import { completeBankLink, InvalidBankLinkError } from "../_shared/bank-connection.ts";
 import { createAdminClient } from "../_shared/database.ts";
-import { errorMessage } from "../_shared/env.ts";
+import { describeError } from "../_shared/errors.ts";
 import { importRecentExpenses } from "../_shared/expenses.ts";
 import { formatMadridDateTime } from "../_shared/madrid-time.ts";
 import { sendTelegramMessage } from "../_shared/telegram.ts";
@@ -25,7 +25,7 @@ async function importAfterConnecting(db: SupabaseClient, accountCount: number, v
     return `${connected} He importado ${importedCount} gastos de los últimos 7 días.`;
   } catch (error) {
     console.error(error);
-    return `${connected} Pero ha fallado la primera importación de gastos: ${errorMessage(error)}`;
+    return `${connected} Pero ha fallado la primera importación de gastos: ${describeError(error)}`;
   }
 }
 
@@ -49,6 +49,6 @@ Deno.serve(async (request) => {
     // Un enlace reutilizado no es un fallo de la conexión: basta con decirlo en la página, sin avisar por Telegram.
     if (error instanceof InvalidBankLinkError) return textPage(error.message, 400);
     console.error(error);
-    return notifyAndRespond(`No se pudo conectar el banco: ${errorMessage(error)}`, 500);
+    return notifyAndRespond(`No se pudo conectar el banco: ${describeError(error)}`, 500);
   }
 });

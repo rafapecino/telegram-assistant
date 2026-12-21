@@ -158,6 +158,9 @@ Algunos ficheros ya no cumplen `deno fmt` (`calendar.ts`); no los reformatees en
 - Comentarios en español que explican el porqué, no el qué. Nombres descriptivos y booleanos con prefijo
   (`isLoading`, `hasError`).
 - No silencies errores: falla con un mensaje que explique el problema real.
+- Lo que llega por Telegram como error pasa por `describeError` (`errors.ts`): traduce los errores técnicos (tiempo
+  agotado, conexión, JSON, base de datos) y de una URL solo da el servidor. Los fallos de las tareas automáticas
+  llevan el nombre de la parte que falló (`TASK_LABELS` en `scheduled-jobs`).
 - Fechas y horas siempre en Europe/Madrid con los helpers de `madrid-time.ts` (`madridClock`, `madridLocalToUtc`,
   `addDaysToDate`). No uses `new Date().toISOString().slice(0, 10)` para «hoy».
 - Pruebas del backend: `fakeDb` (también admite `rpc`) y `withFakeFetch` de `_shared/testing.ts`; nunca servicios reales.

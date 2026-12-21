@@ -3,7 +3,7 @@ import { replyToText } from "../_shared/assistant.ts";
 import { answerPendingQuestion, updateMessagesWithButton } from "../_shared/chat-questions.ts";
 import { replyToCommand } from "../_shared/commands.ts";
 import { createAdminClient, getInternalSecret } from "../_shared/database.ts";
-import { errorMessage } from "../_shared/env.ts";
+import { describeError } from "../_shared/errors.ts";
 import { transcribeAudio } from "../_shared/groq.ts";
 import { applyPersonalButton } from "../_shared/personal-replies.ts";
 import { applyReminderButton, parseReminderButton } from "../_shared/reminders.ts";
@@ -110,7 +110,7 @@ Deno.serve(async (request) => {
     else await handleMessage(db, update.message);
   } catch (error) {
     console.error(error);
-    await sendTelegramMessage(`Algo ha fallado: ${errorMessage(error)}`)
+    await sendTelegramMessage(`Algo ha fallado: ${describeError(error)}`)
       .catch((sendError) => console.error("Tampoco se pudo avisar por Telegram", sendError));
   }
   return new Response("ok");
