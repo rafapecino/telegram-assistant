@@ -5,6 +5,7 @@ import { departureNotices, gapNotices } from "./day-plan.ts";
 import { lateGoals } from "./goals.ts";
 import { loadOpenTasks, taskCandidate } from "./home.ts";
 import { orderNotices } from "./orders.ts";
+import { patternNotices } from "./patterns.ts";
 import { ruleNotices } from "./rule-evaluation.ts";
 import type { NamedGenerator } from "./suggestion-engine.ts";
 import { renewalNotices } from "./subscriptions.ts";
@@ -34,5 +35,6 @@ export const SUGGESTION_SOURCES: NamedGenerator[] = [
   { name: "reposición", topic: "restock", prefix: "restock:", generate: restockNotices },
   { name: "noticias", topic: "news", prefix: "news:", generate: newsNotices },
   { name: "peso", topic: "weight", prefix: "weight:", generate: weightNotices },
+  { name: "costumbres", topic: "patterns", prefix: "pattern:", generate: patternNotices },
   { name: "objetivos", topic: "goals", prefix: "goal:", generate: lateGoals },
 ];

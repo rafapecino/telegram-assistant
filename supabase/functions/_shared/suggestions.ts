@@ -4,6 +4,7 @@ import type { Candidate, CandidateAction } from "./candidates.ts";
 import { euros } from "./expenses.ts";
 import { answerHabitQuestion, closeHabitQuestion, describeAnswer, isQuestionOpen, listHabits } from "./habits.ts";
 import { describeDate, madridClock } from "./madrid-time.ts";
+import { savePattern } from "./patterns.ts";
 import { loadPreferences, nextAudibleTime } from "./preferences.ts";
 import { addShoppingItems } from "./shopping.ts";
 import { type BotReply, editTelegramMessage, type TelegramButton } from "./telegram.ts";
@@ -95,6 +96,10 @@ async function runAction(
     await addShoppingItems(db, action.items);
     return `Añadido a la compra: ${action.items.join(", ")}.`;
   }
+  if (action?.type === "confirm_pattern") {
+    const { kind, weekday, evidence } = action;
+    return await savePattern(db, ownerId, { kind, weekday, origin: "inferred", evidence }, now);
+  }
   if (action?.type === "answer_habit") return await answerHabit(db, action, !isNegative, now);
   return null;
 }
@@ -175,6 +180,14 @@ export async function resolveSuggestion(
   }
   await closeTelegramCopies(db, ownerId, suggestion.id, `${suggestion.title}\n\n${text}`);
   return text;
+}
+
+/** Retira ya lo abierto de una familia: lo que la sostenía ha dejado de valer. */
+export async function expireSeries(db: SupabaseClient, ownerId: string, series: string, now: Date): Promise<void> {
+  const { data, error } = await db.from("suggestions").update({ status: "expired", resolved_at: now.toISOString() })
+    .eq("owner_id", ownerId).eq("series", series).in("status", ["pending", "sent", "snoozed"]).select("id,title");
+  if (error) throw new Error(`No se pudieron retirar las sugerencias: ${error.message}`);
+  for (const { id, title } of data) await closeTelegramCopies(db, ownerId, id, `${title}\n\nYa no hace falta.`);
 }
 
 /** Las copias que se mandaron por Telegram pierden los botones. Que falle no impide lo demás. */

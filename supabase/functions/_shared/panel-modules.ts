@@ -3,10 +3,12 @@
 import type { Context } from "./candidates.ts";
 import { resolveCapture } from "./captures.ts";
 import { loadDayPlan, writeTravelPlace } from "./day-plan.ts";
+import { loadEmailImport, writeEmailImport } from "./email-import.ts";
 import type { Input } from "./fields.ts";
 import { loadGoals, writeGoal } from "./goals.ts";
 import { loadMoneyPlan, writePlanned, writeReserve } from "./money-plan.ts";
 import { loadOrders, writeOrder } from "./orders.ts";
+import { changePattern, loadLearning } from "./pattern-changes.ts";
 import { draftRule } from "./rule-drafts.ts";
 import { loadRules, writeRule } from "./rule-evaluation.ts";
 import { loadSubscriptions, writeSubscription } from "./subscriptions.ts";
@@ -22,6 +24,8 @@ export const MODULE_READS: Record<string, Read> = {
   goals: (context) => loadGoals(context),
   rules: (context) => loadRules(context),
   orders: (context) => loadOrders(context),
+  email_import: (context) => loadEmailImport(context),
+  learning: (context) => loadLearning(context),
   day_plan: (context, params) => loadDayPlan(context, params.get("date")),
 };
 
@@ -34,5 +38,7 @@ export const MODULE_WRITES: Record<string, Write> = {
   rule_draft: draftRule,
   travel_places: writeTravelPlace,
   orders: writeOrder,
+  email_import: writeEmailImport,
+  learning: async (context, input) => ({ message: await changePattern(context, input) }),
   capture_result: resolveCapture,
 };

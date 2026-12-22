@@ -86,7 +86,7 @@ export function formatHabitsForDay(habits: Habit[], checks: HabitCheck[], date: 
   return ["Hábitos:", ...lines].join("\n");
 }
 
-const WEEKDAY_NAMES = ["", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
+export const WEEKDAY_NAMES = ["", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
 
 /** Hábitos que tocan en varios días, para "¿qué tengo esta semana?": qué días toca cada uno; "" si ninguno. */
 export function formatHabitsForRange(habits: Habit[], dateFrom: string, dateTo: string): string {

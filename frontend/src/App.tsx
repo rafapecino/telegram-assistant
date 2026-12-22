@@ -7,6 +7,8 @@ import { madridNow, nextHourInMadrid, periodStart } from './form-time';
 import {DataFreshness,FinanceInsights,NotesPanel,ProposalConfirm,ProposalEditor,UndoTray,useUndoQueue} from './ExperiencePanels';
 import {DayPlanPanel} from './DayPlanPanel';
 import {OrdersPanel} from './OrdersPanel';
+import {EmailImportPanel} from './EmailImportPanel';
+import {PatternsPanel} from './PatternsPanel';
 import {RulesPanel} from './RulesPanel';
 import {AttentionCard,AutomationsSection,type HomeData,type Resolution} from './AssistantPanels';
 import {GoalsSection,MoneyPlanPanel,SubscriptionsPanel} from './FinancePanels';
@@ -1055,7 +1057,7 @@ export function App(){
     </details>
     <details className="finance-detail"><summary>Deudas y gastos compartidos</summary><LifePanels api={panelApi} view="finances" onChanged={()=>refresh()}/></details>
   </>}
-  {section==='deliveries'&&<OrdersPanel api={panelApi}/>}
+  {section==='deliveries'&&<><OrdersPanel api={panelApi}/><EmailImportPanel api={panelApi}/></>}
   {section==='deliveries'&&<Card title="Pedidos y entregas"><DeliveriesPanel api={panelApi}/></Card>}
   {section==='reminders'&&<Card title="Tus recordatorios" aside={<span className="count">{rows('reminders').length} pendientes</span>}><ReminderForm save={payload=>action('reminders','POST',payload)}/>{rows('reminders').map(r=><div className="list-row" key={r.id}><span className="row-symbol lilac"><Bell size={17}/></span><span className="row-main"><strong>{r.text}</strong>{r.notes&&<span className="reminder-notes">{r.notes}</span>}<small>{dateTime(r.remind_at)} {r.repeat?`· ${repeatLabel(r)}`:''} · {r.advance_minutes===0?'Sin aviso previo':`Aviso ${r.advance_minutes===1440?'un día':'30 min'} antes`}</small></span><button className="delete icon-button" aria-label={`Eliminar ${r.text}`} onClick={()=>void action('reminders','DELETE',undefined,{id:String(r.id)})}><Trash2 size={17}/></button></div>)}{!rows('reminders').length&&<Empty>Añade tu primer recordatorio arriba.</Empty>}</Card>}
   {section==='reminders'&&<Card title="Tareas sin hora"><LifePanels api={panelApi} view="tasks"/></Card>}
@@ -1074,6 +1076,7 @@ export function App(){
   {section==='automations'&&<><RulesPanel api={panelApi}/><AutomationsSection api={panelApi}/></>}
   {section==='settings'&&<><Card title="Preferencias del día a día"><LifePanels api={panelApi} view="settings"/></Card><SettingsSection token={token} onChange={()=>refresh()}/></>}
   {section==='memory'&&<MemorySection content={String(data.memory?.content??'')} save={content=>action('memory','POST',{content},undefined,'Memoria guardada.')}/>}
+  {section==='memory'&&<PatternsPanel api={panelApi}/>}
   <footer>Tu asistente personal · Datos desde Supabase</footer></main></div>
   <UndoTray queue={removalQueue}/>
   {isSearching&&<SearchDialog token={token} onClose={()=>setIsSearching(false)} goTo={target=>{setIsSearching(false);setSection(target);window.scrollTo({top:0})}}/>}

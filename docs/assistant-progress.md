@@ -50,8 +50,8 @@ VISUAL_SHARD=1/3 node tests/panel-visual.mjs   # reparte las pruebas visuales en
 | E1 Reglas | ausente | verificado localmente | `rules.ts`, `rule-evaluation.ts`, `rule-drafts.ts`, `RulesPanel.tsx` |
 | F1 Plan diario | parcial (resumen de la mañana) | verificado localmente | `day-plan.ts`, `DayPlanPanel.tsx` |
 | F2 Compras y compromisos | parcial (avisos de Gmail) | verificado localmente | `orders.ts`, `crossed-notices.ts`, `commitments.ts`, `OrdersPanel.tsx` |
-| G1 Gmail | parcial (avisos de envío, solo metadatos) | pendiente | |
-| G2 Memoria | parcial (memoria declarada) | pendiente | |
+| G1 Gmail opcional | parcial (consulta por asunto) | verificado localmente; bloqueado por acceso externo (probar con el buzón real) | `email-extraction.ts`, `email-import.ts`, `EmailImportPanel.tsx` |
+| G2 Memoria y aprendizaje | parcial (memoria escrita a mano) | verificado localmente | `patterns.ts`, `pattern-changes.ts`, `PatternsPanel.tsx` |
 | H1 Documentación y vehículo | ausente | pendiente | |
 | H2 Espacios compartidos | ausente | pendiente | |
 
@@ -199,3 +199,25 @@ proveedor, vacaciones, dos cuentas), `weekly-review_test.ts`, `preferences_test.
   regalos se reconoce por el concepto («regalo» o el nombre). Los intereses se comparan en el servidor, sin mandarlos fuera.
 - **Volver atrás:** restaurar funciones y panel; tablas y columna pueden quedarse. Los gastos no se tocan.
 - **Pruebas:** `supabase/tests/orders_test.ts` y `frontend/tests/orders-visual.mjs`.
+
+## G1 · Correo, solo si se elige
+
+- Migración `20261222240000_email_and_patterns.sql`: `email_candidates`, `learned_patterns` y `email_types` (vacío: no se
+  mira el correo).
+- Se busca al pulsar el botón, solo los tipos marcados y los últimos 30 días. Se leen remitente, asunto y fecha, con el
+  permiso de lectura que ya existía. Reglas fijas, sin modelo: el asunto es un dato y no puede dar órdenes.
+- Todo se propone con su fuente y se puede corregir. Aceptar crea un pedido, un pago previsto, un evento o una tarea; una
+  factura no crea un gasto, porque el cargo lo trae el banco.
+- Se deduplica por mensaje y por referencia: varios correos del mismo pedido, o un reenvío, son una propuesta. Al descartar
+  se borra el contenido y queda solo la clave.
+- **Permiso:** se retira en Ajustes (desconectar Google). Con el permiso retirado se explica y se conserva lo ya propuesto.
+- **Pendiente externo:** probarlo con el buzón real. En local se usa una bandeja inventada (`MailSource`).
+
+## G2 · Memoria y costumbres
+
+- La memoria sigue siendo lo que cuenta el usuario. Las costumbres van aparte y dicen si las dedujo o se las dijeron.
+- Dos por ahora: el día de la compra y el de pesarse. Hacen falta cuatro veces en diez semanas y un 70 % en el mismo día.
+- Apagado hasta activarlo. Lo deducido se pregunta y solo se guarda con un «sí». Se consulta, corrige y olvida en Memoria o
+  por mensaje. Olvidar retira al momento lo sugerido y no vuelve a deducirlo en 90 días ni con datos anteriores.
+- **Volver atrás de G1 y G2:** restaurar funciones y panel; las tablas pueden quedarse.
+- **Pruebas:** `email-extraction_test.ts`, `supabase/tests/email_and_patterns_test.ts` y `frontend/tests/learning-visual.mjs`.

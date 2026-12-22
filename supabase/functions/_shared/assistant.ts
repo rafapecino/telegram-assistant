@@ -49,6 +49,7 @@ const CAPABILITIES = [
   "calcular cuánto dinero queda disponible hasta una fecha y simular una compra, con cobros, pagos, reservas y suscripciones",
   "objetivos de ahorro, peso y hábitos",
   "pedidos con su cargo, plazo de devolución y reembolso",
+  "costumbres que has confirmado (el día de la compra o de pesarse), para verlas, corregirlas u olvidarlas",
   "plan del día con la hora a la que salir a cada cita",
   "automatizaciones que avisan cuando se cumple una condición de gasto, lluvia, ingreso, hábito, transporte o precio",
   "un repaso de la semana los domingos a las 19:00, o cuando se pida con /repaso",

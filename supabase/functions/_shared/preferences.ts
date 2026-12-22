@@ -1,6 +1,7 @@
 // Preferencias del asistente: qué puede sugerir, cuándo callar y en qué modo está. Sin fila guardada valen las de
 // DEFAULTS, que no activan ninguna sugerencia.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.117.3";
+import type { EmailType } from "./email-extraction.ts";
 import { UserFacingError } from "./errors.ts";
 import { isCalendarDate } from "./expense-queries.ts";
 import { addDaysToDate, madridClock, madridLocalToUtc } from "./madrid-time.ts";
@@ -56,6 +57,8 @@ export interface Preferences {
   departure_margin_minutes: number;
   /** Palabras que hacen interesante un titular. */
   interests: string[];
+  /** Qué se busca en el correo. Vacío: no se mira. */
+  email_types: EmailType[];
 }
 
 export const DEFAULTS: Preferences = {
@@ -72,6 +75,7 @@ export const DEFAULTS: Preferences = {
   has_humor: true,
   departure_margin_minutes: 10,
   interests: [],
+  email_types: [],
 };
 const COLUMNS = Object.keys(DEFAULTS).join(",");
 

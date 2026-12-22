@@ -12,6 +12,7 @@ export type CandidateAction =
   | { type: "answer_habit"; label: string; id: number; date: string }
   | { type: "create_task"; label: string; text: string; scheduled_on: string }
   | { type: "plan_expense"; label: string; text: string; amount: number; planned_on: string }
+  | { type: "confirm_pattern"; label: string; kind: "shopping" | "weight"; weekday: number; evidence: string }
   | { type: "add_shopping"; label: string; items: string[] };
 
 export interface Candidate {
