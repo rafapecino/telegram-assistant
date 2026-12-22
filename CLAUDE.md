@@ -144,9 +144,10 @@ Algunos ficheros ya no cumplen `deno fmt` (`calendar.ts`); no los reformatees en
 
 - **Web:** fusionar en `main` despliega Vercel solo. Para comprobarlo, compila `main` en local y compara el nombre de
   `assets/index-*.js` y `assets/index-*.css` con el HTML publicado.
-- **Integración de Supabase con GitHub** (activa desde el 22 de diciembre de 2026): cada fusión en `main` aplica las
-  migraciones pendientes y despliega las funciones de `config.toml`. Fusionar una migración es aplicarla: pide
-  confirmación antes. Comprueba después las versiones de las funciones; si no se han actualizado, despliégalas a mano.
+- **Integración de Supabase con GitHub:** debería aplicar las migraciones pendientes y desplegar las funciones de
+  `config.toml` con cada fusión en `main`, pero el 22 de diciembre de 2026 no hizo nada con la primera. Pide confirmación
+  antes de fusionar una migración, por si se aplica sola. Comprueba después las migraciones y las versiones de las
+  funciones, y pon a mano lo que falte: primero las migraciones, enseguida, porque el panel se publica en un minuto.
 - **Edge Functions a mano:** `supabase functions deploy <función>` o, desde Claude, la herramienta MCP de despliegue con
   `verify_jwt: false`, desplegando desde el commit ya fusionado. Por MCP se sube un `index.ts` que solo importa el
   código de ese commit (`import "https://raw.githubusercontent.com/rafapecino/telegram-assistant/<SHA>/supabase/functions/<función>/index.ts";`),
@@ -154,8 +155,9 @@ Algunos ficheros ya no cumplen `deno fmt` (`calendar.ts`); no los reformatees en
   ellos, Supabase falla con «import map path does not exist». Despliega `panel-api` antes que la interfaz que lo
   usa. Tras desplegar, una petición sin credenciales a cada función debe responder 401; los callbacks sin parámetros,
   400.
-- **Migraciones:** fichero nuevo en `supabase/migrations/`; se aplica al fusionar. No uses `apply_migration` por MCP:
-  la registra con otro número y la integración falla al no encontrar ese fichero en el repositorio. Toda tabla
+- **Migraciones:** fichero nuevo en `supabase/migrations/`. No uses `apply_migration` por MCP: la registra con otro
+  número y la integración falla al no encontrar ese fichero en el repositorio. A mano, con `execute_sql`: en una sola
+  transacción, el SQL del fichero y su fila (`version`, `name`, `statements`) en `supabase_migrations.schema_migrations`. Toda tabla
   nueva lleva `enable row level security`, ninguna política y `revoke all … from anon, authenticated`. Después,
   revisa los avisos de seguridad de Supabase.
 - **Secretos:** Supabase → Edge Functions → Secrets. La lista está en `README.md`, más `SERPAPI_API_KEY` y, opcional,
