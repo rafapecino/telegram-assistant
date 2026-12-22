@@ -55,8 +55,13 @@ function fallbackProvider(): ChatProvider | null {
   };
 }
 
-/** Caído, saturado (429, 5xx) o sin respuesta a tiempo: merece probar otro. Un 400 o un 401 fallarían igual. */
+/** Caído, sin cuota o sin respuesta a tiempo: merece probar otro. Otro 400 o un 401 fallarían igual. */
 class ProviderUnavailableError extends Error {}
+
+/** 413: la petición no cabe en la cuota por minuto. Al llegar al límite de gasto, Groq da un 400 con ese código. */
+function isUnavailable(status: number, body: string): boolean {
+  return status === 429 || status >= 500 || status === 413 || body.includes("blocked_api_access");
+}
 
 /** Devuelve el texto que contesta el modelo. */
 async function requestCompletion(
@@ -81,11 +86,11 @@ async function requestCompletion(
   } catch (error) {
     throw new ProviderUnavailableError(`${provider.name} no respondió: ${errorMessage(error)}`);
   }
-  const failure = `${provider.name} respondió ${response.status}`;
-  if (response.status === 429 || response.status >= 500) {
-    throw new ProviderUnavailableError(`${failure}: ${await response.text()}`);
+  if (!response.ok) {
+    const body = await response.text();
+    const failure = `${provider.name} respondió ${response.status}: ${body}`;
+    throw isUnavailable(response.status, body) ? new ProviderUnavailableError(failure) : new Error(failure);
   }
-  if (!response.ok) throw new Error(`${failure}: ${await response.text()}`);
   const completion = await response.json();
   return completion.choices?.[0]?.message?.content;
 }

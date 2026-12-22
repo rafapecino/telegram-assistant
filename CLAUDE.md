@@ -172,7 +172,7 @@ Algunos ficheros ya no cumplen `deno fmt` (`calendar.ts`); no los reformatees en
 
 | Servicio | Uso | A tener en cuenta |
 |---|---|---|
-| Groq | `openai/gpt-oss-120b` (intenciones y chat), `whisper-large-v3-turbo` (voz) | `askGroqForJson` devuelve JSON sin validar. Con 429, 5xx o sin respuesta en 15 s salta al respaldo |
+| Groq | `openai/gpt-oss-120b` (intenciones y chat), `whisper-large-v3-turbo` (voz) | `askGroqForJson` devuelve JSON sin validar. Con 429, 413, 5xx, límite de gasto (400 `blocked_api_access`) o sin respuesta en 15 s salta al respaldo |
 | OpenRouter | Respaldo de Groq para el chat (`FALLBACK_LLM_API_KEY`), mismo modelo | Pide `data_collection: "deny"`. Sin la clave no hay respaldo. La voz no tiene respaldo |
 | Enable Banking | Movimientos del banco | El permiso caduca; se renueva con `/conectar_banco` |
 | Outlook (ICS) | Calendario del trabajo, solo lectura (`outlook.ts`) | Enlace publicado en `OUTLOOK_CALENDAR_ICS_URL`; sin él, todo sigue solo con Google. Se lee cada minuto para los avisos: antes de convertir zonas horarias se descarta por fecha local, porque el ICS trae todo el histórico. Si falla, se reintenta en el acto; si vuelve a fallar, el error llega por Telegram como mucho una vez por hora |
