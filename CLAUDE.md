@@ -128,14 +128,18 @@ Algunos ficheros ya no cumplen `deno fmt` (`calendar.ts`); no los reformatees en
 
 - **Web:** fusionar en `main` despliega Vercel solo. Para comprobarlo, compila `main` en local y compara el nombre de
   `assets/index-*.js` y `assets/index-*.css` con el HTML publicado.
-- **Edge Functions:** `supabase functions deploy <función>` o, desde Claude, la herramienta MCP de despliegue con
+- **Integración de Supabase con GitHub** (activa desde el 22 de diciembre de 2026): cada fusión en `main` aplica las
+  migraciones pendientes y despliega las funciones de `config.toml`. Fusionar una migración es aplicarla: pide
+  confirmación antes. Comprueba después las versiones de las funciones; si no se han actualizado, despliégalas a mano.
+- **Edge Functions a mano:** `supabase functions deploy <función>` o, desde Claude, la herramienta MCP de despliegue con
   `verify_jwt: false`, desplegando desde el commit ya fusionado. Por MCP se sube un `index.ts` que solo importa el
   código de ese commit (`import "https://raw.githubusercontent.com/rafapecino/telegram-assistant/<SHA>/supabase/functions/<función>/index.ts";`),
   junto con un `deno.json` (`{"compilerOptions":{"strict":true},"imports":{}}`) e `import_map_path: "deno.json"`. Sin
   ellos, Supabase falla con «import map path does not exist». Despliega `panel-api` antes que la interfaz que lo
   usa. Tras desplegar, una petición sin credenciales a cada función debe responder 401; los callbacks sin parámetros,
   400.
-- **Migraciones:** fichero nuevo en `supabase/migrations/` y `supabase db push`, o `apply_migration` por MCP. Toda tabla
+- **Migraciones:** fichero nuevo en `supabase/migrations/`; se aplica al fusionar. No uses `apply_migration` por MCP:
+  la registra con otro número y la integración falla al no encontrar ese fichero en el repositorio. Toda tabla
   nueva lleva `enable row level security`, ninguna política y `revoke all … from anon, authenticated`. Después,
   revisa los avisos de seguridad de Supabase.
 - **Secretos:** Supabase → Edge Functions → Secrets. La lista está en `README.md`, más `SERPAPI_API_KEY` y, opcional,
