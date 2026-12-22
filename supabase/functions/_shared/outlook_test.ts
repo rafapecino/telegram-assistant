@@ -110,6 +110,12 @@ Deno.test("junta Google y Outlook en orden; sin ninguno, explica cómo conectar"
     ]);
   });
   const { db: empty } = fakeDb(() => ({ data: null }));
+  // El día señalado va el primero de su día, delante de los eventos con hora.
+  const noEvents = () => new Response(ICS);
+  await withFakeFetch(ICS_ENV, noEvents, async () => {
+    const titles = (await listAllEvents(empty, "2026-12-08", "2026-12-08")).map((event) => event.title);
+    assertEquals(titles[0], "La Inmaculada (festivo)");
+  });
   await assertRejects(() => listAllEvents(empty, "2026-12-09", "2026-12-09"), CalendarNotConnectedError);
 });
 

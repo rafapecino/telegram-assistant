@@ -210,6 +210,8 @@ export interface CalendarEvent {
   date: string | null;
   /** Instante de fin de los eventos con hora, cuando se conoce: hace falta para saber qué ratos quedan libres. */
   end?: Date;
+  /** Festivos y días señalados (special-days.ts), que no están en ningún calendario del usuario. */
+  isSpecialDay?: true;
 }
 
 interface GoogleEvent {

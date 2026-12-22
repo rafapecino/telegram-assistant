@@ -21,8 +21,9 @@ interfaz están en español de España.
 - Si algo es ambiguo, haz una sola pregunta concreta. Si hay una opción mejor o más simple, dilo antes de hacerlo.
 - Cambia solo lo necesario: sin funciones «por si acaso» ni refactorizar lo que no está roto. Respeta el estilo de
   cada fichero. Limpia lo que tus cambios dejen huérfano, pero no borres código muerto que ya existía: menciónalo.
-- **Para y pide confirmación** antes de migraciones, desplegar funciones, fusionar en `main` (publica la web), modificar
-  datos persistentes o cambiar ajustes de Supabase, salvo que el usuario ya haya dicho «publícalo».
+- **Publica sin preguntar** (lo pidió el usuario el 22 de diciembre de 2026): cuando las pruebas pasen, fusiona en
+  `main` (publica la web) y despliega las funciones, y cuenta después qué has publicado. **Para y pide confirmación**
+  solo antes de migraciones, modificar datos persistentes o cambiar ajustes de Supabase.
 - Prueba siempre con datos ficticios. No leas datos personales de la base de datos: para comprobaciones, usa
   recuentos o la configuración.
 - Varias sesiones trabajan a la vez sobre `main`. Antes de empezar, `git fetch origin main` y crea la rama desde ahí.
@@ -185,7 +186,7 @@ Algunos ficheros ya no cumplen `deno fmt` (`calendar.ts`); no los reformatees en
 | CoinGecko | Criptomonedas | Da 429 a menudo; se usa la última cotización buena (menos de 60 min) |
 | Frankfurter | Divisas | La URL buena es `api.frankfurter.dev/v1` (la antigua redirige) |
 | Wikimedia | Curiosidad del día | Endpoint `onthisday/events` (`selected` da 429) |
-| RSS de medios | Noticias | Lista en `news.ts`; el de RTVE se quitó por estar desactualizado |
+| RSS de medios | Noticias | Lista en `news.ts`; el de RTVE se quitó por estar desactualizado. La noticia del Inicio (`pickTopStory`) es la que cuentan más medios de los temas `ia` y `tecnologia` en 24 horas, comparando titulares, sin Groq |
 
 ## Trampas conocidas
 
@@ -229,6 +230,10 @@ Algunos ficheros ya no cumplen `deno fmt` (`calendar.ts`); no los reformatees en
   `minHeight: 800`, que se anulan con `style`. `.sky-background` empieza en `left: 244px` (el ancho del menú
   lateral) y en el móvil en 0. Los textos que quedan sobre el cielo (título, subtítulo, «Panel actualizado» y pie)
   van en blanco con sombra; las tarjetas siguen blancas.
+- Días señalados y festivos de Madrid capital: `special-days.ts`, que `listAllEvents` junta con los eventos (panel,
+  Telegram y resumen de la mañana); no se escriben en Google Calendar. Los festivos llegan hasta 2027: cada diciembre,
+  cuando el BOCM publique los del año siguiente, hay que añadirlos a `HOLIDAYS`, y Semana Santa y los traslados a
+  `MOVABLE_DAYS`.
 - Un recordatorio que se repite y cuya primera vez ya ha pasado hoy empieza la siguiente vez que toca. Uno sin
   repetición con fecha pasada se rechaza.
 - En las sesiones remotas de Claude, `git fetch origin main` puede no actualizar `origin/main`: usa

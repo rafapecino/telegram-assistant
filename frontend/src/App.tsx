@@ -1,7 +1,7 @@
 import { LifePanels, DeliveriesPanel } from './LifePanels';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createClient } from '@supabase/supabase-js';
-import { LayoutDashboard, Wallet, Bell, ShoppingBasket, Cake, Flame, CalendarDays, LogOut, Plus, Trash2, RefreshCw, ArrowUpRight, ArrowDownRight, Menu, X, Check, AlertCircle, Send, Scale, Cigarette, CupSoda, Mic, Square, Brain, CloudSun, AlertTriangle, Settings, Download, ChevronLeft, ChevronRight, Newspaper, Search, TrendingUp, Lightbulb, Tag, FileText, Pencil, Bus, Sunrise, CalendarRange, Clock, ListTodo } from 'lucide-react';
+import { LayoutDashboard, Wallet, Bell, ShoppingBasket, Cake, Flame, CalendarDays, LogOut, Plus, Trash2, RefreshCw, ArrowUpRight, ArrowDownRight, Menu, X, Check, AlertCircle, Send, Scale, Cigarette, CupSoda, Mic, Square, Brain, CloudSun, AlertTriangle, Settings, Download, ChevronLeft, ChevronRight, Newspaper, Search, TrendingUp, Lightbulb, Tag, FileText, Pencil, Bus, Sunrise, CalendarRange, Clock, ListTodo, PartyPopper } from 'lucide-react';
 import { sectionFromSearch, sectionSearch, initialSection, readLastSection, rememberSection, type Section } from './navigation';
 import { madridNow, nextHourInMadrid, periodStart } from './form-time';
 import {DataFreshness,FinanceInsights,NotesPanel,ProposalConfirm,ProposalEditor,UndoTray,useUndoQueue} from './ExperiencePanels';
@@ -571,8 +571,8 @@ function HabitsSection({habits,checks,action}:{habits:Row[];checks:Row[];action:
   </Card>;
 }
 
-type AgendaItem={kind:'event'|'reminder'|'birthday'|'habit';title:string;time:string|null;status?:HabitStatus};
-const AGENDA_KINDS={event:{label:'Evento',Icon:CalendarDays},reminder:{label:'Recordatorio',Icon:Bell},birthday:{label:'Cumpleaños',Icon:Cake},habit:{label:'Hábito',Icon:Flame}};
+type AgendaItem={kind:'special'|'event'|'reminder'|'birthday'|'habit';title:string;time:string|null;status?:HabitStatus};
+const AGENDA_KINDS={special:{label:'Día señalado',Icon:PartyPopper},event:{label:'Evento',Icon:CalendarDays},reminder:{label:'Recordatorio',Icon:Bell},birthday:{label:'Cumpleaños',Icon:Cake},habit:{label:'Hábito',Icon:Flame}};
 const monthTitle=(date:string)=>{const name=new Intl.DateTimeFormat('es-ES',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(`${date}T12:00:00Z`));return name.charAt(0).toUpperCase()+name.slice(1)};
 
 function AgendaDay({items}:{items:AgendaItem[]}){
@@ -580,7 +580,7 @@ function AgendaDay({items}:{items:AgendaItem[]}){
   return <ul className="agenda-items">{items.map((item,i)=>{const {label,Icon}=AGENDA_KINDS[item.kind];return <li key={i} className={`agenda-item ${item.kind} ${item.status??''}`}><Icon size={14} aria-hidden="true"/><span className="sr-only">{label}:</span>{item.time&&<strong>{item.time}</strong>}<span className="agenda-title">{item.title}</span>{item.status&&<small>{HABIT_STATUS[item.status].label}</small>}</li>})}</ul>;
 }
 
-/** Eventos de Google, recordatorios (con sus repeticiones), cumpleaños y hábitos de cada día, por semanas o por meses. */
+/** Festivos y días señalados, eventos de Google, recordatorios (con sus repeticiones), cumpleaños y hábitos de cada día, por semanas o por meses. */
 function AgendaSection({token,reminders,birthdays,habits,checks,calendar,saveEvent,goToSettings}:{token:string;reminders:Row[];birthdays:Row[];habits:Row[];checks:Row[];calendar?:Row;saveEvent:(data:object)=>Promise<boolean>;goToSettings:()=>void}) {
   const today=todayInMadrid();
   const [view,setView]=useState<'week'|'month'>('week'),[anchor,setAnchor]=useState(today),[selected,setSelected]=useState(today);
@@ -602,7 +602,7 @@ function AgendaSection({token,reminders,birthdays,habits,checks,calendar,saveEve
   },[months,isConnected,token,eventsByMonth]);
   const itemsByDay=useMemo(()=>{
     const byDay:Record<string,AgendaItem[]>=Object.fromEntries(days.map(d=>[d,[]]));
-    for(const e of Object.values(eventsByMonth).flat()){const date=e.date??madridDateOf(e.start);byDay[date]?.push({kind:'event',title:e.title,time:e.start?timeOf(e.start):null})}
+    for(const e of Object.values(eventsByMonth).flat()){const date=e.date??madridDateOf(e.start);byDay[date]?.push({kind:e.isSpecialDay?'special':'event',title:e.title,time:e.start?timeOf(e.start):null})}
     for(const r of reminders)for(const date of reminderDates(r,from,to))byDay[date]?.push({kind:'reminder',title:r.text,time:timeOf(r.remind_at)});
     for(const d of days){for(const b of birthdays)if(Number(d.slice(5,7))===b.month&&Number(d.slice(8))===b.day)byDay[d].push({kind:'birthday',title:b.name,time:null});
       for(const h of habits){const status=habitStatus(h,checks,d,today);if(status!=='rest'&&status!=='before')byDay[d].push({kind:'habit',title:h.name,time:h.ask_time?.slice(0,5)??null,status})}
@@ -634,16 +634,16 @@ function timeAgo(v:string|null):string{
   const days=Math.round(hours/24);return days===1?'ayer':`hace ${days} días`;
 }
 
-/** Un titular del tema de la sección. Es un extra: si falla no se enseña nada (queda en la consola). */
-function SectionNews({token,topic,onMore}:{token:string;topic:string;onMore:()=>void}) {
-  const [item,setItem]=useState<Row|null>(null);
-  useEffect(()=>{setItem(null);api('news',token,'GET',undefined,{topic,limit:'1'}).then(items=>setItem(items[0]??null)).catch(e=>console.error('No se pudo cargar la noticia de la sección',e))},[token,topic]);
-  if(!item)return null;
-  return <aside className="section-news" aria-label="Noticia relacionada"><Newspaper size={16} aria-hidden="true"/><a href={item.url} target="_blank" rel="noopener noreferrer">{item.title}</a><small>{item.source} · {timeAgo(item.publishedAt)}</small><button className="text-link" onClick={onMore}>Más noticias →</button></aside>;
+/** La noticia de IA y tecnología que cuentan más medios. Es un extra: si falla no se enseña nada (queda en la consola). */
+function TopStory({token,onMore}:{token:string;onMore:()=>void}) {
+  const [story,setStory]=useState<Row|null>(null);
+  useEffect(()=>{api('top_story',token).then(setStory).catch(e=>console.error('No se pudo cargar la noticia principal',e))},[token]);
+  if(!story?.url)return null;
+  return <section className="card top-story" aria-labelledby="top-story-title"><h2 id="top-story-title"><Newspaper size={16} aria-hidden="true"/> Lo más importante en IA y tecnología</h2><a href={story.url} target="_blank" rel="noopener noreferrer">{story.title}</a>{story.summary&&<p>{story.summary}</p>}<div className="top-story-foot"><small>{story.source} · {timeAgo(story.publishedAt)}</small><button className="text-link" onClick={onMore}>Más noticias →</button></div></section>;
 }
 
 function NewsSection({token}:{token:string}) {
-  const [topics,setTopics]=useState<Row[]>([]),[topic,setTopic]=useState('destacadas'),[items,setItems]=useState<Row[]|null>(null),[problem,setProblem]=useState('');
+  const [topics,setTopics]=useState<Row[]>([]),[topic,setTopic]=useState('ia'),[items,setItems]=useState<Row[]|null>(null),[problem,setProblem]=useState('');
   useEffect(()=>{api('news_topics',token).then(setTopics).catch(e=>setProblem(e instanceof Error?e.message:'No se pudieron cargar los temas.'))},[token]);
   const load=useCallback(()=>{setItems(null);setProblem('');api('news',token,'GET',undefined,{topic,limit:'20'}).then(setItems).catch(e=>{setItems([]);setProblem(e instanceof Error?e.message:'No se pudieron cargar las noticias.')})},[token,topic]);
   useEffect(()=>{load()},[load]);
@@ -894,7 +894,7 @@ function TodaySummary({data,isLoading,onAdd,answerHabit,goTo,token}:{data:Record
       {habits.length>0&&<div><h3><SectionLink target="habits" goTo={goTo}><Flame size={15} aria-hidden="true"/> Hábitos pendientes <ArrowUpRight size={14} aria-hidden="true"/></SectionLink></h3>{habits.slice(0,3).map(h=><div key={h.id} className="today-habit"><span>{h.name}</span><button className="habit-answer done" onClick={()=>answerHabit(h.id,true)} aria-label={`Hecho: ${h.name}`}>Hecho</button><button className="habit-answer" onClick={()=>answerHabit(h.id,false)} aria-label={`Hoy no: ${h.name}`}>Hoy no</button></div>)}</div>}
       {birthdays.length>0&&<div><h3><SectionLink target="birthdays" goTo={goTo}><Cake size={15} aria-hidden="true"/> Cumpleaños <ArrowUpRight size={14} aria-hidden="true"/></SectionLink></h3>{birthdays.map(b=><p className="today-item" key={b.id}>{b.name}</p>)}</div>}
     </div>}
-    <div className="today-editorial"><SectionNews token={token} topic="destacadas" onMore={()=>goTo('news')}/><CuriosityCard token={token}/></div>
+    <div className="today-editorial"><CuriosityCard token={token}/></div>
   </section>;
 }
 
@@ -981,6 +981,8 @@ export function App(){
   }
   function logout(){requestSequence.current++;removalQueue.clear();void supabase.auth.signOut();setToken('');setData({});setError('')}
   const rows=(key:string):Row[]=>(Array.isArray(data[key])?data[key]:[]).filter((row:Row)=>!removalQueue.pending.some(p=>p.id===`${key}:${key==='budgets'?row.budget?.category:row.id}`));
+  // El calendario llega desde el día 1 del mes: sin esto, «En tu calendario» se llenaba de días ya pasados.
+  const upcomingEvents:Row[]=(data.calendar?.events??[]).filter((e:Row)=>(e.date??madridDateOf(e.start))>=todayInMadrid());
   const expenses=rows('expenses'), incomes=rows('incomes'), budgets=rows('budgets');
   const reimbursementIds=new Set((data.debt_settlements??[]).map((r:Row)=>r.income_id));
   const totals={spent:expenses.reduce((n,r)=>n+Number(r.amount),0),earned:incomes.reduce((n,r)=>n+Number(r.amount),0),reimbursements:incomes.filter(r=>reimbursementIds.has(r.id)).reduce((n,r)=>n+Number(r.amount),0)};
@@ -989,18 +991,19 @@ export function App(){
   if(!token)return <LoginScreen error={error} setError={setError}/>;
   return <div className="shell"><a className="skip-link" href="#main-content" onClick={e=>{e.preventDefault();contentRef.current?.focus();contentRef.current?.scrollIntoView()}}>Saltar al contenido</a><aside className={`sidebar ${mobileOpen?'open':''}`}><div className="sidebar-top"><div className="identity"><img src={chatbotLogo} alt="Mi asistente"/><small>PANEL PERSONAL</small></div><button className="mobile-close icon-button" aria-label="Cerrar menú" onClick={()=>setMobileOpen(false)}><X/></button></div><nav ref={sidebarNavRef} aria-label="Navegación principal">{NAV_GROUPS.map(group=><div className="nav-group" key={group.label}><p className="nav-group-label">{group.label}</p>{group.sections.map(id=>{const {label,icon:Icon}=navigation.find(n=>n.id===id)!;return <a key={id} href={sectionSearch(window.location.search,id)} className={section===id?'nav-item active':'nav-item'} aria-current={section===id?'page':undefined} onClick={e=>{if(e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();setSection(id)}}><Icon size={19} strokeWidth={1.8} aria-hidden="true"/>{label}</a>})}</div>)}</nav><div className="sidebar-bottom"><div className="sidebar-note"><span className="status-dot"/>Conectado a tu asistente</div><button className="nav-item logout" onClick={logout}><LogOut size={18}/> Cerrar sesión</button></div></aside>{mobileOpen&&<div className="backdrop" onClick={()=>setMobileOpen(false)}/>}
   <div className="workspace"><SkyBackground now={greetingNow}/><header className="topbar"><button className="mobile-menu icon-button" aria-label="Abrir menú" aria-expanded={mobileOpen} onClick={()=>setMobileOpen(true)}><Menu/></button><div className="breadcrumbs"><span className="crumb-root">Mi espacio <span>/</span> </span><strong>{current.label}</strong></div><button className="icon-button search-button" onClick={()=>setIsSearching(true)} aria-label="Buscar (atajos: / o Ctrl+K)" title="Buscar · / o Ctrl+K"><Search size={19}/></button><button className="primary add-button" onClick={()=>setAddType('reminder')}><Plus size={17}/> Añadir…</button><button className="refresh icon-button" onClick={()=>void refresh()} disabled={loading} aria-label="Actualizar datos"><RefreshCw size={18} className={loading?'spin':''}/></button></header>
-  <main id="main-content" ref={contentRef} tabIndex={-1} className={`content ${section==='overview'?'overview-content':''}`}><div className="page-heading"><div><div className="eyebrow">PANEL PERSONAL</div><h1>{section==='overview'?contextualGreeting(rows('birthdays'),greetingNow):current.label}</h1><p className={section==='overview'?'overview-subtitle':undefined}>{section==='overview'?funnyLine||'Aquí tienes lo importante de un vistazo.':section==='deliveries'?'Avisos de envío detectados en tus correos.':section==='notes'?'Ideas, enlaces y detalles para tener a mano.':section==='memory'?'Lo que tu asistente sabe de ti. Lo usa para hablarte con gracia.':section==='finances'?'Tus ingresos, gastos y límites en un mismo lugar.':section==='weather'?'Previsión de los próximos 7 días y avisos de AEMET.':section==='settings'?'Cuentas conectadas, permisos y tus datos.':section==='news'?'Titulares de España y del mundo, por temas.':section==='markets'?'Nasdaq, criptomonedas y divisas. Tú eliges qué seguir.':section==='prices'?'Compara precios en tiendas españolas y vigila los que quieras.':section==='transit'?'El 627 y el N907 en tus paradas: próximos buses y horarios.':'Organiza y consulta tus cosas sin salir del panel.'}</p></div><span className="today">{capitalizeFirst(new Intl.DateTimeFormat('es-ES',{dateStyle:'full',timeZone:'Europe/Madrid'}).format(new Date()))}</span></div>
+  <main id="main-content" ref={contentRef} tabIndex={-1} className={`content ${section==='overview'?'overview-content':''}`}><div className="page-heading"><div><div className="eyebrow">PANEL PERSONAL</div><h1>{section==='overview'?contextualGreeting(rows('birthdays'),greetingNow):current.label}</h1><p className={section==='overview'?'overview-subtitle':undefined}>{section==='overview'?funnyLine||'Aquí tienes lo importante de un vistazo.':section==='deliveries'?'Avisos de envío detectados en tus correos.':section==='notes'?'Ideas, enlaces y detalles para tener a mano.':section==='memory'?'Lo que tu asistente sabe de ti. Lo usa para hablarte con gracia.':section==='finances'?'Tus ingresos, gastos y límites en un mismo lugar.':section==='weather'?'Previsión de los próximos 7 días y avisos de AEMET.':section==='settings'?'Cuentas conectadas, permisos y tus datos.':section==='news'?'La IA y la tecnología primero, y el resto de temas a un toque.':section==='markets'?'Nasdaq, criptomonedas y divisas. Tú eliges qué seguir.':section==='prices'?'Compara precios en tiendas españolas y vigila los que quieras.':section==='transit'?'El 627 y el N907 en tus paradas: próximos buses y horarios.':'Organiza y consulta tus cosas sin salir del panel.'}</p></div><span className="today">{capitalizeFirst(new Intl.DateTimeFormat('es-ES',{dateStyle:'full',timeZone:'Europe/Madrid'}).format(new Date()))}</span></div>
   {error&&<div className="alert" role="alert"><AlertCircle size={18}/><span>{error}</span>{retry&&<button className="retry" onClick={retry}>Reintentar</button>}<button onClick={()=>{setError('');setRetry(null)}} aria-label="Cerrar error"><X size={16}/></button></div>}{notice&&<div className="notice" role="status"><Check size={17}/>{notice}</div>}
   <DataFreshness updatedAt={updatedAt} loading={loading} problem={refreshProblem} onRefresh={()=>void refresh()}/>
   {section==='overview'&&<div className="overview-layout"><AssistantChat token={token} onChange={()=>refresh()}/>
     <TodaySummary token={token} data={data} goTo={setSection} isLoading={loading} onAdd={setAddType} answerHabit={(habitId,done)=>void action('habit_checks','POST',{habit_id:habitId,done},undefined,done?'Hábito apuntado. ¡Bien!':'Apuntado como no hecho hoy.')}/>
+    <TopStory token={token} onMore={()=>setSection('news')}/>
     <div className="summary-grid overview-metrics" aria-label="Tus secciones">
       <SectionLink target="finances" goTo={setSection} className="metric metric-link"><div className="metric-icon warm"><Wallet size={21}/></div><span>Finanzas</span>{accountBalance(data.bank_balance)!==null?<><strong className={accountBalance(data.bank_balance)!>=0?'positive':'negative'}>{euro(accountBalance(data.bank_balance)!)}</strong><small>{balanceLabel(data.bank_balance)}</small></>:<><strong className={totals.earned-totals.spent>=0?'positive':'negative'}>{euro(totals.earned-totals.spent)}</strong><small>Balance de caja · últimos {period} días</small></>}</SectionLink>
       <SectionLink target="habits" goTo={setSection} className="metric metric-link"><div className="metric-icon mint"><Flame size={21}/></div><span>Hábitos</span><strong>{rows('habit_checks').filter(r=>r.date===todayInMadrid()&&r.done).length} completados</strong><small>Tu progreso de hoy</small></SectionLink>
       <SectionLink target="markets" goTo={setSection} className="metric metric-link"><div className="metric-icon lilac"><TrendingUp size={21}/></div><span>Mercados</span><strong>Tu seguimiento</strong><small>Empresas, cripto y divisas</small></SectionLink>
       <SectionLink target="prices" goTo={setSection} className="metric metric-link"><div className="metric-icon peach"><Tag size={21}/></div><span>Precios</span><strong>Comparar y vigilar</strong><small>Productos y ofertas</small></SectionLink>
     </div>
-    <details className="home-more"><summary>Próximos planes</summary><div className="home-more-content"><div className="two-cols overview-upcoming"><Card className="section-card" title={<SectionLink target="reminders" goTo={setSection} className="card-section-link">Próximos recordatorios <ArrowUpRight size={16} aria-hidden="true"/></SectionLink>}>{rows('reminders').length?rows('reminders').slice(0,4).map(r=><div className="list-row" key={r.id}><span className="row-symbol lilac"><Bell size={17}/></span><span className="row-main"><strong>{r.text}</strong><small>{dateTime(r.remind_at)}</small></span></div>):<Empty>No tienes recordatorios pendientes.</Empty>}</Card><Card className="section-card" title={<SectionLink target="calendar" goTo={setSection} className="card-section-link">En tu calendario <ArrowUpRight size={16} aria-hidden="true"/></SectionLink>}>{data.calendar?.problem?<Empty>{data.calendar.problem}</Empty>:data.calendar?.connected?data.calendar.events.length?data.calendar.events.slice(0,4).map((e:Row,i:number)=><div className="list-row" key={i}><span className="row-symbol mint"><CalendarDays size={17}/></span><span className="row-main"><strong>{e.title}</strong><small>{e.start?dateTime(e.start):e.date}</small></span></div>):<Empty>No hay eventos en los próximos días.</Empty>:<Empty>Conecta Google Calendar para ver tus eventos.</Empty>}</Card></div></div></details>
+    <details className="home-more"><summary>Próximos planes</summary><div className="home-more-content"><div className="two-cols overview-upcoming"><Card className="section-card" title={<SectionLink target="reminders" goTo={setSection} className="card-section-link">Próximos recordatorios <ArrowUpRight size={16} aria-hidden="true"/></SectionLink>}>{rows('reminders').length?rows('reminders').slice(0,4).map(r=><div className="list-row" key={r.id}><span className="row-symbol lilac"><Bell size={17}/></span><span className="row-main"><strong>{r.text}</strong><small>{dateTime(r.remind_at)}</small></span></div>):<Empty>No tienes recordatorios pendientes.</Empty>}</Card><Card className="section-card" title={<SectionLink target="calendar" goTo={setSection} className="card-section-link">En tu calendario <ArrowUpRight size={16} aria-hidden="true"/></SectionLink>}>{data.calendar?.problem?<Empty>{data.calendar.problem}</Empty>:data.calendar?.connected?upcomingEvents.length?upcomingEvents.slice(0,4).map((e:Row,i:number)=><div className="list-row" key={i}><span className="row-symbol mint"><CalendarDays size={17}/></span><span className="row-main"><strong>{e.title}</strong><small>{e.start?dateTime(e.start):e.date}</small></span></div>):<Empty>No hay eventos en los próximos días.</Empty>:<Empty>Conecta Google Calendar para ver tus eventos.</Empty>}</Card></div></div></details>
   </div>}
   {section==='finances'&&<>
     <BankBalanceTile balance={data.bank_balance}/>

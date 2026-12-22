@@ -19,7 +19,7 @@ import { transcribeAudio } from "../_shared/groq.ts";
 import { inventFunnyLine, loadMemory, saveMemory } from "../_shared/memory.ts";
 import { loadStoredAlerts } from "../_shared/aemet.ts";
 import { loadBankBalance } from "../_shared/bank-balance.ts";
-import { loadNews, NEWS_TOPICS } from "../_shared/news.ts";
+import { loadNews, loadTopStory, NEWS_TOPICS } from "../_shared/news.ts";
 import { fetchCuriosity } from "../_shared/curiosity.ts";
 import { fetchQuotes, followAsset, loadWatchlist, type MarketKind, unfollowAsset } from "../_shared/markets.ts";
 import { addWatch, comparePrices, listWatches, removeWatch } from "../_shared/prices.ts";
@@ -165,6 +165,7 @@ async function readResource(db: ReturnType<typeof createAdminClient>, resource: 
   if (resource === "news_topics") {
     return Object.entries(NEWS_TOPICS).map(([id, topic]) => ({ id, label: topic.label }));
   }
+  if (resource === "top_story") return await loadTopStory(now);
   if (resource === "news") {
     const topic = params.get("topic") ?? "";
     if (!Object.hasOwn(NEWS_TOPICS, topic)) throw new UserFacingError("Tema de noticias no válido.");
