@@ -10,6 +10,7 @@ import {
   parseMemorySuggestion,
   pickNicknames,
   saveMemory,
+  withoutBannedTopics,
 } from "./memory.ts";
 import { fakeDb, withFakeFetch } from "./testing.ts";
 
@@ -17,14 +18,34 @@ const groqLine = (line: string) => () =>
   Response.json({ choices: [{ message: { content: JSON.stringify({ line }) } }] });
 
 Deno.test("la frase graciosa se inventa con lo que hay en la memoria", async () => {
-  const { db } = fakeDb(() => ({ data: { content: "Es ingeniero y está con la tesis." } }));
-  await withFakeFetch({ GROQ_API_KEY: "g" }, groqLine("¿Qué tal la tesis, Petzi?"), async (requests) => {
-    assertEquals(await inventFunnyLine(db, new Date("2026-12-22T07:00:00Z"), 14), "¿Qué tal la tesis, Petzi?");
+  const { db } = fakeDb(() => ({ data: { content: "Es ingeniero y toca la guitarra." } }));
+  await withFakeFetch({ GROQ_API_KEY: "g" }, groqLine("Petzi, la guitarra te echa de menos."), async (requests) => {
+    assertEquals(
+      await inventFunnyLine(db, new Date("2026-12-22T07:00:00Z"), 14),
+      "Petzi, la guitarra te echa de menos.",
+    );
     const body = JSON.parse(await requests[0].text());
-    assertStringIncludes(body.messages[1].content, "está con la tesis");
+    assertStringIncludes(body.messages[1].content, "toca la guitarra");
     assertStringIncludes(body.messages[1].content, "Nochebuena: jueves, 24 de diciembre");
     assertStringIncludes(body.messages[0].content, "máximo 14 palabras");
     assertEquals(body.temperature, 1);
+  });
+});
+
+Deno.test("ni la tesis ni el café: no se le cuentan al modelo y, si los saca, se repite o se descarta", async () => {
+  assertEquals(
+    withoutBannedTopics("Es ingeniero. Está con la tesis.\n- Toma CAFÉ\n- Le gusta la guitarra"),
+    "Es ingeniero.\n- Le gusta la guitarra",
+  );
+  const { db } = fakeDb(() => ({ data: { content: "Está con la tesis.\nEs ingeniero." } }));
+  const now = new Date("2026-12-22T07:00:00Z");
+  const lines = ["¿Un cafelito, Petzi?", "Petzi, qué honor."];
+  await withFakeFetch({ GROQ_API_KEY: "g" }, () => groqLine(lines.shift()!)(), async (requests) => {
+    assertEquals(await inventFunnyLine(db, now, 14), "Petzi, qué honor.");
+    assertEquals(JSON.parse(await requests[0].text()).messages[1].content.includes("tesis"), false);
+  });
+  await withFakeFetch({ GROQ_API_KEY: "g" }, groqLine("¿Y la tesis, Rafa?"), async () => {
+    await assertRejects(() => inventFunnyLine(db, now, 14), Error, "tema vetado");
   });
 });
 

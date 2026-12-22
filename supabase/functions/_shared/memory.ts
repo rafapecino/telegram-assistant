@@ -1,4 +1,4 @@
-// Memoria: lo que el asistente sabe de Rafa (trabajo, tesis, manías…). Es un solo documento que se edita en el panel.
+// Memoria: lo que el asistente sabe de Rafa (trabajo, aficiones, manías…). Es un solo documento que se edita en el panel.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.117.3";
 import { UserFacingError } from "./errors.ts";
 import { askGroqForJson } from "./groq.ts";
@@ -16,6 +16,20 @@ const FUNNY_LINE_TEMPERATURE = 1;
 export const HOME_LINE_WORDS = 14;
 export const MORNING_LINE_WORDS = 25;
 const SPECIAL_DAYS_AHEAD = 7;
+const FUNNY_LINE_ATTEMPTS = 2;
+// La tesis ya la terminó y el café no le gusta: no quiere verlos en las frases.
+const BANNED_TOPICS = /\b(tesis|tesina|doctorad|doctorand|cafe|cafetera|cafeina)/;
+// El modelo no recuerda las frases anteriores: sin un enfoque elegido aquí, repetiría siempre lo más llamativo.
+const FUNNY_LINE_ANGLES = [
+  "pícale con una afición o un gusto suyo",
+  "pícale con una manía o costumbre suya",
+  "pícale con su trabajo",
+  "juega con el día de la semana que es y cómo se suele llevar",
+  "juega con la hora a la que aparece",
+  "recíbele con una grandilocuencia absurda, como si llegara alguien importantísimo",
+  "hazte el asistente explotado y mal pagado que lo ve entrar",
+  "suéltale un piropo que acabe en pulla",
+];
 
 const momentFormat = new Intl.DateTimeFormat("es-ES", {
   dateStyle: "full",
@@ -63,7 +77,6 @@ export const NICKNAMES = [
   "petardo",
   "mastodonte",
   "señor ingeniero",
-  "doctorando",
   "becario de lujo",
   "tigre",
   "bestia",
@@ -108,6 +121,14 @@ export function memoryContext(memory: string): string {
     : "";
 }
 
+function mentionsBannedTopic(text: string): boolean {
+  return BANNED_TOPICS.test(comparable(text));
+}
+
+function pickAngle(): string {
+  return FUNNY_LINE_ANGLES[Math.floor(Math.random() * FUNNY_LINE_ANGLES.length)];
+}
+
 export function parseFunnyLine(raw: unknown): string {
   const line = (raw as { line?: unknown } | null)?.line;
   if (typeof line !== "string" || !line.trim()) throw new Error("Groq no devolvió ninguna frase.");
@@ -125,27 +146,36 @@ export function dayContext(now: Date): string {
   ].filter(Boolean).join("\n");
 }
 
+/** La memoria sin las frases que hablan de temas vetados: lo que el modelo no lee, no lo saca. */
+export function withoutBannedTopics(memory: string): string {
+  return memory.split(/\n+|(?<=[.!?])\s+/).filter((sentence) => sentence.trim() && !mentionsBannedTopic(sentence))
+    .join("\n");
+}
+
 /** Una frase corta con guasa sobre Rafa y el día que es, inventada por Groq a partir de la memoria. */
 export async function inventFunnyLine(db: SupabaseClient, now: Date, maxWords: number): Promise<string> {
-  const memory = await loadMemory(db);
-  const raw = await askGroqForJson(
-    [
-      "Eres el asistente personal de Rafa, un colega pícaro y vacilón.",
-      nicknameGuide(),
-      `Escribe UNA frase corta (máximo ${maxWords} palabras) en español de España para saludarle con gracia, ` +
-      "metiéndote con algo concreto de lo que sabes de él. Sorpréndele: cada vez un tema distinto. Nada ofensivo de " +
-      "verdad.",
-      "Si hoy es un día señalado, la frase va de eso; si el momento del día o de la semana da juego, úsalo. No te " +
-      "inventes planes, citas ni el tiempo que hace, y no recites la fecha ni la hora.",
-      'Responde solo con JSON {"line": "<la frase>"}.',
-    ].join("\n"),
-    [
-      dayContext(now),
-      memory ? `Lo que sabes de Rafa:\n${memory}` : "Aún no sabes nada de Rafa: vacílale por no contarte nada.",
-    ].join("\n\n"),
-    FUNNY_LINE_TEMPERATURE,
-  );
-  return parseFunnyLine(raw);
+  const memory = withoutBannedTopics(await loadMemory(db));
+  const instructions = [
+    "Eres el asistente personal de Rafa, un colega pícaro, rápido y con mucha retranca.",
+    nicknameGuide(),
+    `Escribe UNA frase (máximo ${maxWords} palabras) en español de España para recibirle con gracia.`,
+    `Enfoque de hoy: ${pickAngle()}. Si hoy mismo es un día señalado, la frase va de eso.`,
+    "Que haga gracia de verdad: una sola idea, concreta y con remate, como la diría un amigo por WhatsApp. Nada de " +
+    "frases motivacionales, rimas, refranes gastados, juegos de palabras forzados ni preguntas de cortesía. Como " +
+    "mucho un mote y un emoji. Nada ofensivo de verdad.",
+    "Temas prohibidos: la tesis y el doctorado (ya la terminó) y el café (no le gusta).",
+    "No te inventes datos suyos, planes, citas ni el tiempo que hace, y no recites la fecha ni la hora.",
+    'Responde solo con JSON {"line": "<la frase>"}.',
+  ].join("\n");
+  const context = [
+    dayContext(now),
+    memory ? `Lo que sabes de Rafa:\n${memory}` : "Aún no sabes nada de Rafa: vacílale por no contarte nada.",
+  ].join("\n\n");
+  for (let attempt = 1; attempt <= FUNNY_LINE_ATTEMPTS; attempt++) {
+    const line = parseFunnyLine(await askGroqForJson(instructions, context, FUNNY_LINE_TEMPERATURE));
+    if (!mentionsBannedTopic(line)) return line;
+  }
+  throw new Error("Groq insistió en un tema vetado para la frase.");
 }
 
 /** El dato nuevo que el modelo propone apuntar, o null si no hay ninguno o ya está en la memoria. */

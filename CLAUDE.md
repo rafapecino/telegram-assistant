@@ -236,7 +236,7 @@ Algunos ficheros ya no cumplen `deno fmt` (`calendar.ts`); no los reformatees en
   `MOVABLE_DAYS`.
 - Frase con gracia (`inventFunnyLine`, en `memory.ts`): título del Inicio y comienzo del resumen de la mañana. A Groq le
   llegan la memoria, la fecha y los días señalados, nunca la agenda. Si falla, salen `contextualGreeting` y «Resumen de
-  hoy».
+  hoy». La tesis (ya terminada) y el café (no le gusta) están vetados: `BANNED_TOPICS`.
 - Un recordatorio que se repite y cuya primera vez ya ha pasado hoy empieza la siguiente vez que toca. Uno sin
   repetición con fecha pasada se rechaza.
 - En las sesiones remotas de Claude, `git fetch origin main` puede no actualizar `origin/main`: usa
