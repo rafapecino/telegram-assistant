@@ -131,7 +131,7 @@ await check('el Inicio enseña la noticia principal y, si no hay ninguna, no dej
 });
 
 await check('el título del Inicio es la frase del asistente y, si falla, el saludo fijo', async () => {
-  const line = 'Petzi, la tesis no se escribe sola, pero el turrón sí se come solo 🎄';
+  const line = 'Petzi, la guitarra no se toca sola, pero el turrón sí se come solo 🎄';
   const page = await openPanel('/', async () => DATA, {greeting: {text: line}});
   await page.getByRole('heading', {level: 1, name: line}).waitFor();
   await page.setViewportSize({width: 390, height: 844});
