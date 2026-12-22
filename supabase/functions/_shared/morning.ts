@@ -4,10 +4,12 @@ import { type Birthday, birthdaysOn, listBirthdays, nameWithAge } from "./birthd
 import { type CalendarEvent, CalendarNotConnectedError } from "./calendar.ts";
 import { describeError } from "./errors.ts";
 import { addDaysToDate, madridClock, madridLocalToUtc } from "./madrid-time.ts";
+import { buildContext } from "./home.ts";
 import { inventFunnyLine, MORNING_LINE_WORDS } from "./memory.ts";
 import { listAllEvents } from "./outlook.ts";
 import { loadOwnerId } from "./owner.ts";
 import { loadPreferences } from "./preferences.ts";
+import { ruleSummaryLines } from "./rule-evaluation.ts";
 import { sendTelegramMessage } from "./telegram.ts";
 import { describeWeather, fetchTodayWeather, mainPlace } from "./weather.ts";
 
@@ -107,6 +109,10 @@ export async function buildMorningSummary(db: SupabaseClient, now: Date): Promis
       ...await section("el tiempo", async () => [describeWeather(await fetchTodayWeather(await mainPlace()))]),
     ],
     await section("los avisos de AEMET", async () => morningAlertLines(await loadStoredAlerts(db, now), now)),
+    await section(
+      "tus automatizaciones",
+      async () => await ruleSummaryLines(buildContext(db, await loadOwnerId(db), now)),
+    ),
     ["¡Ponte en marcha!"],
   ]);
 }

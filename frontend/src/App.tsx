@@ -5,6 +5,7 @@ import { LayoutDashboard, Wallet, Bell, ShoppingBasket, Cake, Flame, CalendarDay
 import { sectionFromSearch, sectionSearch, initialSection, readLastSection, rememberSection, type Section } from './navigation';
 import { madridNow, nextHourInMadrid, periodStart } from './form-time';
 import {DataFreshness,FinanceInsights,NotesPanel,ProposalConfirm,ProposalEditor,UndoTray,useUndoQueue} from './ExperiencePanels';
+import {RulesPanel} from './RulesPanel';
 import {AttentionCard,AutomationsSection,type HomeData,type Resolution} from './AssistantPanels';
 import {GoalsSection,MoneyPlanPanel,SubscriptionsPanel} from './FinancePanels';
 import {DocumentCapture} from './DocumentCapture';
@@ -1067,7 +1068,7 @@ export function App(){
   {section==='transit'&&<TransitSection token={token}/>}
   {section==='notes'&&<NotesPanel key={token} api={panelApi}/>}
   {section==='goals'&&<GoalsSection api={panelApi} habits={rows('habits').map(h=>({id:h.id,name:h.name}))} goToBudgets={()=>setSection('finances')}/>}
-  {section==='automations'&&<AutomationsSection api={panelApi}/>}
+  {section==='automations'&&<><RulesPanel api={panelApi}/><AutomationsSection api={panelApi}/></>}
   {section==='settings'&&<><Card title="Preferencias del día a día"><LifePanels api={panelApi} view="settings"/></Card><SettingsSection token={token} onChange={()=>refresh()}/></>}
   {section==='memory'&&<MemorySection content={String(data.memory?.content??'')} save={content=>action('memory','POST',{content},undefined,'Memoria guardada.')}/>}
   <footer>Tu asistente personal · Datos desde Supabase</footer></main></div>

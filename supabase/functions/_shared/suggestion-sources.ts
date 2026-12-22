@@ -2,6 +2,7 @@
 // envían. El prefijo dice a qué fuente pertenece cada clave guardada.
 import { lateGoals } from "./goals.ts";
 import { loadOpenTasks, taskCandidate } from "./home.ts";
+import { ruleNotices } from "./rule-evaluation.ts";
 import type { NamedGenerator } from "./suggestion-engine.ts";
 import { renewalNotices } from "./subscriptions.ts";
 
@@ -22,5 +23,6 @@ const lateTasks: NamedGenerator = {
 export const SUGGESTION_SOURCES: NamedGenerator[] = [
   lateTasks,
   { name: "renovaciones", topic: "explicit", prefix: "subscription:", generate: renewalNotices },
+  { name: "automatizaciones", topic: "explicit", prefix: "rule:", generate: ruleNotices },
   { name: "objetivos", topic: "goals", prefix: "goal:", generate: lateGoals },
 ];

@@ -77,6 +77,7 @@ import {
   type ShoppingRequest,
   tickShoppingItem,
 } from "./shopping.ts";
+import { replyToRuleList } from "./rules.ts";
 import { applySuggestionButton, parseSuggestionButton } from "./suggestions.ts";
 import type { BotReply } from "./telegram.ts";
 import { matchByName } from "./text.ts";
@@ -252,6 +253,9 @@ export async function replyToPersonalIntent(
   if (intent.kind === "money") {
     const context = buildContext(db, await loadOwnerId(db), now);
     return await explaining(async () => ({ text: await replyToMoney(context, intent as MoneyRequest) }));
+  }
+  if (intent.kind === "rule_list") {
+    return { text: await replyToRuleList(buildContext(db, await loadOwnerId(db), now)) };
   }
   if (intent.kind === "weather") return { text: await replyToWeather(intent, today) };
   return null;

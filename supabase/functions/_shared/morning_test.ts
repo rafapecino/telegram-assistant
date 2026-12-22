@@ -66,6 +66,8 @@ Deno.test("el resumen va de lo de hoy al tiempo y, si el tiempo falla, lo dice y
     if (query[0] === 'from("google_connections")') return { data: null };
     if (query[0] === 'from("birthdays")') return { data: [{ id: 1, name: "Marta", month: 10, day: 22, year: null }] };
     if (query[0] === 'from("weather_alerts")') return { data: [] };
+    if (query[0] === 'from("panel_users")') return { data: [{ user_id: "cuenta-de-prueba" }] };
+    if (query[0] === 'from("assistant_preferences")') return { data: null };
     return { data: [] };
   });
   await withFakeFetch({}, () => new Response("", { status: 404 }), async () => {

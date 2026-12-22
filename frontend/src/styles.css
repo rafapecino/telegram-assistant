@@ -245,3 +245,6 @@ a.nav-item{text-decoration:none}
 .capture-preview{display:block;max-width:100%;max-height:200px;margin:0 auto 12px;border-radius:10px;object-fit:contain}
 /* En el móvil no caben el texto y tres botones: vacío se ven cámara y micrófono; al escribir, enviar. */
 @media(max-width:480px){.chat-form:has(#chat-input:not(:placeholder-shown)) .chat-extra,.chat-form:has(#chat-input:placeholder-shown) .chat-send{display:none}}
+.rule-form{display:grid;gap:12px}.rule-form select,.rule-form input:not([type=checkbox]){width:100%;box-sizing:border-box;min-width:0}
+.weekday-list{grid-template-columns:repeat(7,minmax(0,1fr));gap:0;padding:4px 8px}.stack-form .weekday-list label{flex-direction:column;justify-content:center;gap:4px;min-height:56px}
+.rule-preview{border-radius:10px;padding:12px 15px;font-size:13px;line-height:1.5;background:#eef5ff;color:#1b2435}.rule-preview p{margin:0 0 8px;white-space:pre-line}

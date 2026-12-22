@@ -47,7 +47,7 @@ VISUAL_SHARD=1/3 node tests/panel-visual.mjs   # reparte las pruebas visuales en
 | C2 Suscripciones y objetivos | parcial (recurrentes en pantalla, límites semanales) | verificado localmente | `subscriptions.ts`, `goals.ts`, `FinancePanels.tsx` |
 | D1 Texto y voz | parcial (una operación por mensaje) | verificado localmente | `operations.ts`, `manual-entries.ts` |
 | D2 Fotos y documentos | ausente | verificado localmente, lector real desactivado | `documents.ts`, `captures.ts`, `DocumentCapture.tsx` |
-| E1 Reglas | ausente | pendiente | |
+| E1 Reglas | ausente | verificado localmente | `rules.ts`, `rule-evaluation.ts`, `rule-drafts.ts`, `RulesPanel.tsx` |
 | F1 Plan diario | parcial (resumen de la mañana) | pendiente | |
 | F2 Compras y compromisos | ausente | pendiente | |
 | G1 Gmail | parcial (avisos de envío, solo metadatos) | pendiente | |
@@ -156,3 +156,18 @@ proveedor, vacaciones, dos cuentas), `weekly-review_test.ts`, `preferences_test.
   Los PDF van siempre a mano.
 - **Volver atrás:** quitar esas variables apaga la lectura; restaurar funciones quita lo demás.
 - **Pruebas:** `documents_test.ts`, `supabase/tests/captures_test.ts` y `frontend/tests/capture-visual.mjs`.
+
+## E1 · Automatizaciones
+
+- Migración `20261222210000_rules.sql`: `rules` y `rule_runs`. La base solo admite seis disparadores (gasto, lluvia, ingreso,
+  hábito, transporte y precio) y tres acciones (aviso, propuesta de tarea y resumen de la mañana).
+- Por chat, voz o Telegram se propone con su interpretación, la próxima comprobación y una simulación; no existe hasta pulsar
+  «Activar». En el panel, «Ver qué haría» es obligatorio antes de activar y cualquier cambio obliga a verlo otra vez.
+- Las comprueba el motor cada 10 minutos. Cada ocasión (el mes, el día, el ingreso, la racha, la bajada) avisa una sola vez y
+  queda en el historial con su motivo. Editarla empieza de cero; pausarla o borrarla retira sus avisos.
+- Sin datos (proveedor caído, precio de hace más de 48 h, saldo desconocido) no avisa y apunta por qué.
+- **Supuestos:** «llueve» es una probabilidad del 50 % o más en la primera ubicación configurada. El gasto suma lo apuntado y lo
+  del banco en euros. Los ingresos cuentan desde el día en que se activa. Un día de hábito sin contestar ni suma ni rompe la
+  racha. Lluvia y transporte avisan a la hora elegida aunque sea hora de silencio. Máximo, 30 por cuenta.
+- **Volver atrás:** restaurar funciones y panel; las tablas pueden quedarse.
+- **Pruebas:** `supabase/tests/rules_test.ts` (los seis casos del SDD) y `frontend/tests/rules-visual.mjs`.

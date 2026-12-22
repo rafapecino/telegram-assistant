@@ -45,6 +45,7 @@ const CAPABILITIES = [
   "modos trabajo, fin de semana y vacaciones, que ajustan sus sugerencias, y pausarlas",
   "calcular cuánto dinero queda disponible hasta una fecha y simular una compra, con cobros, pagos, reservas y suscripciones",
   "objetivos de ahorro, peso y hábitos",
+  "automatizaciones que avisan cuando se cumple una condición de gasto, lluvia, ingreso, hábito, transporte o precio",
   "un repaso de la semana los domingos a las 19:00, o cuando se pida con /repaso",
   "un resumen cada mañana a las 8:00 con el tiempo, avisos, recordatorios, eventos, correo, cumpleaños y una curiosidad",
 ].join("; ");
@@ -140,6 +141,8 @@ async function replyToIntent(
       return formatExpenseReport(expenses, query, bankNames);
     }
     case "entry":
+      return recordOperations(db, [intent.raw], now);
+    case "rule_create":
       return recordOperations(db, [intent.raw], now);
     case "multiple":
       return recordOperations(db, intent.operations, now);

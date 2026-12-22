@@ -23,6 +23,8 @@ import { saveNote } from "./notes.ts";
 import { loadOwnerId } from "./owner.ts";
 import type { ButtonResult } from "./personal-replies.ts";
 import { describeSavedReminder, saveReminder } from "./reminders.ts";
+import { createRule, describeRule, readRule } from "./rules.ts";
+import { describePreview } from "./rule-evaluation.ts";
 import { addShoppingItems } from "./shopping.ts";
 import type { BotReply, TelegramButton } from "./telegram.ts";
 import { saveWeight } from "./weight.ts";
@@ -54,6 +56,8 @@ export interface Operation {
 /** Una operación entendida y validada: `run` la ejecuta una sola vez aunque se repita la llamada. */
 interface Prepared {
   summary: string;
+  /** Se enseña y espera a que se confirme. */
+  needsConfirmation?: boolean;
   run: (operationId: string) => Promise<{ summary?: string; previous?: Payload } | void>;
 }
 
@@ -65,6 +69,7 @@ const TRACES: Record<string, { table: string; column: string; value: (id: string
   tasks: { table: "tasks", column: "operation_id", value: (id) => id },
   debts: { table: "debts", column: "operation_id", value: (id) => id },
   note: { table: "notes", column: "operation_id", value: (id) => id },
+  rule: { table: "rules", column: "operation_id", value: (id) => id },
   shopping: { table: "shopping_items", column: "operation_id", value: (id) => id },
 };
 
@@ -128,8 +133,17 @@ function prepareShopping(db: SupabaseClient, items: string[]): Prepared {
   };
 }
 
+async function prepareRule(context: Context, payload: Payload): Promise<Prepared> {
+  const rule = await readRule(context, payload);
+  return {
+    summary: `Automatización: ${describeRule(rule)}`,
+    needsConfirmation: true,
+    run: async (id) => void await createRule(context, rule, id),
+  };
+}
+
 /** Lo que se puede hacer junto a otras cosas. Devuelve null con lo demás: preguntas, borrados y ajustes van aparte. */
-function prepare(context: Context, payload: Payload): Prepared | null {
+async function prepare(context: Context, payload: Payload): Promise<Prepared | null> {
   const { db, now } = context, intent = parseMessageIntent(payload, now) as MessageIntent;
   switch (intent.kind) {
     case "invalid":
@@ -161,6 +175,8 @@ function prepare(context: Context, payload: Payload): Prepared | null {
       return { summary: `Nota: «${intent.text}».`, run: (id) => saveNote(db, intent.text, id) };
     case "weight_save":
       return { summary: `Peso: ${intent.kg} kg.`, run: () => replaceWeight(db, intent.date, intent.kg) };
+    case "rule_create":
+      return await prepareRule(context, payload);
     case "calendar_create":
     case "calendar_create_all_day":
       return {
@@ -184,9 +200,16 @@ function withFixedDates(payload: Payload, today: string): Payload {
 }
 
 /** Cómo queda una operación antes de ejecutarla: lista, a falta de un dato, o algo que no se hace en grupo. */
-function plan(context: Context, payload: Payload): Pick<Operation, "status" | "summary" | "asked_at"> {
+async function plan(
+  context: Context,
+  payload: Payload,
+): Promise<Pick<Operation, "status" | "summary" | "asked_at">> {
   try {
-    const prepared = prepare(context, payload);
+    const prepared = await prepare(context, payload);
+    if (prepared?.needsConfirmation) {
+      const summary = await describePreview(context, await readRule(context, payload));
+      return { status: "proposed", summary: summary.slice(0, SUMMARY_LENGTH), asked_at: null };
+    }
     if (prepared) return { status: "running", summary: prepared.summary.slice(0, SUMMARY_LENGTH), asked_at: null };
     const said = typeof payload.said === "string" ? `«${payload.said.slice(0, 200)}»` : "Lo otro";
     return { status: "unsupported", summary: `${said}: pídemelo en un mensaje aparte.`, asked_at: null };
@@ -205,7 +228,7 @@ export async function planProposal(context: Context, payload: Payload, notes: st
   if (payload.intent !== "entry" && payload.intent !== "calendar") {
     throw new UserFacingError("De un documento solo puedo sacar un gasto, un ingreso o un evento.");
   }
-  const next = plan(context, payload);
+  const next = await plan(context, payload);
   if (next.status === "unsupported") throw new UserFacingError("De un documento solo puedo crear, no consultar.");
   const similar = next.status === "running" ? await findSimilarExpense(context.db, payload) : null;
   const warnings = [...notes, ...(similar ? [`${similar} ¿Seguro que es otro?`] : [])].map((note) => `⚠️ ${note}`);
@@ -243,7 +266,7 @@ function describeFailure(error: unknown): string {
 /** Ejecuta una operación en marcha. Un fallo se queda en ella: las demás siguen. */
 async function execute(context: Context, operation: Operation): Promise<void> {
   try {
-    const prepared = prepare(context, operation.payload);
+    const prepared = await prepare(context, operation.payload);
     if (!prepared) throw new UserFacingError("Esto no lo puedo hacer junto a otras cosas.");
     const result = await hasRun(context.db, operation) ? undefined : await prepared.run(operation.id);
     await patch(context, operation.id, {
@@ -292,14 +315,16 @@ const CARD_NOTE = "Si lo pagaste con tarjeta, el banco también lo traerá: desh
 
 function formatBatch(operations: Operation[], footer = ""): BotReply {
   const isSingle = operations.length === 1;
-  const lines = operations.map(({ status, summary }, index) =>
-    `${isSingle ? "" : `${index + 1}. `}${MARKS[status]} ${summary}`
-  );
-  const buttons = operations.map(({ id, status }, index) =>
-    ACTIONS[status].map(([action, label]): TelegramButton => ({
-      text: isSingle ? label : `${label} ${index + 1}`,
-      callback_data: `op:${action}:${id}`,
-    }))
+  const isProposedRule = ({ status, payload }: Operation) => status === "proposed" && payload.intent === "rule";
+  const lines = operations.map((operation, index) => {
+    const mark = isProposedRule(operation) ? "⚙️ ¿La activo?" : MARKS[operation.status];
+    return `${isSingle ? "" : `${index + 1}. `}${mark} ${operation.summary}`;
+  });
+  const buttons = operations.map((operation, index) =>
+    ACTIONS[operation.status].map(([action, name]): TelegramButton => {
+      const label = action === "confirm" && isProposedRule(operation) ? "Activar" : name;
+      return { text: isSingle ? label : `${label} ${index + 1}`, callback_data: `op:${action}:${operation.id}` };
+    })
   ).filter((row) => row.length > 0);
   const hasExpense = operations.some(({ payload, status }) =>
     status === "done" && payload.intent === "entry" && payload.type !== "income"
@@ -314,10 +339,12 @@ export const describeBatch = async (context: Context, batchId: string, footer = 
 /** Guarda las operaciones de un mensaje, las ejecuta una a una y devuelve el resumen. */
 export async function recordOperations(db: SupabaseClient, raw: Payload[], now: Date): Promise<BotReply> {
   const context = buildContext(db, await loadOwnerId(db), now), batchId = crypto.randomUUID();
-  const rows = raw.slice(0, MAX_OPERATIONS).map((item, position) => {
-    const payload = withFixedDates(item, context.today);
-    return { owner_id: context.ownerId, batch_id: batchId, position, payload, ...plan(context, payload) };
-  });
+  const rows = await Promise.all(
+    raw.slice(0, MAX_OPERATIONS).map(async (item, position) => {
+      const payload = withFixedDates(item, context.today);
+      return { owner_id: context.ownerId, batch_id: batchId, position, payload, ...await plan(context, payload) };
+    }),
+  );
   const saved = check(await db.from("operations").insert(rows).select(COLUMNS).order("position"), "lo pedido");
   for (const operation of saved as Operation[]) if (operation.status === "running") await execute(context, operation);
   const ignored = raw.length - rows.length;
@@ -394,13 +421,15 @@ async function confirmButton(context: Context, operation: Operation): Promise<st
   }
 }
 
-/** Guarda lo leído de un documento, con los cambios hechos en el panel si los hay. */
+const needsConfirmation = ({ file_hash, payload }: Operation) => file_hash !== null || payload.intent === "rule";
+
+/** Guarda lo que esperaba confirmación, con los cambios hechos en el panel si los hay. */
 export async function confirmOperation(
   context: Context,
   operation: Operation,
   revised: Payload = operation.payload,
 ): Promise<string> {
-  const isOpen = operation.file_hash !== null && ["proposed", "needs_input", "failed"].includes(operation.status);
+  const isOpen = needsConfirmation(operation) && ["proposed", "needs_input", "failed"].includes(operation.status);
   if (!isOpen || !await claim(context, operation, "running")) return "Esto ya estaba resuelto.";
   const payload = { ...revised, revision: operation.payload.revision ?? 0 };
   await patch(context, operation.id, { payload });
@@ -490,11 +519,13 @@ async function replaceOperation(context: Context, operation: Operation, revised:
   const revision = Number(operation.payload.revision ?? 0) + 1;
   const payload = { ...withFixedDates(revised, context.today), revision };
   // Corregir lo leído de un documento no lo guarda: vuelve a enseñarse para confirmarlo.
-  const needsConfirmation = operation.file_hash !== null && operation.status !== "done";
-  const next = needsConfirmation ? await planProposal(context, payload, []) : plan(context, payload);
+  const isOpenDocument = operation.file_hash !== null && operation.status !== "done";
+  const next = isOpenDocument ? await planProposal(context, payload, []) : await plan(context, payload);
   // Con un dato que no vale, lo que ya estaba hecho se queda como está.
   if (next.status !== "running") {
-    if (operation.status === "done") throw new UserFacingError(next.summary);
+    // Una automatización corregida deja de estar activa hasta que se confirme otra vez.
+    if (operation.status === "done" && next.status === "proposed") await revert(context, operation);
+    else if (operation.status === "done") throw new UserFacingError(next.summary);
     return await patch(context, operation.id, { ...next, payload });
   }
   if (!await claim(context, operation, "running")) {

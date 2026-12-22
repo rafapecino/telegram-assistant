@@ -32,6 +32,8 @@ test('ordena lo próximo y cuenta los recordatorios vencidos',()=>{
 
 test('las consultas y confirmaciones no necesitan otra interpretación',()=>{
  for(const message of ['Sí','no','hecho','¿Qué tiempo hace?','¿Cuánto he gastado?','Hola'])assert.equal(isDraftCandidate(message),false);
+ // Las condiciones las propone el asistente como automatización, no el formulario de recordatorios.
+ for(const message of ['Si mañana llueve, recuérdame el paraguas','Cuando cobre, recuérdame apartar 300 €','Avísame si baja la consola'])assert.equal(isDraftCandidate(message),false);
  for(const message of ['añade un gasto','apunta tabaco 5,50','recuérdame llamar mañana','toma nota de esta idea','quiero un evento mañana'])assert.equal(isDraftCandidate(message),true);
 });
 

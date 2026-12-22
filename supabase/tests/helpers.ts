@@ -38,6 +38,8 @@ const DOMAIN_TABLES = [
   "notes",
   "weight_entries",
   "bank_balances",
+  "price_watches",
+  "bus_stops",
 ];
 
 /** Vacía las tablas y crea la cuenta del panel. Las tablas con dueño se vacían al borrar las cuentas. */

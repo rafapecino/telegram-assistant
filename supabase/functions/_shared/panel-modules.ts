@@ -5,6 +5,8 @@ import { resolveCapture } from "./captures.ts";
 import type { Input } from "./fields.ts";
 import { loadGoals, writeGoal } from "./goals.ts";
 import { loadMoneyPlan, writePlanned, writeReserve } from "./money-plan.ts";
+import { draftRule } from "./rule-drafts.ts";
+import { loadRules, writeRule } from "./rule-evaluation.ts";
 import { loadSubscriptions, writeSubscription } from "./subscriptions.ts";
 
 type Read = (context: Context, params: URLSearchParams) => Promise<unknown>;
@@ -16,6 +18,7 @@ export const MODULE_READS: Record<string, Read> = {
     loadMoneyPlan(context, { until: params.get("until"), purchase: params.get("purchase") }),
   subscriptions: (context) => loadSubscriptions(context),
   goals: (context) => loadGoals(context),
+  rules: (context) => loadRules(context),
 };
 
 export const MODULE_WRITES: Record<string, Write> = {
@@ -23,5 +26,7 @@ export const MODULE_WRITES: Record<string, Write> = {
   reserves: writeReserve,
   subscriptions: writeSubscription,
   goals: writeGoal,
+  rules: writeRule,
+  rule_draft: draftRule,
   capture_result: resolveCapture,
 };

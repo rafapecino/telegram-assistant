@@ -33,6 +33,10 @@ export const DATA_CATEGORIES: Record<string, DataCategory> = {
       { name: "goals", key: "id" },
     ],
   },
+  rules: {
+    label: "Automatizaciones y su historial",
+    tables: [{ name: "rules", key: "id" }, { name: "rule_runs", key: "id", isDeletedWithParent: true }],
+  },
   reminders: { label: "Recordatorios", tables: [{ name: "reminders", key: "id" }] },
   shopping: { label: "Lista de la compra", tables: [{ name: "shopping_items", key: "id" }] },
   notes: { label: "Notas", tables: [{ name: "notes", key: "id" }] },

@@ -37,7 +37,7 @@ const QUOTA_LIMIT_PER_MINUTE = 10;
 
 export function usesExternalQuota(method: string, resource: string): boolean {
   return (method === "POST" && (resource === "chat" || resource === "chat_draft" || resource === "transcribe" ||
-    resource === "capture")) ||
+    resource === "capture" || resource === "rule_draft")) ||
     (method === "GET" && (resource === "greeting" || resource === "prices"));
 }
 
