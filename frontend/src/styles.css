@@ -248,3 +248,5 @@ a.nav-item{text-decoration:none}
 .rule-form{display:grid;gap:12px}.rule-form select,.rule-form input:not([type=checkbox]){width:100%;box-sizing:border-box;min-width:0}
 .weekday-list{grid-template-columns:repeat(7,minmax(0,1fr));gap:0;padding:4px 8px}.stack-form .weekday-list label{flex-direction:column;justify-content:center;gap:4px;min-height:56px}
 .rule-preview{border-radius:10px;padding:12px 15px;font-size:13px;line-height:1.5;background:#eef5ff;color:#1b2435}.rule-preview p{margin:0 0 8px;white-space:pre-line}
+.travel-form{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px}.travel-form label{display:flex;align-items:center;gap:8px}.travel-form input{width:80px;min-height:44px;border:1px solid #dfe8df;border-radius:9px;padding:0 10px;font:inherit}
+.plan-heading{font-size:14px;margin:14px 0 4px}

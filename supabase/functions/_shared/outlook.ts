@@ -2,7 +2,13 @@
 // empresa no deja autorizar apps externas sin pasar por el administrador.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.117.3";
 import ICAL from "npm:ical.js@2.2.1";
-import { type CalendarEvent, CalendarNotConnectedError, isCalendarConnected, listEvents } from "./calendar.ts";
+import {
+  type CalendarEvent,
+  CalendarNotConnectedError,
+  eventPlace,
+  isCalendarConnected,
+  listEvents,
+} from "./calendar.ts";
 import { deliverOnce } from "./deliveries.ts";
 import { addDaysToDate, madridClock, madridLocalToUtc } from "./madrid-time.ts";
 import { loadOwnerId } from "./owner.ts";
@@ -41,7 +47,17 @@ function dayNumber(date: string): number {
 function toCalendarEvent(item: InstanceType<typeof ICAL.Event>, start: IcalTime, end: IcalTime): CalendarEvent {
   const title = item.summary?.trim() || "(sin título)";
   if (start.isDate) return { title, start: null, date: start.toString() };
-  return { title, start: toInstant(start), date: null, end: toInstant(end) };
+  return {
+    title,
+    start: toInstant(start),
+    date: null,
+    end: toInstant(end),
+    ...eventPlace(item.location, hasTeamsLink(item)),
+  };
+}
+
+function hasTeamsLink(item: InstanceType<typeof ICAL.Event>): boolean {
+  return item.component.hasProperty("x-microsoft-skypeteamsmeetingurl");
 }
 
 function isCancelled(item: InstanceType<typeof ICAL.Event>): boolean {

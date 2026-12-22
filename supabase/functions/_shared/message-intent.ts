@@ -17,6 +17,7 @@ import { MODE_INTENT_FORMAT, type ModeRequest, parseModeRequest } from "./modes.
 import { MONEY_INTENT_FORMAT, type MoneyRequest, parseMoneyRequest } from "./money-plan.ts";
 import { parsePricesRequest, PRICES_INTENT_FORMAT, type PricesRequest } from "./prices.ts";
 import { NOTE_INTENT_FORMAT, type NoteRequest, parseNoteRequest } from "./notes.ts";
+import { DAY_PLAN_INTENT_FORMAT, type DayPlanRequest, parseDayPlanRequest } from "./day-plan.ts";
 import { parseRuleRequest, RULE_INTENT_FORMAT, type RuleRequest } from "./rules.ts";
 import { parseReminderRequest, REMINDER_INTENT_FORMAT, type ReminderRequest } from "./reminders.ts";
 import { parseShoppingRequest, SHOPPING_INTENT_FORMAT, type ShoppingRequest } from "./shopping.ts";
@@ -46,6 +47,7 @@ export type MessageIntent =
   | ModeRequest
   | MoneyRequest
   | RuleRequest
+  | DayPlanRequest
   // Se guardan como operaciones que se pueden deshacer (ver operations.ts), así que se conservan sin interpretar.
   | { kind: "entry"; raw: Record<string, unknown> }
   | { kind: "multiple"; operations: Record<string, unknown>[] }
@@ -83,6 +85,7 @@ export function buildIntentPrompt(clock: MadridClock): string {
     `- ${MODE_INTENT_FORMAT}`,
     `- ${MONEY_INTENT_FORMAT}`,
     `- ${RULE_INTENT_FORMAT}`,
+    `- ${DAY_PLAN_INTENT_FORMAT}`,
     `- ${MULTIPLE_INTENT_FORMAT}`,
     '- Cualquier otra cosa: {"intent": "unknown"}',
   ].join("\n");
@@ -112,6 +115,7 @@ export function parseMessageIntent(raw: unknown, now: Date): MessageIntent {
   if (intent === "weather") return parseWeatherRequest(raw, madridClock(now).localDate);
   if (intent === "mode") return parseModeRequest(raw, madridClock(now).localDate);
   if (intent === "money") return parseMoneyRequest(raw as Record<string, unknown>);
+  if (intent === "day_plan") return parseDayPlanRequest(raw as Record<string, unknown>);
   if (intent === "rule") return parseRuleRequest(raw as Record<string, unknown>);
   return { kind: "unknown" };
 }

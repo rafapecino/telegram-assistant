@@ -5,6 +5,7 @@ import { type CalendarEvent, CalendarNotConnectedError } from "./calendar.ts";
 import { describeError } from "./errors.ts";
 import { addDaysToDate, madridClock, madridLocalToUtc } from "./madrid-time.ts";
 import { buildContext } from "./home.ts";
+import { departureLines } from "./day-plan.ts";
 import { inventFunnyLine, MORNING_LINE_WORDS } from "./memory.ts";
 import { listAllEvents } from "./outlook.ts";
 import { loadOwnerId } from "./owner.ts";
@@ -105,6 +106,10 @@ export async function buildMorningSummary(db: SupabaseClient, now: Date): Promis
     [
       ...await section("los cumpleaños", async () => birthdayLines(await listBirthdays(db), today)),
       ...await section("el calendario", async () => eventLines(await todayEvents(db, today))),
+      ...await section(
+        "a qué hora salir",
+        async () => await departureLines(buildContext(db, await loadOwnerId(db), now)),
+      ),
       ...await section("los recordatorios", async () => reminderLines(await todayReminders(db, today))),
       ...await section("el tiempo", async () => [describeWeather(await fetchTodayWeather(await mainPlace()))]),
     ],

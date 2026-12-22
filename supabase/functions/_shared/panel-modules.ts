@@ -2,6 +2,7 @@
 // función recibe el contexto con la cuenta: ninguna lee ni escribe sin él.
 import type { Context } from "./candidates.ts";
 import { resolveCapture } from "./captures.ts";
+import { loadDayPlan, writeTravelPlace } from "./day-plan.ts";
 import type { Input } from "./fields.ts";
 import { loadGoals, writeGoal } from "./goals.ts";
 import { loadMoneyPlan, writePlanned, writeReserve } from "./money-plan.ts";
@@ -19,6 +20,7 @@ export const MODULE_READS: Record<string, Read> = {
   subscriptions: (context) => loadSubscriptions(context),
   goals: (context) => loadGoals(context),
   rules: (context) => loadRules(context),
+  day_plan: (context, params) => loadDayPlan(context, params.get("date")),
 };
 
 export const MODULE_WRITES: Record<string, Write> = {
@@ -28,5 +30,6 @@ export const MODULE_WRITES: Record<string, Write> = {
   goals: writeGoal,
   rules: writeRule,
   rule_draft: draftRule,
+  travel_places: writeTravelPlace,
   capture_result: resolveCapture,
 };

@@ -25,7 +25,6 @@ import {
   describeRule,
   loadRuleOptions,
   loadRuns,
-  RAIN_THRESHOLD,
   readRule,
   type Rule,
   type RuleConfig,
@@ -35,7 +34,7 @@ import {
 } from "./rules.ts";
 import { addMonths } from "./subscriptions.ts";
 import { ENGINE_EVERY_MINUTES } from "./suggestion-engine.ts";
-import { fetchForecast, mainPlace } from "./weather.ts";
+import { fetchForecast, isRainExpected, mainPlace } from "./weather.ts";
 
 const MS_PER_HOUR = 3_600_000;
 /** Un precio de hace más no está vigente: se consultan una vez al día. */
@@ -82,15 +81,13 @@ async function checkSpending(context: Context, { category, amount }: ConfigOf<"s
   };
 }
 
-const isRainy = (code: number) => code >= 51 && code <= 67 || code >= 80 && code <= 82 || code >= 95;
-
 async function checkRain(context: Context): Promise<Evaluation> {
   const place = await mainPlace(), tomorrow = addDaysToDate(context.today, 1);
   const day = (await fetchForecast(place, 2)).find(({ date }) => date === tomorrow);
   if (!day) return noData(`Open-Meteo no ha dado la previsión del ${describeDate(tomorrow)}.`);
   const chance = day.rainProbability, checkedAt = madridClock(context.now).localDateTime.slice(11);
   const source = `Previsión de Open-Meteo para ${place.name}, consultada a las ${checkedAt}`;
-  if (chance === null ? !isRainy(day.code) : chance < RAIN_THRESHOLD) {
+  if (!isRainExpected(day)) {
     return waiting(`${source}: ${chance === null ? "no da lluvia" : `${chance} % de probabilidad de lluvia`}.`);
   }
   return {

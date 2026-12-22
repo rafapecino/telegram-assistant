@@ -48,7 +48,7 @@ VISUAL_SHARD=1/3 node tests/panel-visual.mjs   # reparte las pruebas visuales en
 | D1 Texto y voz | parcial (una operación por mensaje) | verificado localmente | `operations.ts`, `manual-entries.ts` |
 | D2 Fotos y documentos | ausente | verificado localmente, lector real desactivado | `documents.ts`, `captures.ts`, `DocumentCapture.tsx` |
 | E1 Reglas | ausente | verificado localmente | `rules.ts`, `rule-evaluation.ts`, `rule-drafts.ts`, `RulesPanel.tsx` |
-| F1 Plan diario | parcial (resumen de la mañana) | pendiente | |
+| F1 Plan diario | parcial (resumen de la mañana) | verificado localmente | `day-plan.ts`, `DayPlanPanel.tsx` |
 | F2 Compras y compromisos | ausente | pendiente | |
 | G1 Gmail | parcial (avisos de envío, solo metadatos) | pendiente | |
 | G2 Memoria | parcial (memoria declarada) | pendiente | |
@@ -171,3 +171,17 @@ proveedor, vacaciones, dos cuentas), `weekly-review_test.ts`, `preferences_test.
   racha. Lluvia y transporte avisan a la hora elegida aunque sea hora de silencio. Máximo, 30 por cuenta.
 - **Volver atrás:** restaurar funciones y panel; las tablas pueden quedarse.
 - **Pruebas:** `supabase/tests/rules_test.ts` (los seis casos del SDD) y `frontend/tests/rules-visual.mjs`.
+
+## F1 · Plan del día
+
+- Migración `20261222220000_day_plan.sql`: `travel_places` y el margen (10 minutos) en `assistant_preferences`.
+- Salida = inicio − lo que se tarda − margen. Lo que se tarda lo apunta el usuario una vez por sitio, en la Agenda o diciendo
+  «tardo 25 minutos al dentista»; se reconoce por el nombre en el lugar o el título de la cita.
+- Una videollamada no lleva trayecto. Con dirección física y enlace a la vez, manda la dirección.
+- Si faltan el tiempo o el calendario, se dice y no se inventan ni huecos ni previsión. Cada dato lleva cuándo se consultó.
+- Dos avisos opcionales, apagados hasta activarlos en Automatizaciones: la hora de salir (media hora antes) y un hueco al día
+  para un hábito. Si la cita se mueve o se cancela, el aviso anterior se retira.
+- **Supuestos:** lo que se tarda es fijo por sitio, sin tráfico en directo: calcularlo exigiría mandar direcciones a un
+  proveedor de rutas, casi siempre de pago. La lluvia se enseña, no cambia la hora.
+- **Volver atrás:** restaurar funciones y panel; la tabla y la columna pueden quedarse.
+- **Pruebas:** `supabase/tests/day_plan_test.ts` y `frontend/tests/plan-visual.mjs`.

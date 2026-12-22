@@ -9,10 +9,10 @@ import { type Habit, listHabits } from "./habits.ts";
 import { deleteOwned, findOwned, insertOwned, listOwned, type OwnedTable, updateOwned } from "./owned.ts";
 import { listWatches, type PriceWatch } from "./prices.ts";
 import { matchByName } from "./text.ts";
+import { RAIN_THRESHOLD } from "./weather.ts";
 
 export const RULE_TRIGGERS = ["spending", "rain", "income", "habit_missed", "transit", "price"] as const;
 export const RULE_ACTIONS = ["notify", "task", "summary"] as const;
-export const RAIN_THRESHOLD = 50;
 const MAX_RULES = 30;
 const RECENT_RUNS = 100;
 

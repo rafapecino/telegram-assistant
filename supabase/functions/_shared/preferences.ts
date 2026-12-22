@@ -52,6 +52,8 @@ export interface Preferences {
   mode_until: string | null;
   weekly_review: boolean;
   has_humor: boolean;
+  /** Minutos de sobra al calcular a qué hora salir. */
+  departure_margin_minutes: number;
 }
 
 export const DEFAULTS: Preferences = {
@@ -66,6 +68,7 @@ export const DEFAULTS: Preferences = {
   mode_until: null,
   weekly_review: true,
   has_humor: true,
+  departure_margin_minutes: 10,
 };
 const COLUMNS = Object.keys(DEFAULTS).join(",");
 
@@ -95,6 +98,7 @@ const VALIDATORS: Record<string, (value: unknown) => boolean> = {
   mode_until: (value) => value === null || isCalendarDate(value),
   weekly_review: isBoolean,
   has_humor: isBoolean,
+  departure_margin_minutes: (value) => Number.isInteger(value) && Number(value) >= 0 && Number(value) <= 120,
 };
 
 /** Solo cambia lo que llega. Lo que no se conoce se rechaza, para no guardar a ciegas lo que mande el navegador. */

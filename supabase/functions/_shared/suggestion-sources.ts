@@ -1,5 +1,6 @@
 // De dónde salen las sugerencias que se notifican. Cada fuente calcula con los datos de ahora; el motor decide si se
 // envían. El prefijo dice a qué fuente pertenece cada clave guardada.
+import { departureNotices, gapNotices } from "./day-plan.ts";
 import { lateGoals } from "./goals.ts";
 import { loadOpenTasks, taskCandidate } from "./home.ts";
 import { ruleNotices } from "./rule-evaluation.ts";
@@ -24,5 +25,7 @@ export const SUGGESTION_SOURCES: NamedGenerator[] = [
   lateTasks,
   { name: "renovaciones", topic: "explicit", prefix: "subscription:", generate: renewalNotices },
   { name: "automatizaciones", topic: "explicit", prefix: "rule:", generate: ruleNotices },
+  { name: "salidas", topic: "departures", prefix: "departure:", generate: departureNotices },
+  { name: "huecos", topic: "habit_gaps", prefix: "habit_gap:", generate: gapNotices },
   { name: "objetivos", topic: "goals", prefix: "goal:", generate: lateGoals },
 ];

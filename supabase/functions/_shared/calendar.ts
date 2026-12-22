@@ -210,6 +210,9 @@ export interface CalendarEvent {
   date: string | null;
   /** Instante de fin de los eventos con hora, cuando se conoce: hace falta para saber qué ratos quedan libres. */
   end?: Date;
+  location?: string;
+  /** Videollamada: no hay que ir a ningún sitio. */
+  isVirtual?: true;
   /** Festivos y días señalados (special-days.ts), que no están en ningún calendario del usuario. */
   isSpecialDay?: true;
 }
@@ -218,6 +221,18 @@ interface GoogleEvent {
   summary?: string;
   start?: { dateTime?: string; date?: string };
   end?: { dateTime?: string };
+  location?: string;
+  hangoutLink?: string;
+  conferenceData?: unknown;
+}
+
+const VIRTUAL_PLACE = /https?:|\b(teams|zoom|google meet|webex|online|en línea|videollamada|virtual)\b/i;
+
+/** Una dirección física manda sobre el enlace: muchas citas presenciales llevan también videollamada. */
+export function eventPlace(rawLocation: unknown, hasCall: boolean): Pick<CalendarEvent, "location" | "isVirtual"> {
+  const location = typeof rawLocation === "string" ? rawLocation.trim() : "";
+  if (location ? VIRTUAL_PLACE.test(location) : hasCall) return { isVirtual: true };
+  return location ? { location } : {};
 }
 
 export function toCalendarEvent(event: GoogleEvent): CalendarEvent {
@@ -226,6 +241,7 @@ export function toCalendarEvent(event: GoogleEvent): CalendarEvent {
     start: event.start?.dateTime ? new Date(event.start.dateTime) : null,
     date: event.start?.date ?? null,
     ...(event.start?.dateTime && event.end?.dateTime ? { end: new Date(event.end.dateTime) } : {}),
+    ...(event.start?.dateTime ? eventPlace(event.location, Boolean(event.hangoutLink || event.conferenceData)) : {}),
   };
 }
 

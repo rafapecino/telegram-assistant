@@ -74,6 +74,13 @@ export interface DayForecast {
   rainProbability: number | null;
 }
 
+export const RAIN_THRESHOLD = 50;
+const isRainy = (code: number) => code >= 51 && code <= 67 || code >= 80 && code <= 82 || code >= 95;
+
+/** Sin probabilidad publicada, decide el código del tiempo. */
+export const isRainExpected = (day: Pick<DayForecast, "code" | "rainProbability">): boolean =>
+  day.rainProbability === null ? isRainy(day.code) : day.rainProbability >= RAIN_THRESHOLD;
+
 /** Oficina de Stratesys en Madrid (calle de Torrelaguna, 77): el sitio principal del tiempo. */
 export const STRATESYS: Place = { name: "Stratesys", latitude: 40.44689, longitude: -3.65645 };
 
