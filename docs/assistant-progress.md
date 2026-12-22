@@ -1,7 +1,7 @@
 # Registro de avance del SDD (Telegram Assistant v1.0)
 
-Rama local: `claude/sdd-asistente`, creada desde `main` en `cd98fd4`. Nada de lo que se describe aquí está publicado: no se
-ha hecho push, fusión, despliegue ni cambio alguno en Supabase.
+Rama: `claude/sdd-asistente`, creada desde `main` en `cd98fd4`. Publicado el 22 de diciembre de 2026 (fusión `2120998`): panel,
+diez migraciones y las cinco funciones. El lector de fotos y los espacios compartidos siguen apagados.
 
 Estados: pendiente · en curso · verificado localmente · pendiente de validación externa · bloqueado.
 
@@ -264,22 +264,17 @@ proveedor, vacaciones, dos cuentas), `weekly-review_test.ts`, `preferences_test.
 Telegram y un lector de fotos. Las instrucciones que van a Groq en cada mensaje han pasado de unos 8.900 a 14.300
 caracteres: con la cuota gratuita se llegará antes al límite por minuto y se usará más el respaldo, que es de pago.
 
-**Para publicar:**
-
-1. Revisar la rama. Las diez migraciones `20261222170000` a `20261222260000` solo añaden tablas, columnas y restricciones.
-2. Fusionar en `main`: la integración de Supabase las aplica y despliega las funciones, y Vercel publica el panel. Si las
-   funciones no se actualizan, desplegarlas a mano, `panel-api` primero.
-3. Comprobar los avisos de seguridad de Supabase y que cada función responde 401 sin credenciales (400 en los callbacks).
-4. Encender en Automatizaciones los temas que se quieran.
+**Publicación:** la integración de Supabase con GitHub no aplicó nada en las dos horas siguientes a la fusión, así que las
+migraciones `20261222170000` a `20261222260000` y las funciones se pusieron a mano, desde el commit fusionado. Falta encender
+en Automatizaciones los temas que se quieran.
 
 **Decisiones del usuario**
 
 | Decisión | Recomendación | Alternativa |
 |---|---|---|
-| Publicar | Sí, entre semana y antes de las 19:00, para ver llegar los hábitos ese día | Por partes: cada función es un commit |
 | Lector de fotos | Dejarlo apagado hasta elegir proveedor y aceptar que vea los tickets | Escribir los datos a mano, como ahora |
 | Buscar solo en el correo | Seguir con el botón | Una tarea diaria, que hoy no existe |
 | Espacios compartidos | Apagados hasta cerrar el registro abierto y tener con quién usarlos | Activarlos creando la cuenta a mano |
 | Gasto dicho por chat que luego trae el banco | Contar por chat solo lo pagado en efectivo | Unirlos por importe y fecha, que puede confundir dos gastos iguales |
 
-**Siguiente tarea:** publicar, si se aprueba, y probar cada función nueva con mensajes reales. Prueba de partida: `deno task test`.
+**Siguiente tarea:** probar cada función nueva con mensajes reales. Prueba de partida: `deno task test`.
