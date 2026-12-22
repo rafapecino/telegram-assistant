@@ -64,6 +64,8 @@ export const DATA_CATEGORIES: Record<string, DataCategory> = {
     ],
   },
   bus_stops: { label: "Paradas de autobús guardadas", tables: [{ name: "bus_stops", key: "id" }] },
+  documents: { label: "Vencimientos", tables: [{ name: "documents", key: "id" }] },
+  vehicle: { label: "Coche", tables: [{ name: "vehicle_entries", key: "id" }] },
   email_candidates: {
     label: "Lo encontrado en el correo",
     tables: [{ name: "email_candidates", key: "id" }],

@@ -4,6 +4,7 @@ import { birthdayNotices, newsNotices, restockNotices, weightNotices } from "./c
 import { departureNotices, gapNotices } from "./day-plan.ts";
 import { lateGoals } from "./goals.ts";
 import { loadOpenTasks, taskCandidate } from "./home.ts";
+import { expiryNotices } from "./expiries.ts";
 import { orderNotices } from "./orders.ts";
 import { patternNotices } from "./patterns.ts";
 import { ruleNotices } from "./rule-evaluation.ts";
@@ -30,6 +31,7 @@ export const SUGGESTION_SOURCES: NamedGenerator[] = [
   { name: "automatizaciones", topic: "explicit", prefix: "rule:", generate: ruleNotices },
   { name: "salidas", topic: "departures", prefix: "departure:", generate: departureNotices },
   { name: "huecos", topic: "habit_gaps", prefix: "habit_gap:", generate: gapNotices },
+  { name: "vencimientos", topic: "explicit", prefix: "document:", generate: expiryNotices },
   { name: "pedidos", topic: "orders", prefix: "order:", generate: orderNotices },
   { name: "cumpleaños", topic: "birthdays", prefix: "birthday:", generate: birthdayNotices },
   { name: "reposición", topic: "restock", prefix: "restock:", generate: restockNotices },

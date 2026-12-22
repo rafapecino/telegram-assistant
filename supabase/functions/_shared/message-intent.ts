@@ -19,6 +19,8 @@ import { parsePricesRequest, PRICES_INTENT_FORMAT, type PricesRequest } from "./
 import { NOTE_INTENT_FORMAT, type NoteRequest, parseNoteRequest } from "./notes.ts";
 import { COMMITMENT_INTENT_FORMAT } from "./commitments.ts";
 import { PATTERN_INTENT_FORMAT, type PatternRequest } from "./pattern-changes.ts";
+import { EXPIRY_INTENT_FORMAT, type ExpiryRequest } from "./expiries.ts";
+import { VEHICLE_INTENT_FORMAT, type VehicleRequest } from "./vehicle.ts";
 import { ORDER_INTENT_FORMAT, type OrderRequest } from "./orders.ts";
 import { DAY_PLAN_INTENT_FORMAT, type DayPlanRequest, parseDayPlanRequest } from "./day-plan.ts";
 import { parseRuleRequest, RULE_INTENT_FORMAT, type RuleRequest } from "./rules.ts";
@@ -53,6 +55,8 @@ export type MessageIntent =
   | DayPlanRequest
   | OrderRequest
   | PatternRequest
+  | ExpiryRequest
+  | VehicleRequest
   | { kind: "commitment"; raw: Record<string, unknown> }
   // Se guardan como operaciones que se pueden deshacer (ver operations.ts), así que se conservan sin interpretar.
   | { kind: "entry"; raw: Record<string, unknown> }
@@ -95,10 +99,17 @@ export function buildIntentPrompt(clock: MadridClock): string {
     `- ${ORDER_INTENT_FORMAT}`,
     `- ${COMMITMENT_INTENT_FORMAT}`,
     `- ${PATTERN_INTENT_FORMAT}`,
+    `- ${EXPIRY_INTENT_FORMAT}`,
+    `- ${VEHICLE_INTENT_FORMAT}`,
     `- ${MULTIPLE_INTENT_FORMAT}`,
     '- Cualquier otra cosa: {"intent": "unknown"}',
   ].join("\n");
 }
+
+/** Los que se validan al atenderlos: su módulo recibe lo que ha devuelto el modelo tal cual. */
+const OWNED_INTENTS = ["order", "commitment", "pattern", "expiry", "vehicle"] as const;
+const isOwnedIntent = (intent: unknown): intent is typeof OWNED_INTENTS[number] =>
+  OWNED_INTENTS.some((name) => name === intent);
 
 export function parseMessageIntent(raw: unknown, now: Date): MessageIntent {
   const intent = (raw as { intent?: unknown } | null)?.intent;
@@ -124,7 +135,7 @@ export function parseMessageIntent(raw: unknown, now: Date): MessageIntent {
   if (intent === "weather") return parseWeatherRequest(raw, madridClock(now).localDate);
   if (intent === "mode") return parseModeRequest(raw, madridClock(now).localDate);
   if (intent === "money") return parseMoneyRequest(raw as Record<string, unknown>);
-  if (intent === "order" || intent === "commitment" || intent === "pattern") return { kind: intent, raw: raw as Record<string, unknown> };
+  if (isOwnedIntent(intent)) return { kind: intent, raw: raw as Record<string, unknown> };
   if (intent === "day_plan") return parseDayPlanRequest(raw as Record<string, unknown>);
   if (intent === "rule") return parseRuleRequest(raw as Record<string, unknown>);
   return { kind: "unknown" };

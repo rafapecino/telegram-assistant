@@ -78,6 +78,9 @@ import {
   tickShoppingItem,
 } from "./shopping.ts";
 import { replyToDayPlan } from "./day-plan.ts";
+import type { Context } from "./candidates.ts";
+import { replyToExpiry } from "./expiries.ts";
+import { replyToVehicle } from "./vehicle.ts";
 import { replyToOrder } from "./orders.ts";
 import { replyToPattern } from "./pattern-changes.ts";
 import { replyToRuleList } from "./rules.ts";
@@ -234,6 +237,22 @@ async function explaining(reply: () => Promise<BotReply>): Promise<BotReply> {
   }
 }
 
+/** Las funciones con dueño que contestan con texto. null si no es de ellas. */
+function replyToOwned(intent: MessageIntent): ((context: Context) => Promise<string>) | null {
+  switch (intent.kind) {
+    case "order":
+      return (context) => replyToOrder(context, intent);
+    case "pattern":
+      return (context) => replyToPattern(context, intent);
+    case "expiry":
+      return (context) => replyToExpiry(context, intent);
+    case "vehicle":
+      return (context) => replyToVehicle(context, intent);
+    default:
+      return null;
+  }
+}
+
 /** Responde a una intención de estas funciones, o devuelve null si no es de ninguna. */
 export async function replyToPersonalIntent(
   db: SupabaseClient,
@@ -261,13 +280,10 @@ export async function replyToPersonalIntent(
     const context = buildContext(db, await loadOwnerId(db), now);
     return await explaining(async () => ({ text: await replyToDayPlan(context, intent) }));
   }
-  if (intent.kind === "order") {
+  const ownedReply = replyToOwned(intent);
+  if (ownedReply) {
     const context = buildContext(db, await loadOwnerId(db), now);
-    return await explaining(async () => ({ text: await replyToOrder(context, intent) }));
-  }
-  if (intent.kind === "pattern") {
-    const context = buildContext(db, await loadOwnerId(db), now);
-    return await explaining(async () => ({ text: await replyToPattern(context, intent) }));
+    return await explaining(async () => ({ text: await ownedReply(context) }));
   }
   if (intent.kind === "rule_list") {
     return { text: await replyToRuleList(buildContext(db, await loadOwnerId(db), now)) };

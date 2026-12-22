@@ -52,7 +52,7 @@ VISUAL_SHARD=1/3 node tests/panel-visual.mjs   # reparte las pruebas visuales en
 | F2 Compras y compromisos | parcial (avisos de Gmail) | verificado localmente | `orders.ts`, `crossed-notices.ts`, `commitments.ts`, `OrdersPanel.tsx` |
 | G1 Gmail opcional | parcial (consulta por asunto) | verificado localmente; bloqueado por acceso externo (probar con el buzón real) | `email-extraction.ts`, `email-import.ts`, `EmailImportPanel.tsx` |
 | G2 Memoria y aprendizaje | parcial (memoria escrita a mano) | verificado localmente | `patterns.ts`, `pattern-changes.ts`, `PatternsPanel.tsx` |
-| H1 Documentación y vehículo | ausente | pendiente | |
+| H1 Documentos y vehículo | ausente | verificado localmente | `expiries.ts`, `vehicle.ts`, `DocumentsSection.tsx` |
 | H2 Espacios compartidos | ausente | pendiente | |
 
 ## A1 · Hábitos y recordatorios
@@ -221,3 +221,15 @@ proveedor, vacaciones, dos cuentas), `weekly-review_test.ts`, `preferences_test.
   por mensaje. Olvidar retira al momento lo sugerido y no vuelve a deducirlo en 90 días ni con datos anteriores.
 - **Volver atrás de G1 y G2:** restaurar funciones y panel; las tablas pueden quedarse.
 - **Pruebas:** `email-extraction_test.ts`, `supabase/tests/email_and_patterns_test.ts` y `frontend/tests/learning-visual.mjs`.
+
+## H1 · Documentos y coche
+
+- Migración `20261222250000_documents_and_vehicle.sql`: `documents` (nombre, tipo, fecha y antelación) y `vehicle_entries`.
+- El aviso es el que elige el usuario (30 días si no dice nada, o ninguno). Al renovar, el anterior se retira.
+- Cada anotación del coche se une a un gasto y solo a uno: el cargo del banco del mismo importe en los cinco días
+  siguientes, si no hay dudas entre varios, o el que se crea al marcar «Lo pagué en efectivo». El coste mensual suma las
+  anotaciones, no los gastos, así que nada se cuenta dos veces.
+- El consumo va del primer repostaje con kilómetros al último: hay que apuntar los litros de los intermedios.
+- **Supuestos:** un solo coche. No se guardan números de documento ni archivos.
+- **Volver atrás:** restaurar funciones y panel; las tablas pueden quedarse.
+- **Pruebas:** `supabase/tests/documents_test.ts` y `frontend/tests/documents-visual.mjs`.
