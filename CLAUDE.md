@@ -21,8 +21,9 @@ interfaz están en español de España.
 - Si algo es ambiguo, haz una sola pregunta concreta. Si hay una opción mejor o más simple, dilo antes de hacerlo.
 - Cambia solo lo necesario: sin funciones «por si acaso» ni refactorizar lo que no está roto. Respeta el estilo de
   cada fichero. Limpia lo que tus cambios dejen huérfano, pero no borres código muerto que ya existía: menciónalo.
-- **Para y pide confirmación** antes de migraciones, desplegar funciones, fusionar en `main` (publica la web), modificar
-  datos persistentes o cambiar ajustes de Supabase, salvo que el usuario ya haya dicho «publícalo».
+- **Publica sin preguntar** (lo pidió el usuario el 22 de diciembre de 2026): cuando las pruebas pasen, fusiona en
+  `main` (publica la web) y despliega las funciones, y cuenta después qué has publicado. **Para y pide confirmación**
+  solo antes de migraciones, modificar datos persistentes o cambiar ajustes de Supabase.
 - Prueba siempre con datos ficticios. No leas datos personales de la base de datos: para comprobaciones, usa
   recuentos o la configuración.
 - Varias sesiones trabajan a la vez sobre `main`. Antes de empezar, `git fetch origin main` y crea la rama desde ahí.
