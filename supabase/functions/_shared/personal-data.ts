@@ -24,6 +24,15 @@ export const DATA_CATEGORIES: Record<string, DataCategory> = {
       { name: "budget_alerts", key: "budget_id", isDeletedWithParent: true },
     ],
   },
+  money_plan: {
+    label: "Previsiones, reservas, suscripciones y objetivos",
+    tables: [
+      { name: "planned_movements", key: "id" },
+      { name: "reserves", key: "id" },
+      { name: "subscriptions", key: "id" },
+      { name: "goals", key: "id" },
+    ],
+  },
   reminders: { label: "Recordatorios", tables: [{ name: "reminders", key: "id" }] },
   shopping: { label: "Lista de la compra", tables: [{ name: "shopping_items", key: "id" }] },
   notes: { label: "Notas", tables: [{ name: "notes", key: "id" }] },

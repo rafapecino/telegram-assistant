@@ -24,6 +24,7 @@ import {
   parseConnectionButton,
   replyToConnection,
 } from "./connections.ts";
+import { UserFacingError } from "./errors.ts";
 import { type BusRequest, replyToBus } from "./emt.ts";
 import { type GmailRequest, replyToGmail } from "./gmail.ts";
 import {
@@ -44,10 +45,12 @@ import {
   recordHabit,
 } from "./habits.ts";
 import { describeDate, madridClock } from "./madrid-time.ts";
+import { buildContext } from "./home.ts";
 import { loadOwnerId } from "./owner.ts";
 import { type MarketsRequest, replyToMarkets } from "./markets.ts";
 import { applyMemoryButton, parseMemoryButton } from "./memory.ts";
 import { type ModeRequest, replyToMode } from "./modes.ts";
+import { type MoneyRequest, replyToMoney } from "./money-plan.ts";
 import { type PricesRequest, replyToPrices } from "./prices.ts";
 import type { MessageIntent } from "./message-intent.ts";
 import {
@@ -216,6 +219,16 @@ const MARKETS_KINDS = new Set(["markets_list", "markets_quote", "markets_follow"
 const MODE_KINDS = new Set(["mode_set", "suggestions_pause"]);
 const PRICES_KINDS = new Set(["prices_search", "prices_watch", "prices_unwatch", "prices_list"]);
 
+/** Un dato que falta o no vale se le dice a la persona; no es un fallo del bot. */
+async function explaining(reply: () => Promise<BotReply>): Promise<BotReply> {
+  try {
+    return await reply();
+  } catch (error) {
+    if (error instanceof UserFacingError) return { text: error.message };
+    throw error;
+  }
+}
+
 /** Responde a una intención de estas funciones, o devuelve null si no es de ninguna. */
 export async function replyToPersonalIntent(
   db: SupabaseClient,
@@ -235,6 +248,10 @@ export async function replyToPersonalIntent(
   if (MARKETS_KINDS.has(intent.kind)) return { text: await replyToMarkets(db, intent as MarketsRequest, now) };
   if (PRICES_KINDS.has(intent.kind)) return { text: await replyToPrices(db, intent as PricesRequest) };
   if (MODE_KINDS.has(intent.kind)) return { text: await replyToMode(db, intent as ModeRequest, now) };
+  if (intent.kind === "money") {
+    const context = buildContext(db, await loadOwnerId(db), now);
+    return await explaining(async () => ({ text: await replyToMoney(context, intent as MoneyRequest) }));
+  }
   if (intent.kind === "weather") return { text: await replyToWeather(intent, today) };
   return null;
 }

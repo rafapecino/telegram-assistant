@@ -1,0 +1,87 @@
+// Dinero disponible, suscripciones y objetivos en Chromium, con el backend simulado y datos inventados.
+import assert from 'node:assert/strict';
+import {check, closeBrowser, DATA, openPanel} from './panel-browser.mjs';
+
+const plan = (changes = {}) => ({
+  until: '2026-12-31', balance: {amount: 1000, includesHolds: true, fetchedAt: '2026-12-09T07:00:00Z'},
+  items: [{date: '2026-12-28', description: 'Reembolso inventado', amount: 200, source: 'planned'}, {date: '2026-12-30', description: 'Streaming inventado', amount: -300, source: 'subscription'}],
+  income: 200, payments: 300, variable: 150, reserves: 100, forecast: 750, available: 650, budgetLeft: null, purchase: null,
+  notes: ['El gasto del día a día sale de tu semana habitual (116,67 €), sin suscripciones.'], ...changes,
+});
+const MONEY = {plan: plan(), planned: [{id: 3, direction: 'in', description: 'Reembolso inventado', amount: 200, planned_on: '2026-12-28', is_monthly: false}], reserves: [{id: 4, name: 'Viaje', amount: 100}]};
+const fitsWidth = (page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+const track = (page, resource, method = 'POST') => {
+  const requests = [];
+  page.on('request', (request) => {
+    if (request.method() === method && request.url().includes(`resource=${resource}`)) requests.push(method === 'POST' ? request.postDataJSON() : new URL(request.url()).searchParams);
+  });
+  return requests;
+};
+
+await check('Finanzas enseña el disponible con su desglose y simula una compra sin apuntar nada', async () => {
+  const page = await openPanel('/?section=finanzas', undefined, {money_plan: MONEY});
+  await page.setViewportSize({width: 360, height: 780});
+  await page.getByText('650,00 €').waitFor();
+  assert.equal(await page.getByText('Previsto en la cuenta').count(), 1);
+  const reads = track(page, 'money_plan', 'GET'), writes = track(page, '', 'POST');
+  await page.route(/resource=money_plan/, (route) => route.fulfill({json: {...MONEY, plan: plan({purchase: {amount: 800, remaining: -150}})}}));
+  await page.getByLabel('¿Y si compro algo de… (€)').fill('800');
+  await page.getByRole('button', {name: 'Simular la compra'}).click();
+  await page.getByText(/Te faltarían 150,00/).waitFor();
+  assert.equal(reads.at(-1).get('purchase'), '800');
+  assert.equal(writes.length, 0);
+  assert.equal(await fitsWidth(page), true);
+  await page.close();
+});
+
+await check('editar un previsto conserva lo que no cambia y, si falla, no cierra ni pierde lo escrito', async () => {
+  const page = await openPanel('/?section=finanzas', undefined, {money_plan: MONEY});
+  await page.getByText('Cobros y pagos previstos (1)').click();
+  await page.getByRole('button', {name: 'Editar Reembolso inventado'}).click();
+  const posts = track(page, 'planned_movements');
+  let isFailing = true;
+  await page.route(/resource=planned_movements/, (route) => isFailing ? route.fulfill({status: 500, json: {error: 'Fallo inventado.'}}) : route.fulfill({json: {ok: true}}));
+  const form = page.locator('.editable-row form');
+  await form.getByLabel('Importe (€)').fill('250');
+  await form.getByRole('button', {name: 'Guardar cambios'}).click();
+  await page.getByText('Fallo inventado.').waitFor();
+  assert.equal(await form.getByLabel('Importe (€)').inputValue(), '250');
+  isFailing = false;
+  await form.getByRole('button', {name: 'Guardar cambios'}).click();
+  await form.waitFor({state: 'detached'});
+  assert.deepEqual(posts.at(-1), {direction: 'in', description: 'Reembolso inventado', amount: '250', planned_on: '2026-12-28', is_monthly: false, id: 3});
+  await page.close();
+});
+
+await check('las suscripciones que veo se confirman o se rechazan una a una', async () => {
+  const candidate = (name) => ({merchantKey: name.toLowerCase(), name, amount: 12.99, period: 'monthly', nextRenewalOn: '2027-01-05', charges: 3, hasVariableAmount: true});
+  const page = await openPanel('/?section=finanzas', undefined, {subscriptions: {active: [], cancelled: [], candidates: [candidate('Streaming inventado'), candidate('Bar inventado')], monthlyTotal: 0}});
+  await page.setViewportSize({width: 390, height: 844});
+  const posts = track(page, 'subscriptions');
+  await page.locator('.finance-detail > summary', {hasText: 'Suscripciones'}).click();
+  await page.getByRole('button', {name: 'Sí, Streaming inventado es una suscripción'}).click();
+  await page.getByText(/Confirmada/).waitFor();
+  await page.getByRole('button', {name: 'No, Bar inventado no es una suscripción'}).click();
+  await page.getByText(/no te la vuelvo a proponer/).waitFor();
+  assert.deepEqual(posts.map((post) => [post.action, post.merchant_key]), [['confirm', 'streaming inventado'], ['reject', 'bar inventado']]);
+  assert.equal(await fitsWidth(page), true);
+  await page.close();
+});
+
+await check('Objetivos: progreso, dar por cumplido y crear uno de un hábito', async () => {
+  const goal = {id: 1, kind: 'savings', name: 'Coche inventado', target: 1000, start_value: 1000, due_on: '2027-03-01', status: 'active', current: 1000, progress: 1, isReached: true, summary: '1000,00 € de 1000,00 €'};
+  const page = await openPanel('/?section=objetivos', async () => ({...DATA, habits: [{id: 7, name: 'Correr', scheduled_days: [1, 3, 5]}]}), {goals: [goal]});
+  await page.setViewportSize({width: 360, height: 780});
+  const posts = track(page, 'goals');
+  await page.getByRole('button', {name: 'Dar por cumplido'}).click();
+  await page.getByText('¡Objetivo cumplido!').waitFor();
+  await page.getByLabel('De qué').selectOption('habit');
+  await page.getByRole('spinbutton', {name: 'Veces por semana'}).fill('3');
+  await page.getByRole('button', {name: 'Crear objetivo'}).click();
+  await page.getByText('Objetivo creado.').waitFor();
+  assert.deepEqual(posts, [{action: 'finish', id: 1}, {due_on: '', kind: 'habit', target: 3, habit_id: 7, action: 'create'}]);
+  assert.equal(await fitsWidth(page), true);
+  await page.close();
+});
+
+await closeBrowser();

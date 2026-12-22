@@ -229,3 +229,16 @@ a.nav-item{text-decoration:none}
 .fact-list>div+div{border-top:1px solid #edf1f7}
 .fact-list dt{color:#4d5d73}
 .fact-list dd{margin:0;font-weight:700;text-align:right}
+.plan-total{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin:0 0 12px;font-size:14px;color:#4d5d73}
+.plan-total strong{font-size:28px;letter-spacing:-.03em;color:#1b2435}
+.plan-total strong.negative{color:#b2412f}
+.plan-notes{margin:12px 0;padding-left:18px;font-size:13px;line-height:1.5;color:#4d5d73}
+.simulator{margin-top:14px}
+.inner-detail{margin-top:12px;border-top:1px solid #edf1f7}
+.inner-detail>summary{display:flex;align-items:center;min-height:44px;font-size:14px;font-weight:700;color:#1259b0;cursor:pointer}
+.editable-row>.list-row,.wrap-row{flex-wrap:wrap;gap:6px 12px}
+.editable-row .row-main,.wrap-row .row-main{flex:1 1 180px;min-width:0;overflow-wrap:anywhere}
+.editable-row .text-link{min-height:44px}
+.danger-link{color:#b2412f}
+.goal-progress{display:flex;align-items:center;gap:12px;margin:-4px 0 14px;font-size:13px;color:#4d5d73}
+.goal-progress progress{flex:1;height:10px;accent-color:#1469ce}

@@ -1,6 +1,7 @@
 import { loadLife, loadDeliveries, lifeWrite } from "../_shared/life.ts";
 import { loadAutomations } from "../_shared/automations.ts";
 import { buildContext, loadHome, resolveAttention } from "../_shared/home.ts";
+import { MODULE_READS, MODULE_WRITES } from "../_shared/panel-modules.ts";
 import { loadPreferences, parsePreferences, savePreferences } from "../_shared/preferences.ts";
 import { buildWeeklyReview, formatWeeklyReview } from "../_shared/weekly-review.ts";
 import { loadFinanceInsightExpenses, loadMovementsSince } from '../_shared/finance-insights.ts';
@@ -138,6 +139,7 @@ async function readResource(db: ReturnType<typeof createAdminClient>, ownerId: s
   if (resource === "deliveries") return loadDeliveries(db, today);
   if (resource === "home") return await loadHome(buildContext(db, ownerId, now));
   if (resource === "automations") return await loadAutomations(db, ownerId, now);
+  if (Object.hasOwn(MODULE_READS, resource)) return await MODULE_READS[resource](buildContext(db, ownerId, now), params);
   if (resource === "weekly_review") {
     const review = await buildWeeklyReview(db, now);
     return { review, text: formatWeeklyReview(review) };
@@ -254,6 +256,7 @@ Deno.serve(async (request) => {
       const input = await body(request, resource === "chat" || resource === "memory" ? MAX_CHAT_BODY : MAX_BODY);
       if (["tasks","task_status","debts","debt_status","consumption_goals","reconcile_debts"].includes(resource)) return json(await lifeWrite(db, resource, input, today), 200, cors);
       if (resource === "attention") return json({ ok: true, message: await resolveAttention(buildContext(db, user.id, now), input) }, 200, cors);
+      if (Object.hasOwn(MODULE_WRITES, resource)) return json({ ok: true, ...await MODULE_WRITES[resource](buildContext(db, user.id, now), input) }, 200, cors);
       if (resource === "preferences") return json(await savePreferences(db, user.id, parsePreferences(input, today)), 200, cors);
       if (resource === "chat_draft") {
         const parsed=parseChatInput(input);

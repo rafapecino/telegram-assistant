@@ -42,6 +42,8 @@ const CAPABILITIES = [
   "cotizaciones de acciones del Nasdaq, criptomonedas y divisas, y elegir cuáles seguir",
   "comparar precios de un producto en tiendas españolas y vigilarlo para avisar cuando baje",
   "modos trabajo, fin de semana y vacaciones, que ajustan sus sugerencias, y pausarlas",
+  "calcular cuánto dinero queda disponible hasta una fecha y simular una compra, con cobros, pagos, reservas y suscripciones",
+  "objetivos de ahorro, peso y hábitos",
   "un repaso de la semana los domingos a las 19:00, o cuando se pida con /repaso",
   "un resumen cada mañana a las 8:00 con el tiempo, avisos, recordatorios, eventos, correo, cumpleaños y una curiosidad",
 ].join("; ");

@@ -43,8 +43,8 @@ VISUAL_SHARD=1/3 node tests/panel-visual.mjs   # reparte las pruebas visuales en
 | A3 Resumen semanal | parcial (`sendLifeWeeklyReview`, domingo 20:00) | verificado localmente | `weekly-review.ts` |
 | B1 Evaluación y entrega | ausente | verificado localmente | `suggestion-engine.ts`, `suggestion-sources.ts`, `deliveries.ts` |
 | B2 Sugerencias y modos | ausente | verificado localmente | `suggestions.ts`, `preferences.ts`, `modes.ts` |
-| C1 Disponible y simulador | ausente | pendiente | |
-| C2 Suscripciones y objetivos | parcial (recurrentes en pantalla, límites semanales) | pendiente | |
+| C1 Disponible y simulador | ausente | verificado localmente | `money-plan.ts`, `FinancePanels.tsx` (`MoneyPlanPanel`) |
+| C2 Suscripciones y objetivos | parcial (recurrentes en pantalla, límites semanales) | verificado localmente | `subscriptions.ts`, `goals.ts`, `FinancePanels.tsx` |
 | D1 Texto y voz | parcial (una operación por mensaje) | pendiente | |
 | D2 Fotos y documentos | ausente | pendiente | |
 | E1 Reglas | ausente | pendiente | |
@@ -110,3 +110,19 @@ columna que la versión anterior no lee.
 
 **Pruebas de A2 a B2:** `supabase/tests/assistant_test.ts` (concurrencia, cupo, cita cancelada, silencio, caducidad, fallo del
 proveedor, vacaciones, dos cuentas), `weekly-review_test.ts`, `preferences_test.ts` y `assistant-visual.mjs`.
+
+## C1 y C2 · Dinero disponible, suscripciones y objetivos
+
+- Migración `20261222180000_money_plan.sql`: `planned_movements`, `reserves`, `subscriptions` y `goals`. Solo añade tablas.
+- Disponible = saldo del banco + cobros previstos − pagos previstos y suscripciones − día a día estimado − reservas. El día a día
+  es la mediana de lo gastado por semana en las últimas doce, sin suscripciones, traspasos propios, devoluciones ni otras
+  divisas; con menos de un mes de datos no se resta y se dice.
+- Lo previsto que ya aparece en el banco no se cuenta dos veces (mismo comercio con hasta un 25 % de diferencia y siete días, o
+  importe exacto y tres días). Un cobro que no ha llegado en su día no se cuenta; un pago retrasado, sí.
+- Sin saldo, o con uno de hace más de dos días, se enseña lo que queda del presupuesto en vez de un disponible.
+- Las suscripciones se proponen y no cuentan hasta confirmarlas. Rechazar una la descarta para siempre.
+- **Supuestos:** el ahorro de un objetivo lo apunta el usuario y no se resta del disponible (para eso están las reservas). Los
+  límites de gasto siguen siendo los presupuestos. Las deudas abiertas no entran porque no tienen fecha.
+- **Volver atrás:** restaurar funciones y panel; las tablas nuevas pueden quedarse.
+- **Pruebas:** `money-plan_test.ts`, `subscriptions_test.ts`, `supabase/tests/money_test.ts` (dos cuentas) y
+  `frontend/tests/finance-visual.mjs`.

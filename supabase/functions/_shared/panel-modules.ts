@@ -1,0 +1,25 @@
+// Recursos del panel de las funciones con dueño. panel-api comprueba la sesión y el acceso antes de llegar aquí, y cada
+// función recibe el contexto con la cuenta: ninguna lee ni escribe sin él.
+import type { Context } from "./candidates.ts";
+import type { Input } from "./fields.ts";
+import { loadGoals, writeGoal } from "./goals.ts";
+import { loadMoneyPlan, writePlanned, writeReserve } from "./money-plan.ts";
+import { loadSubscriptions, writeSubscription } from "./subscriptions.ts";
+
+type Read = (context: Context, params: URLSearchParams) => Promise<unknown>;
+/** Lo que devuelve se une a `{ok: true}`. */
+type Write = (context: Context, input: Input) => Promise<object | void>;
+
+export const MODULE_READS: Record<string, Read> = {
+  money_plan: (context, params) =>
+    loadMoneyPlan(context, { until: params.get("until"), purchase: params.get("purchase") }),
+  subscriptions: (context) => loadSubscriptions(context),
+  goals: (context) => loadGoals(context),
+};
+
+export const MODULE_WRITES: Record<string, Write> = {
+  planned_movements: writePlanned,
+  reserves: writeReserve,
+  subscriptions: writeSubscription,
+  goals: writeGoal,
+};
