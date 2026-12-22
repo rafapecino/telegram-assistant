@@ -222,9 +222,11 @@ la PS5 baja de 400 €», «deja de vigilar la PS5». Las tiendas bloquean que s
 
 La curiosidad del día es un suceso de un día como hoy, de la Wikipedia en español; sale en el Inicio.
 
-La sección Noticias enseña titulares por temas (destacadas, España, mundo, Madrid, economía, tecnología, ciencia,
-salud, clima, deportes, cultura y gastronomía) desde los RSS públicos de El País, elDiario.es, 20minutos, La
-Vanguardia, BBC Mundo, Telemadrid, Expansión y Xataka: sin clave ni coste. El Inicio muestra arriba un titular destacado; las secciones de gestión no intercalan noticias. `panel-api` los guarda 15 minutos en
+La sección Noticias enseña titulares por temas (inteligencia artificial, tecnología, destacadas, España, mundo, Madrid,
+economía, ciencia, salud, clima, deportes, cultura y gastronomía) desde los RSS públicos de El País, elDiario.es,
+20minutos, La Vanguardia, BBC Mundo, Telemadrid, Expansión, ABC, Europa Press, Xataka, Hipertextual y WWWhatsnew: sin
+clave ni coste. El Inicio muestra la noticia de IA y tecnología que cuentan más medios en las últimas 24 horas; las
+secciones de gestión no intercalan noticias. `panel-api` los guarda 15 minutos en
 memoria, descarta noticias de más de una semana y enlaces que no sean web, y si un medio falla enseña los demás.
 
 En Ajustes se ven las cuentas conectadas (Google y el banco), desde cuándo y con qué permisos, y se pueden conectar

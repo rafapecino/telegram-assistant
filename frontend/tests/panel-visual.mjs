@@ -105,6 +105,31 @@ await check('la Agenda enseña los cumpleaños en Semana y en Mes, con su entrad
   await page.close();
 });
 
+await check('la Agenda distingue los días señalados de los eventos', async () => {
+  const withHoliday = {connected: true, events: [
+    {title: 'La Inmaculada (festivo)', start: null, date: '2026-12-08', isSpecialDay: true}, ...DATA.calendar.events,
+  ]};
+  const page = await openPanel('/?section=agenda', async () => DATA, {calendar: withHoliday});
+  await page.locator('.agenda-item.special', {hasText: 'La Inmaculada (festivo)'}).waitFor();
+  await page.locator('.agenda-item.event', {hasText: 'Reunión inventada'}).waitFor();
+  await page.close();
+});
+
+await check('el Inicio enseña la noticia principal y, si no hay ninguna, no deja un hueco', async () => {
+  const story = {title: 'Acme presenta Zafiro 5', url: 'https://noticias.example/1', source: 'Medio', publishedAt: `${TODAY}T07:00:00Z`, summary: 'Resumen inventado.'};
+  const page = await openPanel('/', async () => DATA, {top_story: story});
+  const link = page.locator('.top-story a', {hasText: story.title});
+  await link.waitFor();
+  assert.equal(await link.getAttribute('href'), story.url);
+  await page.locator('.top-story').getByRole('button', {name: /Más noticias/}).click();
+  await page.getByRole('heading', {level: 1, name: 'Noticias'}).waitFor();
+  await page.close();
+  const empty = await openPanel('/');
+  await empty.getByText('Tu día de hoy').waitFor();
+  assert.equal(await empty.locator('.top-story').count(), 0);
+  await empty.close();
+});
+
 await check('«Añadir…» ya no tiene la pestaña Nota', async () => {
   const page = await openPanel('/?section=recordatorios');
   await page.getByRole('button', {name: /Añadir/}).first().click();

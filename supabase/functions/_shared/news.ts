@@ -9,7 +9,27 @@ interface Feed {
 const ELPAIS = "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com";
 const elPais = (section: string): Feed => ({ source: "El País", url: `${ELPAIS}/section/${section}/portada` });
 
+// El orden es el de los botones del panel: la IA y la tecnología van primero porque son lo que más interesa.
 export const NEWS_TOPICS: Record<string, { label: string; feeds: Feed[] }> = {
+  ia: {
+    label: "Inteligencia artificial",
+    feeds: [
+      { source: "Xataka", url: "https://www.xataka.com/categoria/robotica-e-ia/rss2.xml" },
+      { source: "Hipertextual", url: "https://hipertextual.com/inteligencia-artificial/feed" },
+      { source: "WWWhatsnew", url: "https://wwwhatsnew.com/category/inteligencia-artificial/feed/" },
+    ],
+  },
+  tecnologia: {
+    label: "Tecnología",
+    // Sin la portada de Xataka: mezcla política, lotería o trenes. Lo suyo de IA ya está en el tema anterior.
+    feeds: [
+      elPais("tecnologia"),
+      { source: "Europa Press", url: "https://www.europapress.es/rss/rss.aspx?ch=00564" },
+      { source: "ABC", url: "https://www.abc.es/rss/2.0/tecnologia/" },
+      { source: "20minutos", url: "https://www.20minutos.es/rss/tecnologia/" },
+      { source: "elDiario.es", url: "https://www.eldiario.es/rss/tecnologia/" },
+    ],
+  },
   destacadas: {
     label: "Destacadas",
     feeds: [
@@ -30,10 +50,6 @@ export const NEWS_TOPICS: Record<string, { label: string; feeds: Feed[] }> = {
   economia: {
     label: "Economía",
     feeds: [elPais("economia"), { source: "Expansión", url: "https://e00-expansion.uecdn.es/rss/portada.xml" }],
-  },
-  tecnologia: {
-    label: "Tecnología",
-    feeds: [elPais("tecnologia"), { source: "Xataka", url: "https://www.xataka.com/feedburner.xml" }],
   },
   ciencia: { label: "Ciencia", feeds: [elPais("ciencia")] },
   salud: { label: "Salud", feeds: [elPais("salud-y-bienestar")] },
@@ -60,10 +76,38 @@ const xmlParser = new XMLParser({ ignoreAttributes: true, parseTagValue: false, 
 
 // Las que usan los RSS en español; el resto suele venir como &#número;.
 const ENTITIES: Record<string, string> = {
-  amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", hellip: "…", mdash: "—", ndash: "–",
-  laquo: "«", raquo: "»", ldquo: "“", rdquo: "”", lsquo: "‘", rsquo: "’", iexcl: "¡", iquest: "¿", euro: "€",
-  aacute: "á", eacute: "é", iacute: "í", oacute: "ó", uacute: "ú", ntilde: "ñ", uuml: "ü",
-  Aacute: "Á", Eacute: "É", Iacute: "Í", Oacute: "Ó", Uacute: "Ú", Ntilde: "Ñ", Uuml: "Ü",
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: " ",
+  hellip: "…",
+  mdash: "—",
+  ndash: "–",
+  laquo: "«",
+  raquo: "»",
+  ldquo: "“",
+  rdquo: "”",
+  lsquo: "‘",
+  rsquo: "’",
+  iexcl: "¡",
+  iquest: "¿",
+  euro: "€",
+  aacute: "á",
+  eacute: "é",
+  iacute: "í",
+  oacute: "ó",
+  uacute: "ú",
+  ntilde: "ñ",
+  uuml: "ü",
+  Aacute: "Á",
+  Eacute: "É",
+  Iacute: "Í",
+  Oacute: "Ó",
+  Uacute: "Ú",
+  Ntilde: "Ñ",
+  Uuml: "Ü",
 };
 
 /** Texto plano de un campo del RSS: sin etiquetas HTML ni entidades, y en una sola línea. */
@@ -130,14 +174,17 @@ async function fetchFeed(feed: Feed, now: Date): Promise<NewsItem[]> {
   return parseFeed(await response.text(), feed.source, now);
 }
 
-// Palabras de cuatro letras o más que no dicen de qué va la noticia.
+// Palabras de cuatro letras o más que no dicen de qué va la noticia. «Inteligencia artificial» está en media sección.
 const STOP_WORDS = new Set(
-  "para como pero sobre entre desde hasta tras este esta estos estas unos unas cuando donde porque segun ante contra"
-    .split(" "),
+  ("para como pero sobre entre desde hasta tras este esta estos estas unos unas cuando donde porque segun ante contra " +
+    "inteligencia artificial").split(" "),
 );
 // Con menos palabras en común, dos titulares del mismo tema (por ejemplo, dos partidos) se tomarían por la misma noticia.
 const MIN_SHARED_WORDS = 3;
 const MIN_SHARED_RATIO = 0.5;
+// Para contar cuántos medios hablan de algo basta con menos: si se cuela un titular parecido no se pierde nada.
+const MIN_COVERAGE_RATIO = 0.3;
+const TOP_STORY_HOURS = 24;
 
 function headlineWords(title: string): Set<string> {
   return new Set(
@@ -147,9 +194,24 @@ function headlineWords(title: string): Set<string> {
 }
 
 /** Cada medio titula a su manera: es la misma noticia si comparten la mayoría de las palabras con contenido. */
-function isSameStory(a: Set<string>, b: Set<string>): boolean {
+function isSameStory(a: Set<string>, b: Set<string>, minRatio = MIN_SHARED_RATIO): boolean {
   const shared = [...a].filter((word) => b.has(word)).length;
-  return shared >= MIN_SHARED_WORDS && shared / Math.min(a.size, b.size) >= MIN_SHARED_RATIO;
+  return shared >= MIN_SHARED_WORDS && shared / Math.min(a.size, b.size) >= minRatio;
+}
+
+/** La noticia del último día que cuentan más medios distintos; a igualdad, la más reciente. */
+export function pickTopStory(items: NewsItem[], now: Date): NewsItem | null {
+  const oldest = new Date(now.getTime() - TOP_STORY_HOURS * 3_600_000).toISOString();
+  const recent = items.filter((item) => item.publishedAt !== null && item.publishedAt >= oldest)
+    .map((item) => ({ item, words: headlineWords(item.title) }));
+  const ranked = recent.map(({ item, words }) => ({
+    item,
+    coverage: new Set(
+      recent.filter((other) => isSameStory(words, other.words, MIN_COVERAGE_RATIO)).map((other) => other.item.source),
+    ).size,
+  }));
+  ranked.sort((a, b) => b.coverage - a.coverage || b.item.publishedAt!.localeCompare(a.item.publishedAt!));
+  return ranked[0]?.item ?? null;
 }
 
 /** Las más recientes primero, mezclando medios y sin repetir enlace, titular ni la misma noticia de otro medio. */
@@ -169,21 +231,31 @@ export function mergeNews(lists: NewsItem[][], limit: number): NewsItem[] {
     .slice(0, limit);
 }
 
-const cache = new Map<string, { items: NewsItem[]; fetchedAt: number }>();
+const cache = new Map<string, { lists: NewsItem[][]; fetchedAt: number }>();
 
 /**
- * Titulares de un tema. Se guardan unos minutos en memoria para no pedir los RSS en cada visita. Si un medio falla,
- * se enseñan los demás; si fallan todos, es un error.
+ * Titulares de cada medio de un tema. Se guardan unos minutos en memoria para no pedir los RSS en cada visita. Si un
+ * medio falla, se enseñan los demás; si fallan todos, es un error.
  */
-export async function loadNews(topic: string, limit: number, now = new Date()): Promise<NewsItem[]> {
+async function loadTopicFeeds(topic: string, now: Date): Promise<NewsItem[][]> {
   const cached = cache.get(topic);
-  if (cached && now.getTime() - cached.fetchedAt < CACHE_MINUTES * 60_000) return cached.items.slice(0, limit);
+  if (cached && now.getTime() - cached.fetchedAt < CACHE_MINUTES * 60_000) return cached.lists;
   const feeds = NEWS_TOPICS[topic].feeds;
   const results = await Promise.allSettled(feeds.map((feed) => fetchFeed(feed, now)));
   const failures = results.filter((result) => result.status === "rejected") as PromiseRejectedResult[];
   for (const failure of failures) console.error(`No se pudieron leer las noticias de ${topic}:`, failure.reason);
   if (failures.length === feeds.length) throw new Error(`No se pudieron leer las noticias de ${topic}.`);
-  const items = mergeNews(results.flatMap((result) => result.status === "fulfilled" ? [result.value] : []), 30);
-  cache.set(topic, { items, fetchedAt: now.getTime() });
-  return items.slice(0, limit);
+  const lists = results.flatMap((result) => result.status === "fulfilled" ? [result.value] : []);
+  cache.set(topic, { lists, fetchedAt: now.getTime() });
+  return lists;
+}
+
+export async function loadNews(topic: string, limit: number, now = new Date()): Promise<NewsItem[]> {
+  return mergeNews(await loadTopicFeeds(topic, now), limit);
+}
+
+/** Lo más importante de IA y tecnología ahora mismo, o null si no hay nada del último día. */
+export async function loadTopStory(now = new Date()): Promise<NewsItem | null> {
+  const lists = await Promise.all(["ia", "tecnologia"].map((topic) => loadTopicFeeds(topic, now)));
+  return pickTopStory(lists.flat(2), now);
 }

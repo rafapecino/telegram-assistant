@@ -4,6 +4,7 @@ import type { SupabaseClient } from "npm:@supabase/supabase-js@2.117.3";
 import ICAL from "npm:ical.js@2.2.1";
 import { type CalendarEvent, CalendarNotConnectedError, isCalendarConnected, listEvents } from "./calendar.ts";
 import { addDaysToDate, madridClock, madridLocalToUtc } from "./madrid-time.ts";
+import { specialDayEvents } from "./special-days.ts";
 import { sendTelegramMessage } from "./telegram.ts";
 
 const ICS_URL_SECRET = "OUTLOOK_CALENDAR_ICS_URL";
@@ -155,7 +156,10 @@ async function downloadIcs(url: string): Promise<string> {
   }
 }
 
-/** Google (si está conectado) y Outlook (si está el enlace), juntos y en orden. Sin ninguno, explica cómo conectar. */
+/**
+ * Google (si está conectado), Outlook (si está el enlace) y los días señalados, juntos y en orden. Sin ningún calendario,
+ * explica cómo conectar.
+ */
 export async function listAllEvents(db: SupabaseClient, dateFrom: string, dateTo: string): Promise<CalendarEvent[]> {
   const isGoogleConnected = await isCalendarConnected(db);
   if (!isGoogleConnected && !isOutlookConfigured()) throw new CalendarNotConnectedError();
@@ -163,7 +167,7 @@ export async function listAllEvents(db: SupabaseClient, dateFrom: string, dateTo
     isGoogleConnected ? listEvents(db, dateFrom, dateTo) : [],
     listOutlookEvents(dateFrom, dateTo),
   ]);
-  return [...google, ...outlook].sort((a, b) => sortKey(a) - sortKey(b));
+  return [...specialDayEvents(dateFrom, dateTo), ...google, ...outlook].sort((a, b) => sortKey(a) - sortKey(b));
 }
 
 /** Reuniones con hora que empiezan dentro de 15 minutos, contados por minuto entero porque la tarea va cada minuto. */

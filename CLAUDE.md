@@ -185,7 +185,7 @@ Algunos ficheros ya no cumplen `deno fmt` (`calendar.ts`); no los reformatees en
 | CoinGecko | Criptomonedas | Da 429 a menudo; se usa la última cotización buena (menos de 60 min) |
 | Frankfurter | Divisas | La URL buena es `api.frankfurter.dev/v1` (la antigua redirige) |
 | Wikimedia | Curiosidad del día | Endpoint `onthisday/events` (`selected` da 429) |
-| RSS de medios | Noticias | Lista en `news.ts`; el de RTVE se quitó por estar desactualizado |
+| RSS de medios | Noticias | Lista en `news.ts`; el de RTVE se quitó por estar desactualizado. La noticia del Inicio (`pickTopStory`) es la que cuentan más medios de los temas `ia` y `tecnologia` en 24 horas, comparando titulares, sin Groq |
 
 ## Trampas conocidas
 
@@ -229,6 +229,10 @@ Algunos ficheros ya no cumplen `deno fmt` (`calendar.ts`); no los reformatees en
   `minHeight: 800`, que se anulan con `style`. `.sky-background` empieza en `left: 244px` (el ancho del menú
   lateral) y en el móvil en 0. Los textos que quedan sobre el cielo (título, subtítulo, «Panel actualizado» y pie)
   van en blanco con sombra; las tarjetas siguen blancas.
+- Días señalados y festivos de Madrid capital: `special-days.ts`, que `listAllEvents` junta con los eventos (panel,
+  Telegram y resumen de la mañana); no se escriben en Google Calendar. Los festivos llegan hasta 2027: cada diciembre,
+  cuando el BOCM publique los del año siguiente, hay que añadirlos a `HOLIDAYS`, y Semana Santa y los traslados a
+  `MOVABLE_DAYS`.
 - Un recordatorio que se repite y cuya primera vez ya ha pasado hoy empieza la siguiente vez que toca. Uno sin
   repetición con fecha pasada se rechaza.
 - En las sesiones remotas de Claude, `git fetch origin main` puede no actualizar `origin/main`: usa

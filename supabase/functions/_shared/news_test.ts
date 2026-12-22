@@ -1,5 +1,5 @@
 import { assertEquals, assertRejects } from "jsr:@std/assert@1.0.19";
-import { loadNews, mergeNews, NEWS_TOPICS, parseFeed, plainText } from "./news.ts";
+import { loadNews, loadTopStory, mergeNews, NEWS_TOPICS, parseFeed, pickTopStory, plainText } from "./news.ts";
 import { withFakeFetch } from "./testing.ts";
 
 const NOW = new Date("2026-10-28T10:00:00Z");
@@ -99,5 +99,44 @@ Deno.test("guarda los titulares unos minutos para no pedir los RSS en cada visit
     assertEquals(requests.length, 1);
     await loadNews("cultura", 1, new Date(NOW.getTime() + 20 * 60_000));
     assertEquals(requests.length, 2);
+  });
+});
+
+Deno.test("la noticia principal es la que cuentan más medios en el último día", () => {
+  const news = (source: string, title: string, publishedAt: string | null) => ({
+    title,
+    url: `https://${source}/${title.length}`,
+    source,
+    publishedAt,
+    summary: "",
+  });
+  const launchA = news("a", "Acme presenta Zafiro 5, su modelo más potente", "2026-10-28T07:00:00Z");
+  const launchB = news("b", "Zafiro 5: probamos el modelo que Acme acaba de sacar", "2026-10-28T08:00:00Z");
+  const latest = news("a", "Un robot aprende a doblar camisetas", "2026-10-28T09:30:00Z");
+  // Más cubierta, pero de hace más de un día.
+  const old = ["a", "b", "c"].map((source) =>
+    news(source, "Caída mundial de Mensajes durante horas", "2026-10-26T08:00:00Z")
+  );
+  // Un medio que publica dos veces lo mismo cuenta una sola vez.
+  const repeated = [6, 7, 8].map((hour) =>
+    news("c", "Trucos para limpiar teclado portátil", `2026-10-28T0${hour}:10:00Z`)
+  );
+  assertEquals(pickTopStory([latest, launchA, ...old, ...repeated, launchB], NOW), launchB);
+  assertEquals(pickTopStory([launchA, latest], NOW), latest);
+  assertEquals(pickTopStory([...old, news("a", "Sin fecha", null)], NOW), null);
+});
+
+Deno.test("la noticia principal junta los medios de IA y los de tecnología", async () => {
+  const respond = (request: Request) => {
+    const title = request.url.includes("hipertextual")
+      ? "Acme presenta Zafiro 5, su modelo más potente"
+      : request.url.includes("abc.es")
+      ? "Zafiro 5: el modelo que Acme acaba de presentar"
+      : `Otra cosa ${new URL(request.url).hostname}`;
+    return new Response(rss([item(title, `${request.url}#1`, "Wed, 28 Oct 2026 07:00:00 GMT")]));
+  };
+  await withFakeFetch({}, respond, async (requests) => {
+    assertEquals((await loadTopStory(NOW))?.title.includes("Zafiro 5"), true);
+    assertEquals(requests.length, NEWS_TOPICS.ia.feeds.length + NEWS_TOPICS.tecnologia.feeds.length);
   });
 });

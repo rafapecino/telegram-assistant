@@ -28,9 +28,12 @@ export function reminderLines(reminders: { text: string; remind_at: string }[]):
 }
 
 export function eventLines(events: CalendarEvent[]): string[] {
-  if (events.length === 0) return [];
-  const items = events.map((event) => `${event.start ? atTime(event.start) : "todo el día"}, ${event.title}`);
-  return [`📅 Hoy tienes: ${joinItems(items)}.`];
+  const items = events.filter((event) => !event.isSpecialDay)
+    .map((event) => `${event.start ? atTime(event.start) : "todo el día"}, ${event.title}`);
+  return [
+    ...events.filter((event) => event.isSpecialDay).map((event) => `🎉 Hoy: ${event.title}.`),
+    ...(items.length ? [`📅 Hoy tienes: ${joinItems(items)}.`] : []),
+  ];
 }
 
 export function birthdayLines(birthdays: Birthday[], today: string): string[] {

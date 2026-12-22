@@ -51,6 +51,9 @@ Deno.test("recordatorios y eventos caben en una línea cada uno y, sin nada, no 
     ["📅 Hoy tienes: todo el día, Viaje, y a las 12:30, Reunión con Ana."],
   );
   assertEquals(eventLines([]), []);
+  assertEquals(eventLines([{ title: "Navidad (festivo)", start: null, date: "2026-12-25", isSpecialDay: true }]), [
+    "🎉 Hoy: Navidad (festivo).",
+  ]);
 });
 
 Deno.test("el resumen junta solo las partes que tienen algo", () => {
