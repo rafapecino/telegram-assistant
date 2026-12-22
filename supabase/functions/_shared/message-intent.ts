@@ -12,6 +12,7 @@ import { HABIT_INTENT_FORMAT, type HabitRequest, parseHabitRequest } from "./hab
 import { type MadridClock, madridClock } from "./madrid-time.ts";
 import { MANUAL_EXPENSE_INTENT_FORMAT, type ManualExpenseRequest, parseManualExpense } from "./manual-expenses.ts";
 import { MARKETS_INTENT_FORMAT, type MarketsRequest, parseMarketsRequest } from "./markets.ts";
+import { MODE_INTENT_FORMAT, type ModeRequest, parseModeRequest } from "./modes.ts";
 import { parsePricesRequest, PRICES_INTENT_FORMAT, type PricesRequest } from "./prices.ts";
 import { NOTE_INTENT_FORMAT, type NoteRequest, parseNoteRequest } from "./notes.ts";
 import { parseReminderRequest, REMINDER_INTENT_FORMAT, type ReminderRequest } from "./reminders.ts";
@@ -39,6 +40,7 @@ export type MessageIntent =
   | MarketsRequest
   | PricesRequest
   | WeatherRequest
+  | ModeRequest
   | { kind: "unknown" };
 
 export function buildIntentPrompt(clock: MadridClock): string {
@@ -64,6 +66,7 @@ export function buildIntentPrompt(clock: MadridClock): string {
     `- ${MARKETS_INTENT_FORMAT}`,
     `- ${PRICES_INTENT_FORMAT}`,
     `- ${WEATHER_INTENT_FORMAT}`,
+    `- ${MODE_INTENT_FORMAT}`,
     '- Cualquier otra cosa: {"intent": "unknown"}',
   ].join("\n");
 }
@@ -88,6 +91,7 @@ export function parseMessageIntent(raw: unknown, now: Date): MessageIntent {
   if (intent === "markets") return parseMarketsRequest(raw);
   if (intent === "prices") return parsePricesRequest(raw);
   if (intent === "weather") return parseWeatherRequest(raw, madridClock(now).localDate);
+  if (intent === "mode") return parseModeRequest(raw, madridClock(now).localDate);
   return { kind: "unknown" };
 }
 

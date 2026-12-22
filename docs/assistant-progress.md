@@ -39,10 +39,10 @@ VISUAL_SHARD=1/3 node tests/panel-visual.mjs   # reparte las pruebas visuales en
 | ID | Al empezar | Estado | Dónde |
 |---|---|---|---|
 | A1 Hábitos y recordatorios | parcial | verificado localmente | `habits.ts`, `deliveries.ts`, `question-messages.ts` |
-| A2 Inicio | parcial | pendiente | |
-| A3 Resumen semanal | parcial (`sendLifeWeeklyReview`, domingo 20:00) | pendiente | |
-| B1 Evaluación y entrega | ausente | pendiente | |
-| B2 Sugerencias y modos | ausente | pendiente | |
+| A2 Inicio | parcial | verificado localmente | `home.ts`, `AssistantPanels.tsx` (`AttentionCard`) |
+| A3 Resumen semanal | parcial (`sendLifeWeeklyReview`, domingo 20:00) | verificado localmente | `weekly-review.ts` |
+| B1 Evaluación y entrega | ausente | verificado localmente | `suggestion-engine.ts`, `suggestion-sources.ts`, `deliveries.ts` |
+| B2 Sugerencias y modos | ausente | verificado localmente | `suggestions.ts`, `preferences.ts`, `modes.ts` |
 | C1 Disponible y simulador | ausente | pendiente | |
 | C2 Suscripciones y objetivos | parcial (recurrentes en pantalla, límites semanales) | pendiente | |
 | D1 Texto y voz | parcial (una operación por mensaje) | pendiente | |
@@ -78,3 +78,35 @@ día siguiente, caducidad, fallo, envío incierto, dos cuentas), `habits_test.ts
 
 **Volver atrás:** restaurar las funciones anteriores. La migración `20261222170000_proactive_core` solo añade tablas y una
 columna que la versión anterior no lee.
+
+## A2 · Inicio
+
+- «Requiere tu atención» va encima del chat, con tres asuntos como mucho: tareas de hoy o atrasadas, hábitos cuya hora ya ha
+  pasado, presupuestos superados, avisos de AEMET y sugerencias abiertas. Se calcula en el servidor (`home`, dentro de
+  `dashboard`) y sin asuntos no ocupa sitio.
+- Cada asunto abre su sección y se puede completar, aplazar (3 horas, respetando el silencio) o descartar. Descartar quita el
+  aviso, no la tarea. La decisión se guarda por propietario en `suggestions` y vale también en Telegram.
+- «Tu día de hoy» enseña las tareas y no repite lo que ya sale arriba. La frase con guasa se puede quitar en Automatizaciones.
+- **Volver atrás:** el panel anterior ignora `home`; el nuevo funciona con un servidor sin `home`.
+
+## A3 · Repaso semanal
+
+- Un solo cálculo (`buildWeeklyReview`) para el panel (Automatizaciones), `/repaso` y el envío del domingo, que pasa de las
+  20:00 a las 19:00 y se puede quitar.
+- La semana va de lunes a domingo y se compara con los mismos días de la anterior. Sin gastos en la anterior no da porcentaje.
+  Los hábitos cuentan sobre los días programados desde que existe el hábito.
+- `review_deliveries` ya no se escribe: la reserva va en `deliveries` (`weekly:<lunes>`). La tabla no se borra.
+
+## B1 y B2 · Motor, sugerencias y modos
+
+- Cada 10 minutos, dentro de la tarea de minuto, se recalculan los candidatos de los temas activados. Lo que ya no sale de su
+  fuente caduca y pierde los botones en Telegram. Si una fuente falla, lo suyo ni se envía ni se retira.
+- Por defecto no hay temas activados, el cupo es de dos al día y hay silencio de 22:00 a 8:00. Solo lo urgente (prioridad 100)
+  se salta el silencio.
+- Los modos cambian temas y cupo y vuelven solos a normal. Citas, recordatorios y reglas no pasan por ellos.
+- El aviso de las reuniones de Outlook lleva ahora clave por reunión y hora: si falla su minuto, se reintenta en los cuatro
+  siguientes sin repetirse.
+- **Desactivar:** Automatizaciones → «Pausar todas», quitar los temas, o `/pausar`. **Volver atrás:** restaurar las funciones.
+
+**Pruebas de A2 a B2:** `supabase/tests/assistant_test.ts` (concurrencia, cupo, cita cancelada, silencio, caducidad, fallo del
+proveedor, vacaciones, dos cuentas), `weekly-review_test.ts`, `preferences_test.ts` y `assistant-visual.mjs`.

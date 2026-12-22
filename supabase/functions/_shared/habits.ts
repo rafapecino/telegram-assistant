@@ -47,6 +47,7 @@ export interface Habit {
   /** «HH:MM:SS» tal como lo da Postgres; sin hora se pregunta a las 21:00. */
   ask_time?: string | null;
   advance_reminder?: boolean;
+  created_at?: string;
 }
 
 export interface HabitCheck {
@@ -154,7 +155,7 @@ export function formatHabitList(habits: Habit[], checks: HabitCheck[], today: st
 }
 
 export async function listHabits(db: SupabaseClient): Promise<Habit[]> {
-  const { data, error } = await db.from("habits").select("id, name, scheduled_days, ask_time, advance_reminder")
+  const { data, error } = await db.from("habits").select("id, name, scheduled_days, ask_time, advance_reminder, created_at")
     .order("created_at");
   if (error) throw new Error(`No se pudieron leer los hábitos: ${error.message}`);
   return data;
@@ -269,33 +270,38 @@ async function sendQuestion(db: SupabaseClient, habit: Habit, date: string, now:
   return messageId;
 }
 
-function slotOf(habit: Habit): string {
+/** La hora a la que se pregunta: la del hábito o las 21:00. */
+export function habitSlot(habit: Habit): string {
   return habit.ask_time?.slice(0, 5) ?? `${HABIT_QUESTION_HOUR}:00`;
 }
 
 /** Una ocurrencia es el hábito, el día local y la franja: su clave impide preguntar dos veces lo mismo. */
 async function askHabit(db: SupabaseClient, ownerId: string, habit: Habit, date: string, now: Date): Promise<boolean> {
-  const key = `habit:${habit.id}:${date}:${slotOf(habit)}`;
+  const key = `habit:${habit.id}:${date}:${habitSlot(habit)}`;
   return await deliverOnce(db, { ownerId, key, kind: "habit" }, now, () => sendQuestion(db, habit, date, now)) === "sent";
 }
 
 async function sendAdvance(db: SupabaseClient, ownerId: string, habit: Habit, date: string, now: Date) {
-  const key = `habit-advance:${habit.id}:${date}:${slotOf(habit)}`;
+  const key = `habit-advance:${habit.id}:${date}:${habitSlot(habit)}`;
   const text = `⏰ En ${HABIT_ADVANCE_MINUTES} minutos: «${habit.name}».`;
   return await deliverOnce(db, { ownerId, key, kind: "habit_advance" }, now, () => sendTelegramMessage(text)) ===
     "sent";
 }
 
-/** Hábitos que tocan ese día y aún no se han apuntado. */
+/** De los que ya existían, los que tocan ese día y aún no se han apuntado. */
+export function pendingOn(habits: Habit[], checks: HabitCheck[], date: string): Habit[] {
+  const answered = new Set(checks.filter((check) => check.date === date).map((check) => check.habit_id));
+  return habits.filter((habit) => isScheduled(habit, date) && !answered.has(habit.id));
+}
+
+export function isScheduled(habit: Habit, date: string): boolean {
+  if (habit.created_at && madridClock(new Date(habit.created_at)).localDate > date) return false;
+  return (habit.scheduled_days ?? ALL_DAYS).includes(isoWeekdayOf(date));
+}
+
 async function pendingHabits(db: SupabaseClient, date: string): Promise<Habit[]> {
   const habits = await listHabits(db);
-  if (habits.length === 0) return [];
-  const answered = new Set(
-    (await loadChecks(db, date)).filter((check) => check.date === date).map((check) => check.habit_id),
-  );
-  return habits.filter((habit) =>
-    (habit.scheduled_days ?? ALL_DAYS).includes(isoWeekdayOf(date)) && !answered.has(habit.id)
-  );
+  return habits.length === 0 ? [] : pendingOn(habits, await loadChecks(db, date), date);
 }
 
 /**
@@ -333,7 +339,7 @@ export async function sendDueHabitMessages(db: SupabaseClient, now: Date): Promi
 }
 
 function minutesSinceSlot(habit: Habit, date: string, now: Date): number {
-  return Math.floor((now.getTime() - madridLocalToUtc(`${date}T${slotOf(habit)}`).getTime()) / MS_PER_MINUTE);
+  return Math.floor((now.getTime() - madridLocalToUtc(`${date}T${habitSlot(habit)}`).getTime()) / MS_PER_MINUTE);
 }
 
 const MAX_EXPIRED_PER_RUN = 50;

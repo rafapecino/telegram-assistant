@@ -89,6 +89,8 @@ Deno.test("el resumen abre con la frase de Groq, que no recibe nada de la agenda
     if (query[0] === 'from("memory")') return { data: { content: "Toca la guitarra." } };
     if (query[0] === 'from("reminders")') return { data: [{ text: "Llamar", remind_at: "2026-10-22T16:00:00Z" }] };
     if (query[0] === 'from("google_connections")') return { data: null };
+    if (query[0] === 'from("panel_users")') return { data: [{ user_id: "cuenta-de-prueba" }] };
+    if (query[0] === 'from("assistant_preferences")') return { data: null };
     return { data: [] };
   });
   const respond = (request: Request) =>

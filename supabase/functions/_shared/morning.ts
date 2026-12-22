@@ -6,6 +6,8 @@ import { describeError } from "./errors.ts";
 import { addDaysToDate, madridClock, madridLocalToUtc } from "./madrid-time.ts";
 import { inventFunnyLine, MORNING_LINE_WORDS } from "./memory.ts";
 import { listAllEvents } from "./outlook.ts";
+import { loadOwnerId } from "./owner.ts";
+import { loadPreferences } from "./preferences.ts";
 import { sendTelegramMessage } from "./telegram.ts";
 import { describeWeather, fetchTodayWeather, mainPlace } from "./weather.ts";
 
@@ -85,6 +87,7 @@ async function todayEvents(db: SupabaseClient, today: string): Promise<CalendarE
 /** La frase con gracia es un extra: si Groq falla, el resumen empieza como siempre y no dice nada del fallo. */
 async function openingLine(db: SupabaseClient, now: Date): Promise<string> {
   try {
+    if (!(await loadPreferences(db, await loadOwnerId(db))).has_humor) return "Resumen de hoy";
     return await inventFunnyLine(db, now, MORNING_LINE_WORDS);
   } catch (error) {
     console.error("Resumen de la mañana: no se pudo inventar la frase", error);

@@ -1,10 +1,11 @@
 import { LifePanels, DeliveriesPanel } from './LifePanels';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createClient } from '@supabase/supabase-js';
-import { LayoutDashboard, Wallet, Bell, ShoppingBasket, Cake, Flame, CalendarDays, LogOut, Plus, Trash2, RefreshCw, ArrowUpRight, ArrowDownRight, Menu, X, Check, AlertCircle, Send, Scale, Cigarette, CupSoda, Mic, Square, Brain, CloudSun, AlertTriangle, Settings, Download, ChevronLeft, ChevronRight, Newspaper, Search, TrendingUp, Lightbulb, Tag, FileText, Pencil, Bus, Sunrise, CalendarRange, Clock, ListTodo, PartyPopper } from 'lucide-react';
+import { LayoutDashboard, Wallet, Bell, ShoppingBasket, Cake, Flame, CalendarDays, LogOut, Plus, Trash2, RefreshCw, ArrowUpRight, ArrowDownRight, Menu, X, Check, AlertCircle, Send, Scale, Cigarette, CupSoda, Mic, Square, Brain, CloudSun, AlertTriangle, Settings, Download, ChevronLeft, ChevronRight, Newspaper, Search, TrendingUp, Lightbulb, Tag, FileText, Pencil, Bus, Sunrise, CalendarRange, Clock, ListTodo, PartyPopper, Sparkles } from 'lucide-react';
 import { sectionFromSearch, sectionSearch, initialSection, readLastSection, rememberSection, type Section } from './navigation';
 import { madridNow, nextHourInMadrid, periodStart } from './form-time';
 import {DataFreshness,FinanceInsights,NotesPanel,ProposalConfirm,ProposalEditor,UndoTray,useUndoQueue} from './ExperiencePanels';
+import {AttentionCard,AutomationsSection,type HomeData,type Resolution} from './AssistantPanels';
 import {dayFocus,isDraftCandidate,splitChatHistory,type Draft} from './experience';
 import {contextualGreeting} from './greetings';
 import { selectHomeWeather } from './home-weather';
@@ -26,14 +27,14 @@ const navigation: {id:Section; label:string; icon:typeof LayoutDashboard}[] = [
   {id:'overview',label:'Inicio',icon:LayoutDashboard},{id:'finances',label:'Finanzas',icon:Wallet},{id:'reminders',label:'Recordatorios',icon:Bell},
   {id:'shopping_items',label:'Lista de la compra',icon:ShoppingBasket},{id:'deliveries',label:'Pedidos',icon:ShoppingBasket},
   {id:'birthdays',label:'Cumpleaños',icon:Cake},{id:'habits',label:'Hábitos',icon:Flame},{id:'weight',label:'Peso',icon:Scale},{id:'calendar',label:'Agenda',icon:CalendarDays},{id:'weather',label:'Tiempo',icon:CloudSun},{id:'news',label:'Noticias',icon:Newspaper},{id:'markets',label:'Mercados',icon:TrendingUp},{id:'prices',label:'Precios',icon:Tag},{id:'transit',label:'Transporte',icon:Bus},
-  {id:'notes',label:'Notas',icon:FileText},{id:'memory',label:'Memoria',icon:Brain},{id:'settings',label:'Ajustes',icon:Settings}
+  {id:'notes',label:'Notas',icon:FileText},{id:'memory',label:'Memoria',icon:Brain},{id:'automations',label:'Automatizaciones',icon:Sparkles},{id:'settings',label:'Ajustes',icon:Settings}
 ];
 const NAV_GROUPS:{label:string;sections:Section[]}[]=[
   {label:'Mi día',sections:['overview','reminders','calendar','shopping_items','deliveries','birthdays','habits','weight']},
   {label:'Consultas',sections:['finances','weather','news','markets','prices','transit']},
-  {label:'Mi asistente',sections:['notes','memory','settings']}
+  {label:'Mi asistente',sections:['automations','notes','memory','settings']}
 ];
-const resources = ['expenses','incomes','budgets','reminders','shopping_items','birthdays','habits','habit_checks','weight_entries','calendar','bank_connection','memory','weather','weather_alerts','debt_settlements','bank_balance'] as const;
+const resources = ['expenses','incomes','budgets','reminders','shopping_items','birthdays','habits','habit_checks','weight_entries','calendar','bank_connection','memory','weather','weather_alerts','debt_settlements','bank_balance','home'] as const;
 const euro = (v:number) => new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'}).format(v);
 const dateTime = (v:string) => new Intl.DateTimeFormat('es-ES',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Madrid'}).format(new Date(v));
 const todayInMadrid = () => new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Madrid'}).format(new Date());
@@ -882,9 +883,12 @@ function TodaySummary({data,isLoading,onAdd,answerHabit,goTo}:{data:Record<strin
   const events:Row[]=data.calendar?.connected?data.calendar.events.filter((e:Row)=>e.date===today||(e.start&&madridDateOf(e.start)===today)):[];
   const birthdays=list('birthdays').filter(b=>Number(b.month)===Number(today.slice(5,7))&&Number(b.day)===Number(today.slice(8,10)));
   const answered=new Set(list('habit_checks').filter(c=>c.date===today).map(c=>c.habit_id));
-  const habits=list('habits').filter(h=>(h.scheduled_days??[1,2,3,4,5,6,7]).includes(isoWeekday(today))&&!answered.has(h.id));
+  // Lo que ya sale en «Requiere tu atención» no se repite aquí.
+  const home:HomeData|undefined=data.home,shown=new Set((home?.items??[]).map(item=>item.key));
+  const habits=list('habits').filter(h=>(h.scheduled_days??[1,2,3,4,5,6,7]).includes(isoWeekday(today))&&!answered.has(h.id)&&!shown.has(`habit:${h.id}:${today}`));
+  const tasks=focus.isTomorrow?[]:(home?.tasks??[]).filter(task=>!shown.has(`task:${task.id}`));
   const hasData='reminders' in data;
-  const hasItems=reminders.length+events.length+habits.length+birthdays.length>0;
+  const hasItems=reminders.length+events.length+habits.length+birthdays.length+tasks.length>0;
   return <section className="card today-card" aria-labelledby="today-title">
     <div className="card-heading"><h2 id="today-title">{focus.isTomorrow?'Mañana, de un vistazo':'Tu día de hoy'}</h2><button className="text-link" onClick={()=>onAdd('reminder')}>Añadir…</button></div>
     <TodayWeather date={today} forecasts={Array.isArray(data.weather)?data.weather:[]} alerts={Array.isArray(data.weather_alerts)?data.weather_alerts:[]} goTo={goTo}/>
@@ -893,6 +897,7 @@ function TodaySummary({data,isLoading,onAdd,answerHabit,goTo}:{data:Record<strin
     {data.calendar?.problem&&<div className="daily-focus"><SectionLink target="settings" goTo={goTo}><strong>{data.calendar.problem}</strong>Volver a conectar en Ajustes →</SectionLink></div>}
     {!hasData&&isLoading?<Empty>Cargando lo de hoy…</Empty>:hasItems&&<div className="today-grid">
       {reminders.length>0&&<div><h3><SectionLink target="reminders" goTo={goTo}><Bell size={15} aria-hidden="true"/> Recordatorios <ArrowUpRight size={14} aria-hidden="true"/></SectionLink></h3>{reminders.slice(0,3).map(r=><p key={r.id} className="today-item"><strong>{dateTime(r.remind_at).split(', ').at(-1)}</strong> {r.text}</p>)}</div>}
+      {tasks.length>0&&<div><h3><SectionLink target="reminders" goTo={goTo}><ListTodo size={15} aria-hidden="true"/> Tareas <ArrowUpRight size={14} aria-hidden="true"/></SectionLink></h3>{tasks.slice(0,3).map(t=><p key={t.id} className="today-item">{t.text}</p>)}{tasks.length>3&&<p className="today-item">y {tasks.length-3} más</p>}</div>}
       {events.length>0&&<div><h3><SectionLink target="calendar" goTo={goTo}><CalendarDays size={15} aria-hidden="true"/> Calendario <ArrowUpRight size={14} aria-hidden="true"/></SectionLink></h3>{events.slice(0,3).map((e,i)=><p key={i} className="today-item"><strong>{e.start?dateTime(e.start).split(', ').at(-1):'Todo el día'}</strong> {e.title}</p>)}</div>}
       {habits.length>0&&<div><h3><SectionLink target="habits" goTo={goTo}><Flame size={15} aria-hidden="true"/> Hábitos pendientes <ArrowUpRight size={14} aria-hidden="true"/></SectionLink></h3>{habits.slice(0,3).map(h=><div key={h.id} className="today-habit"><span>{h.name}</span><button className="habit-answer done" onClick={()=>answerHabit(h.id,true)} aria-label={`Hecho: ${h.name}`}>Hecho</button><button className="habit-answer" onClick={()=>answerHabit(h.id,false)} aria-label={`Hoy no: ${h.name}`}>Hoy no</button></div>)}</div>}
       {birthdays.length>0&&<div><h3><SectionLink target="birthdays" goTo={goTo}><Cake size={15} aria-hidden="true"/> Cumpleaños <ArrowUpRight size={14} aria-hidden="true"/></SectionLink></h3>{birthdays.map(b=><p className="today-item" key={b.id}>{b.name}</p>)}</div>}
@@ -952,6 +957,8 @@ export function App(){
       resources.forEach(resource=>{const part=parts[resource];if(part&&'data' in part)next[resource]=part.data;
         // Si falla Google (por ejemplo, ha retirado el permiso), se avisa en la Agenda y en Hoy, no como fallo de todo el panel.
         else if(resource==='calendar')next.calendar={connected:true,events:[],problem:part?.error??'No se pudo consultar el calendario.'};
+        // Con el servidor aún sin actualizar, el recurso no llega: el Inicio sale como antes.
+        else if(resource==='home')next.home=part?{items:[],hiddenCount:0,tasks:[],hasFailures:true}:undefined;
         else failures.push(part?.error??'Sin respuesta.')});
     }catch(e){failures.push(e instanceof Error?e.message:'No se pudo conectar con el asistente.');const status=(e as {status?:number}).status;isAuthProblem=status===401||status===403;isPending=status===403}
     if(sequence!==requestSequence.current)return;
@@ -981,6 +988,11 @@ export function App(){
       return false;
     }
   }
+  async function resolveAttention(key:string,resolution:Resolution):Promise<boolean>{
+    setNotice('');setError('');setRetry(null);
+    try{const {message}=await api('attention',token,'POST',{key,resolution});await refresh();setNotice(message);return true}
+    catch(e){setError(e instanceof Error?e.message:'No se ha podido completar.');return false}
+  }
   function logout(){requestSequence.current++;removalQueue.clear();void supabase.auth.signOut();setToken('');setData({});setError('')}
   const rows=(key:string):Row[]=>(Array.isArray(data[key])?data[key]:[]).filter((row:Row)=>!removalQueue.pending.some(p=>p.id===`${key}:${key==='budgets'?row.budget?.category:row.id}`));
   // El calendario llega desde el día 1 del mes: sin esto, «En tu calendario» se llenaba de días ya pasados.
@@ -993,10 +1005,10 @@ export function App(){
   if(!token)return <LoginScreen error={error} setError={setError}/>;
   return <div className="shell"><a className="skip-link" href="#main-content" onClick={e=>{e.preventDefault();contentRef.current?.focus();contentRef.current?.scrollIntoView()}}>Saltar al contenido</a><aside className={`sidebar ${mobileOpen?'open':''}`}><div className="sidebar-top"><div className="identity"><img src={chatbotLogo} alt="Mi asistente"/><small>PANEL PERSONAL</small></div><button className="mobile-close icon-button" aria-label="Cerrar menú" onClick={()=>setMobileOpen(false)}><X/></button></div><nav ref={sidebarNavRef} aria-label="Navegación principal">{NAV_GROUPS.map(group=><div className="nav-group" key={group.label}><p className="nav-group-label">{group.label}</p>{group.sections.map(id=>{const {label,icon:Icon}=navigation.find(n=>n.id===id)!;return <a key={id} href={sectionSearch(window.location.search,id)} className={section===id?'nav-item active':'nav-item'} aria-current={section===id?'page':undefined} onClick={e=>{if(e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();setSection(id)}}><Icon size={19} strokeWidth={1.8} aria-hidden="true"/>{label}</a>})}</div>)}</nav><div className="sidebar-bottom"><div className="sidebar-note"><span className="status-dot"/>Conectado a tu asistente</div><button className="nav-item logout" onClick={logout}><LogOut size={18}/> Cerrar sesión</button></div></aside>{mobileOpen&&<div className="backdrop" onClick={()=>setMobileOpen(false)}/>}
   <div className="workspace"><SkyBackground now={greetingNow}/><header className="topbar"><button className="mobile-menu icon-button" aria-label="Abrir menú" aria-expanded={mobileOpen} onClick={()=>setMobileOpen(true)}><Menu/></button><div className="breadcrumbs"><span className="crumb-root">Mi espacio <span>/</span> </span><strong>{current.label}</strong></div><button className="icon-button search-button" onClick={()=>setIsSearching(true)} aria-label="Buscar (atajos: / o Ctrl+K)" title="Buscar · / o Ctrl+K"><Search size={19}/></button><button className="primary add-button" onClick={()=>setAddType('reminder')}><Plus size={17}/> Añadir…</button><button className="refresh icon-button" onClick={()=>void refresh()} disabled={loading} aria-label="Actualizar datos"><RefreshCw size={18} className={loading?'spin':''}/></button></header>
-  <main id="main-content" ref={contentRef} tabIndex={-1} className={`content ${section==='overview'?'overview-content':''}`}><div className="page-heading"><div><div className="eyebrow">PANEL PERSONAL</div><h1>{section==='overview'?contextualGreeting(rows('birthdays'),greetingNow,funnyLine):current.label}</h1>{section!=='overview'&&<p>{section==='deliveries'?'Avisos de envío detectados en tus correos.':section==='notes'?'Ideas, enlaces y detalles para tener a mano.':section==='memory'?'Lo que tu asistente sabe de ti. Lo usa para hablarte con gracia.':section==='finances'?'Tus ingresos, gastos y límites en un mismo lugar.':section==='weather'?'Previsión de los próximos 7 días y avisos de AEMET.':section==='settings'?'Cuentas conectadas, permisos y tus datos.':section==='news'?'La IA y la tecnología primero, y el resto de temas a un toque.':section==='markets'?'Nasdaq, criptomonedas y divisas. Tú eliges qué seguir.':section==='prices'?'Compara precios en tiendas españolas y vigila los que quieras.':section==='transit'?'El 627 y el N907 en tus paradas: próximos buses y horarios.':'Organiza y consulta tus cosas sin salir del panel.'}</p>}</div><span className="today">{capitalizeFirst(new Intl.DateTimeFormat('es-ES',{dateStyle:'full',timeZone:'Europe/Madrid'}).format(new Date()))}</span></div>
+  <main id="main-content" ref={contentRef} tabIndex={-1} className={`content ${section==='overview'?'overview-content':''}`}><div className="page-heading"><div><div className="eyebrow">PANEL PERSONAL</div><h1>{section==='overview'?contextualGreeting(rows('birthdays'),greetingNow,funnyLine):current.label}</h1>{section!=='overview'&&<p>{section==='deliveries'?'Avisos de envío detectados en tus correos.':section==='notes'?'Ideas, enlaces y detalles para tener a mano.':section==='memory'?'Lo que tu asistente sabe de ti. Lo usa para hablarte con gracia.':section==='finances'?'Tus ingresos, gastos y límites en un mismo lugar.':section==='weather'?'Previsión de los próximos 7 días y avisos de AEMET.':section==='automations'?'De qué te aviso, cuándo y por dónde. Tú decides cada cosa.':section==='settings'?'Cuentas conectadas, permisos y tus datos.':section==='news'?'La IA y la tecnología primero, y el resto de temas a un toque.':section==='markets'?'Nasdaq, criptomonedas y divisas. Tú eliges qué seguir.':section==='prices'?'Compara precios en tiendas españolas y vigila los que quieras.':section==='transit'?'El 627 y el N907 en tus paradas: próximos buses y horarios.':'Organiza y consulta tus cosas sin salir del panel.'}</p>}</div><span className="today">{capitalizeFirst(new Intl.DateTimeFormat('es-ES',{dateStyle:'full',timeZone:'Europe/Madrid'}).format(new Date()))}</span></div>
   {error&&<div className="alert" role="alert"><AlertCircle size={18}/><span>{error}</span>{retry&&<button className="retry" onClick={retry}>Reintentar</button>}<button onClick={()=>{setError('');setRetry(null)}} aria-label="Cerrar error"><X size={16}/></button></div>}{notice&&<div className="notice" role="status"><Check size={17}/>{notice}</div>}
   <DataFreshness updatedAt={updatedAt} loading={loading} problem={refreshProblem} onRefresh={()=>void refresh()}/>
-  {section==='overview'&&<div className="overview-layout"><AssistantChat token={token} onChange={()=>refresh()}/>
+  {section==='overview'&&<div className="overview-layout"><AttentionCard home={data.home} resolve={resolveAttention} goTo={setSection}/><AssistantChat token={token} onChange={()=>refresh()}/>
     <TodaySummary data={data} goTo={setSection} isLoading={loading} onAdd={setAddType} answerHabit={(habitId,done)=>void action('habit_checks','POST',{habit_id:habitId,done},undefined,done?'Hábito apuntado. ¡Bien!':'Apuntado como no hecho hoy.')}/>
     <TopStory token={token} onMore={()=>setSection('news')}/>
     <div className="summary-grid overview-metrics" aria-label="Tus secciones">
@@ -1040,6 +1052,7 @@ export function App(){
   {section==='prices'&&<PricesSection token={token}/>}
   {section==='transit'&&<TransitSection token={token}/>}
   {section==='notes'&&<NotesPanel key={token} api={panelApi}/>}
+  {section==='automations'&&<AutomationsSection api={panelApi}/>}
   {section==='settings'&&<><Card title="Preferencias del día a día"><LifePanels api={panelApi} view="settings"/></Card><SettingsSection token={token} onChange={()=>refresh()}/></>}
   {section==='memory'&&<MemorySection content={String(data.memory?.content??'')} save={content=>action('memory','POST',{content},undefined,'Memoria guardada.')}/>}
   <footer>Tu asistente personal · Datos desde Supabase</footer></main></div>

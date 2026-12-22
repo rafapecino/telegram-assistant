@@ -1,0 +1,20 @@
+// De dónde salen las sugerencias que se notifican. Cada fuente calcula con los datos de ahora; el motor decide si se
+// envían. El prefijo dice a qué fuente pertenece cada clave guardada.
+import { loadOpenTasks, taskCandidate } from "./home.ts";
+import type { NamedGenerator } from "./suggestion-engine.ts";
+
+const MIN_DAYS_LATE = 2;
+
+/** Una tarea de ayer aún no es noticia: se avisa cuando se ha quedado atrás de verdad. */
+const lateTasks: NamedGenerator = {
+  name: "tareas atrasadas",
+  topic: "tasks",
+  prefix: "task:",
+  generate: async ({ db, today }) => {
+    const limit = Date.parse(today) - MIN_DAYS_LATE * 86_400_000;
+    return (await loadOpenTasks(db, today)).filter((task) => Date.parse(task.scheduled_on) <= limit)
+      .map((task) => ({ ...taskCandidate(task, today), topic: "tasks" }));
+  },
+};
+
+export const SUGGESTION_SOURCES: NamedGenerator[] = [lateTasks];

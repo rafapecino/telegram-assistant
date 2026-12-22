@@ -3,12 +3,15 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.117.3";
 import ICAL from "npm:ical.js@2.2.1";
 import { type CalendarEvent, CalendarNotConnectedError, isCalendarConnected, listEvents } from "./calendar.ts";
+import { deliverOnce } from "./deliveries.ts";
 import { addDaysToDate, madridClock, madridLocalToUtc } from "./madrid-time.ts";
+import { loadOwnerId } from "./owner.ts";
 import { specialDayEvents } from "./special-days.ts";
 import { sendTelegramMessage } from "./telegram.ts";
 
 const ICS_URL_SECRET = "OUTLOOK_CALENDAR_ICS_URL";
 export const MEETING_ALERT_MINUTES = 15;
+const MEETING_RETRY_MINUTES = 5;
 const MS_PER_MINUTE = 60_000;
 const DOWNLOAD_TIMEOUT_SECONDS = 10;
 
@@ -170,20 +173,23 @@ export async function listAllEvents(db: SupabaseClient, dateFrom: string, dateTo
   return [...specialDayEvents(dateFrom, dateTo), ...google, ...outlook].sort((a, b) => sortKey(a) - sortKey(b));
 }
 
-/** Reuniones con hora que empiezan dentro de 15 minutos, contados por minuto entero porque la tarea va cada minuto. */
+/**
+ * Reuniones con hora que empiezan dentro de 15 minutos, contados por minuto entero porque la tarea va cada minuto. Si ese
+ * minuto no se ejecutó o falló el envío, quedan otros cuatro para avisar: la clave de cada reunión evita repetirlo.
+ */
 export function meetingsToAlert(events: CalendarEvent[], now: Date): CalendarEvent[] {
   const minuteStart = Math.floor(now.getTime() / MS_PER_MINUTE) * MS_PER_MINUTE;
-  const windowStart = minuteStart + MEETING_ALERT_MINUTES * MS_PER_MINUTE;
+  const windowEnd = minuteStart + (MEETING_ALERT_MINUTES + 1) * MS_PER_MINUTE;
+  const windowStart = windowEnd - MEETING_RETRY_MINUTES * MS_PER_MINUTE;
   return events.filter((event) => {
     const start = event.start?.getTime();
-    return start !== undefined && start >= windowStart && start < windowStart + MS_PER_MINUTE;
+    return start !== undefined && start >= windowStart && start < windowEnd;
   });
 }
 
-export function describeMeetingAlert(event: CalendarEvent): string {
-  return `💼 Dentro de ${MEETING_ALERT_MINUTES} minutos: ${event.title} (${
-    madridClock(event.start!).localDateTime.slice(11)
-  }).`;
+export function describeMeetingAlert(event: CalendarEvent, now: Date): string {
+  const minutesLeft = Math.floor(event.start!.getTime() / MS_PER_MINUTE) - Math.floor(now.getTime() / MS_PER_MINUTE);
+  return `💼 Dentro de ${minutesLeft} minutos: ${event.title} (${madridClock(event.start!).localDateTime.slice(11)}).`;
 }
 
 /**
@@ -191,7 +197,7 @@ export function describeMeetingAlert(event: CalendarEvent): string {
  * recordatorios a mano. Si el enlace falla, se registra cada minuto pero solo se lanza el error (que llega por
  * Telegram) en el minuto 0 de cada hora, para no mandar un mensaje por minuto.
  */
-export async function sendMeetingAlerts(now: Date): Promise<number> {
+export async function sendMeetingAlerts(db: SupabaseClient, now: Date): Promise<number> {
   if (!isOutlookConfigured()) return 0;
   const day = madridClock(new Date(now.getTime() + MEETING_ALERT_MINUTES * MS_PER_MINUTE)).localDate;
   let events: CalendarEvent[];
@@ -204,8 +210,21 @@ export async function sendMeetingAlerts(now: Date): Promise<number> {
     return 0;
   }
   const due = meetingsToAlert(events, now);
-  for (const meeting of due) await sendTelegramMessage(describeMeetingAlert(meeting));
-  return due.length;
+  if (!due.length) return 0;
+  const ownerId = await loadOwnerId(db);
+  let sentCount = 0;
+  for (const meeting of due) {
+    // La hora va en la clave: si la reunión se mueve, se avisa también de la nueva.
+    const key = `meeting:${meeting.start!.toISOString()}:${meeting.title.slice(0, 120)}`;
+    const result = await deliverOnce(
+      db,
+      { ownerId, key, kind: "meeting" },
+      now,
+      () => sendTelegramMessage(describeMeetingAlert(meeting, now)),
+    );
+    if (result === "sent") sentCount++;
+  }
+  return sentCount;
 }
 
 /**

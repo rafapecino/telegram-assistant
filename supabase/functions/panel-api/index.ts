@@ -1,4 +1,8 @@
-import { loadLife, loadDeliveries, lifeWrite, weeklyReview } from "../_shared/life.ts";
+import { loadLife, loadDeliveries, lifeWrite } from "../_shared/life.ts";
+import { loadAutomations } from "../_shared/automations.ts";
+import { buildContext, loadHome, resolveAttention } from "../_shared/home.ts";
+import { loadPreferences, parsePreferences, savePreferences } from "../_shared/preferences.ts";
+import { buildWeeklyReview, formatWeeklyReview } from "../_shared/weekly-review.ts";
 import { loadFinanceInsightExpenses, loadMovementsSince } from '../_shared/finance-insights.ts';
 import { preparePanelDraft } from '../_shared/panel-drafts.ts';
 import { createAdminClient } from "../_shared/database.ts";
@@ -116,9 +120,9 @@ const NOT_FOUND = Symbol("recurso no encontrado");
 const DASHBOARD_RESOURCES = [
   "expenses", "incomes", "budgets", "reminders", "shopping_items", "birthdays", "habits", "habit_checks",
   "weight_entries", "calendar", "bank_connection", "memory", "weather", "weather_alerts", "debt_settlements",
-  "bank_balance",
+  "bank_balance", "home",
 ];
-async function readResource(db: ReturnType<typeof createAdminClient>, resource: string, params: URLSearchParams, now: Date, today: string): Promise<unknown> {
+async function readResource(db: ReturnType<typeof createAdminClient>, ownerId: string, resource: string, params: URLSearchParams, now: Date, today: string): Promise<unknown> {
   if (resource === "expenses" || resource === "incomes") {
     return await loadMovementsSince(db, resource, fields[resource], params.get("from") ?? madridMonthStart(now));
   }
@@ -132,11 +136,19 @@ async function readResource(db: ReturnType<typeof createAdminClient>, resource: 
   if (resource === "debt_settlements") { const {data,error}=await db.from("debts").select("income_id,expense_id,amount").eq("status","settled").not("income_id","is",null); if(error)throw error;return data; }
   if (resource === "life") return loadLife(db, today);
   if (resource === "deliveries") return loadDeliveries(db, today);
-  if (resource === "weekly_review") return { text: await weeklyReview(db, now) };
+  if (resource === "home") return await loadHome(buildContext(db, ownerId, now));
+  if (resource === "automations") return await loadAutomations(db, ownerId, now);
+  if (resource === "weekly_review") {
+    const review = await buildWeeklyReview(db, now);
+    return { review, text: formatWeeklyReview(review) };
+  }
   if (resource === "budgets") return await loadBudgetStatuses(db, now);
   if (resource === "memory") return { content: await loadMemory(db) };
   if (resource === "chat_messages") return await loadChatMessages(db);
-  if (resource === "greeting") return { text: await inventFunnyLine(db, now, HOME_LINE_WORDS) };
+  if (resource === "greeting") {
+    const { has_humor } = await loadPreferences(db, ownerId);
+    return { text: has_humor ? await inventFunnyLine(db, now, HOME_LINE_WORDS) : "" };
+  }
   if (resource === "weather") {
     const places = [await mainPlace(), VILLANUEVA_DE_LA_CANADA];
     return await Promise.all(places.map(weekForecast));
@@ -227,20 +239,22 @@ Deno.serve(async (request) => {
     if (request.method === "GET") {
       // Cada parte va por su lado: si una falla, llega su error y las demás se enseñan.
       if (resource === "dashboard") {
-        const results = await Promise.allSettled(DASHBOARD_RESOURCES.map((name) => readResource(db, name, url.searchParams, now, today)));
+        const results = await Promise.allSettled(DASHBOARD_RESOURCES.map((name) => readResource(db, user.id, name, url.searchParams, now, today)));
         return json(Object.fromEntries(results.map((result, index) => {
           if (result.status === "fulfilled") return [DASHBOARD_RESOURCES[index], { data: result.value }];
           console.error(`Error del panel en ${DASHBOARD_RESOURCES[index]}:`, result.reason);
           return [DASHBOARD_RESOURCES[index], { error: describeErrorForClient(result.reason).message }];
         })), 200, cors);
       }
-      const data = await readResource(db, resource, url.searchParams, now, today);
+      const data = await readResource(db, user.id, resource, url.searchParams, now, today);
       if (data !== NOT_FOUND) return json(data, 200, cors);
     }
     if (request.method === "POST" && resource === "transcribe") return json({ text: await transcribeUpload(request) }, 200, cors);
     if (request.method === "POST") {
       const input = await body(request, resource === "chat" || resource === "memory" ? MAX_CHAT_BODY : MAX_BODY);
       if (["tasks","task_status","debts","debt_status","consumption_goals","reconcile_debts"].includes(resource)) return json(await lifeWrite(db, resource, input, today), 200, cors);
+      if (resource === "attention") return json({ ok: true, message: await resolveAttention(buildContext(db, user.id, now), input) }, 200, cors);
+      if (resource === "preferences") return json(await savePreferences(db, user.id, parsePreferences(input, today)), 200, cors);
       if (resource === "chat_draft") {
         const parsed=parseChatInput(input);
         if(parsed.kind!=='message')throw new UserFacingError('Escribe lo que quieres preparar.');

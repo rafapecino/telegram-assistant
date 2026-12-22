@@ -38,6 +38,14 @@ export const DATA_CATEGORIES: Record<string, DataCategory> = {
     tables: [{ name: "memory", key: "id" }, { name: "memory_suggestions", key: "id" }],
   },
   chat: { label: "Conversación del chat del panel", tables: [{ name: "chat_messages", key: "id" }] },
+  assistant: {
+    label: "Sugerencias, avisos enviados y ajustes del asistente",
+    tables: [
+      { name: "suggestions", key: "id" },
+      { name: "deliveries", key: "id" },
+      { name: "assistant_preferences", key: "owner_id" },
+    ],
+  },
   bus_stops: { label: "Paradas de autobús guardadas", tables: [{ name: "bus_stops", key: "id" }] },
   email_filters: { label: "Filtros del correo", tables: [{ name: "email_filters", key: "sender" }] },
 };

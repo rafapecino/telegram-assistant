@@ -3,6 +3,13 @@ import { CalendarNotConnectedError } from "./calendar.ts";
 import { listAllEvents, meetingsToAlert, parseOutlookEvents, sendMeetingAlerts } from "./outlook.ts";
 import { fakeDb, TELEGRAM_ENV, withFakeFetch } from "./testing.ts";
 
+// La cuenta del panel, y una reserva de aviso que siempre se consigue.
+const { db } = fakeDb((query) =>
+  query[0] === 'from("panel_users")'
+    ? { data: [{ user_id: "cuenta-de-prueba" }], error: null }
+    : { data: null, error: null }
+);
+
 const ICS_ENV = { OUTLOOK_CALENDAR_ICS_URL: "https://outlook.example.com/calendario.ics" };
 
 // Como lo publica Exchange: zona de Windows definida en el propio fichero, una serie con un día quitado, otro movido
@@ -126,7 +133,9 @@ Deno.test("avisa solo de las reuniones con hora que empiezan justo dentro de 15 
     "Reunión con Esteban",
   ]);
   assertEquals(meetingsToAlert(events, new Date("2026-12-09T11:14:59Z")), []);
-  assertEquals(meetingsToAlert(events, new Date("2026-12-09T11:16:00Z")), []);
+  // Cuatro minutos más de margen, por si el minuto exacto falló; después ya no.
+  assertEquals(meetingsToAlert(events, new Date("2026-12-09T11:19:59Z")).length, 1);
+  assertEquals(meetingsToAlert(events, new Date("2026-12-09T11:20:00Z")), []);
 });
 
 Deno.test("manda el aviso por Telegram y, si Outlook falla, solo da el error una vez por hora", async () => {
@@ -137,15 +146,15 @@ Deno.test("manda el aviso por Telegram y, si Outlook falla, solo da el error una
     return Response.json({ ok: true, result: { message_id: 1 } });
   };
   await withFakeFetch({ ...ICS_ENV, ...TELEGRAM_ENV }, respond, async () => {
-    assertEquals(await sendMeetingAlerts(new Date("2026-12-09T11:15:00Z")), 1);
+    assertEquals(await sendMeetingAlerts(db, new Date("2026-12-09T11:15:00Z")), 1);
   });
   assertEquals(sent, ["💼 Dentro de 15 minutos: Reunión con Esteban (12:30)."]);
 
   await withFakeFetch(ICS_ENV, () => new Response("", { status: 404 }), async () => {
-    assertEquals(await sendMeetingAlerts(new Date("2026-12-09T11:15:00Z")), 0);
-    await assertRejects(() => sendMeetingAlerts(new Date("2026-12-09T11:00:00Z")), Error, "Outlook respondió 404");
+    assertEquals(await sendMeetingAlerts(db, new Date("2026-12-09T11:15:00Z")), 0);
+    await assertRejects(() => sendMeetingAlerts(db, new Date("2026-12-09T11:00:00Z")), Error, "Outlook respondió 404");
   });
-  assertEquals(await sendMeetingAlerts(new Date("2026-12-09T11:15:00Z")), 0);
+  assertEquals(await sendMeetingAlerts(db, new Date("2026-12-09T11:15:00Z")), 0);
 });
 
 Deno.test("un tiempo agotado suelto de Outlook se reintenta; si se repite, el error se explica en español", async () => {
@@ -159,18 +168,18 @@ Deno.test("un tiempo agotado suelto de Outlook se reintenta; si se repite, el er
     return outlookCalls === 1 ? timeout() : Promise.resolve(new Response(ICS));
   };
   await withFakeFetch({ ...ICS_ENV, ...TELEGRAM_ENV }, failsOnce, async () => {
-    assertEquals(await sendMeetingAlerts(new Date("2026-12-09T11:15:00Z")), 1);
+    assertEquals(await sendMeetingAlerts(db, new Date("2026-12-09T11:15:00Z")), 1);
   });
   assertEquals(outlookCalls, 2);
 
   outlookCalls = 0;
   await withFakeFetch(ICS_ENV, failsOnce, async () => {
-    assertEquals(await sendMeetingAlerts(new Date("2026-12-09T11:00:00Z")), 0);
+    assertEquals(await sendMeetingAlerts(db, new Date("2026-12-09T11:00:00Z")), 0);
   });
 
   await withFakeFetch(ICS_ENV, timeout, async () => {
     await assertRejects(
-      () => sendMeetingAlerts(new Date("2026-12-09T11:00:00Z")),
+      () => sendMeetingAlerts(db, new Date("2026-12-09T11:00:00Z")),
       Error,
       "Outlook no respondió en 10 segundos",
     );

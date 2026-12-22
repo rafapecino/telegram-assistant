@@ -57,6 +57,13 @@ function isTransient(error: unknown): boolean {
   return !(error instanceof TelegramError) || error.status === 429 || error.status >= 500;
 }
 
+/** Las marcas de cada vuelta del motor solo sirven mientras dura: guardarlas todas serían 144 filas al día. */
+export async function forgetEngineRounds(db: SupabaseClient, now: Date): Promise<void> {
+  const { error } = await db.from("deliveries").delete().eq("kind", "engine")
+    .lt("created_at", new Date(now.getTime() - 86_400_000).toISOString());
+  if (error) throw new Error(`No se pudieron olvidar las vueltas del motor: ${error.message}`);
+}
+
 /** Si la petición salió pero no hubo respuesta, puede haber llegado. Sin conexión no salió. */
 export function isUncertain(error: unknown): boolean {
   if (error instanceof TelegramError) return false;
