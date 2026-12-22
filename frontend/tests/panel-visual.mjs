@@ -326,6 +326,49 @@ await check('en el móvil, los resúmenes rápidos son botones táctiles que se 
   await page.close();
 });
 
+await check('el scroll del chat pasa a la página al llegar a su final o a su principio, con el dedo y con la rueda', async () => {
+  const messages = Array.from({length: 12}, (_, i) => ({role: i % 2 ? 'assistant' : 'user', text: `Mensaje inventado ${i + 1}`}));
+  const page = await openPanel('/', async () => DATA, {chat_messages: messages});
+  await page.setViewportSize({width: 390, height: 700});
+  await page.getByText('Mensaje inventado 12').waitFor();
+  const log = page.locator('.chat-log');
+  const cdp = await page.context().newCDPSession(page);
+  const pageTop = () => page.evaluate(() => window.scrollY);
+  const box = async () => {
+    const {x, y, width, height} = await log.boundingBox();
+    return {x: Math.round(x + width / 2), y: Math.round(y + height / 2)};
+  };
+  // `distance` positiva baja por el contenido, como la rueda.
+  const gestures = {
+    dedo: async (distance) => {
+      const {x, y} = await box();
+      const touch = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', {type, touchPoints});
+      await touch('touchStart', [{x, y}]);
+      for (let step = 1; step <= 10; step++) await touch('touchMove', [{x, y: y - distance * step / 10}]);
+      await touch('touchEnd', []);
+      await page.waitForTimeout(400);
+    },
+    rueda: async (distance) => { const {x, y} = await box(); await page.mouse.move(x, y); await page.mouse.wheel(0, distance); await page.waitForTimeout(400); },
+  };
+  for (const [name, scroll] of Object.entries(gestures)) {
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await log.evaluate((element) => { element.scrollTop = 100; });
+    await scroll(40);
+    assert.equal(await pageTop(), 0, `${name}: a mitad del chat, la página no se mueve`);
+    assert.ok(await log.evaluate((element) => element.scrollTop) > 100, `${name}: a mitad del chat se mueve el chat`);
+    await log.evaluate((element) => { element.scrollTop = element.scrollHeight; });
+    await page.waitForTimeout(400);
+    await scroll(100);
+    const lowered = await pageTop();
+    assert.ok(lowered > 50, `${name}: al final del chat, la página baja (${lowered} px)`);
+    await log.evaluate((element) => { element.scrollTop = 0; });
+    await page.waitForTimeout(400);
+    await scroll(-60);
+    assert.ok(await pageTop() < lowered, `${name}: al principio del chat, la página sube`);
+  }
+  await page.close();
+});
+
 await browser.close();
 await server.close();
 if (failed) process.exit(1);

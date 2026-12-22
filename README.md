@@ -136,7 +136,7 @@ botones necesitan `callback_query`), repite también el paso 6.
 
 ## Datos que salen de Supabase
 
-Si Groq no responde, da 429 o un error 5xx, lo mismo que iba a Groq va a OpenRouter (`FALLBACK_LLM_API_KEY`), con el
+Si Groq no responde, se queda sin cuota o da un error 5xx, lo mismo que iba a Groq va a OpenRouter (`FALLBACK_LLM_API_KEY`), con el
 mismo modelo y pidiendo solo proveedores que no guardan ni entrenan con los datos. `FALLBACK_LLM_URL` y
 `FALLBACK_LLM_MODEL` permiten usar otro servicio compatible con la API de OpenAI (por ejemplo, un OmniRoute propio). La
 transcripción de las notas de voz solo usa Groq.

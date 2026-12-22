@@ -64,7 +64,7 @@ a.nav-item{text-decoration:none}
 
 /* Inicio: conversación, hoy y cuatro accesos; el resto queda plegado. */
 .overview-layout>.chat-card{padding:18px 20px}
-.overview-layout .chat-log{height:190px;max-height:190px;overscroll-behavior-y:contain;padding-bottom:8px}
+.overview-layout .chat-log{height:190px;max-height:190px;padding-bottom:8px}
 .overview-layout .chat-card .card-heading{margin-bottom:12px}
 .overview-layout .chat-message{padding:8px 11px;font-size:13px;line-height:1.45}
 .overview-layout .chat-welcome{padding:16px 8px}

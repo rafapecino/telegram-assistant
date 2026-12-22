@@ -25,7 +25,7 @@ Deno.test("con Groq bien no se toca el respaldo", async () => {
   });
 });
 
-for (const status of [429, 500, 503, null]) {
+for (const status of [413, 429, 500, 503, null]) {
   Deno.test(`si Groq ${status === null ? "no responde" : `da ${status}`}, contesta el respaldo`, async () => {
     await withFakeFetch(BOTH_ENV, groqFailsWith(status), async (requests) => {
       assertEquals(await askGroqForJson("sistema", "hola"), { de: "respaldo" });
@@ -39,6 +39,16 @@ for (const status of [429, 500, 503, null]) {
     });
   });
 }
+
+Deno.test("si Groq corta por el límite de gasto, contesta el respaldo", async () => {
+  const respond = (request: Request) =>
+    new URL(request.url).hostname === "api.groq.com"
+      ? Response.json({ error: { code: "blocked_api_access" } }, { status: 400 })
+      : completion('{"de":"respaldo"}');
+  await withFakeFetch(BOTH_ENV, respond, async () => {
+    assertEquals(await askGroqForJson("sistema", "hola"), { de: "respaldo" });
+  });
+});
 
 Deno.test("un error que no es de disponibilidad (400, 401) no salta al respaldo", async () => {
   await withFakeFetch(BOTH_ENV, groqFailsWith(401), async (requests) => {
