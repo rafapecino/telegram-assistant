@@ -20,8 +20,13 @@ Deno.test("lo que no es ninguna funcionalidad se contesta como pregunta general"
       assertEquals(requests.length, 2);
     },
   );
-  // Solo mira si esperaba la fecha de un recordatorio y lee la memoria, para hablarle con lo que sabe de él.
-  assertEquals(queries.map((query) => query[0]), ['from("pending_reminders")', 'from("memory")']);
+  // Solo mira si esperaba una respuesta y lee la memoria, para hablarle con lo que sabe de él.
+  assertEquals(queries.map((query) => query[0]), [
+    'from("pending_reminders")',
+    'from("panel_users")',
+    'from("operations")',
+    'from("memory")',
+  ]);
 });
 
 Deno.test("lo que es una funcionalidad la ejecuta sobre los datos", async () => {
@@ -36,7 +41,7 @@ Deno.test("lo que es una funcionalidad la ejecuta sobre los datos", async () => 
       assertEquals(typeof reply === "object" && reply.buttons?.length, 1);
     },
   );
-  assertEquals(queries[2], ['from("shopping_items")', 'insert([{"text":"pan"}])']);
+  assertEquals(queries[4], ['from("shopping_items")', 'insert([{"text":"pan"}])']);
 });
 
 Deno.test("el historial llega al modelo para entender las continuaciones", async () => {
@@ -58,7 +63,7 @@ Deno.test("el historial llega al modelo para entender las continuaciones", async
 });
 
 Deno.test("sin historial el mensaje va tal cual, como en Telegram", async () => {
-  const { db } = fakeDb(() => ({}));
+  const { db } = fakeDb(withoutPendingReminder(() => ({})));
   await withFakeFetch(
     { GROQ_API_KEY: "g" },
     groqAnswering({ intent: "unknown" }, { answer: "Hola." }),
@@ -70,7 +75,7 @@ Deno.test("sin historial el mensaje va tal cual, como en Telegram", async () => 
 });
 
 Deno.test("si el modelo no da una respuesta válida, falla con un mensaje claro", async () => {
-  const { db } = fakeDb(() => ({}));
+  const { db } = fakeDb(withoutPendingReminder(() => ({})));
   await withFakeFetch({ GROQ_API_KEY: "g" }, groqAnswering({ intent: "unknown" }, { nada: true }), async () => {
     await assertRejects(() => replyToText(db, "hola", NOW), Error, "Groq no devolvió una respuesta");
   });
@@ -93,7 +98,7 @@ Deno.test("si cuenta algo nuevo de sí mismo, la respuesta pregunta si apuntarlo
       });
     },
   );
-  assertEquals(queries[2].slice(0, 2), [
+  assertEquals(queries[4].slice(0, 2), [
     'from("memory_suggestions")',
     'insert({"text":"Corre una maratón en abril","answer":"¡Buen plan, Petzi!"})',
   ]);

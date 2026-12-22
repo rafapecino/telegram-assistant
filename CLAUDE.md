@@ -76,6 +76,22 @@ frontend/              React 19 + Vite + TypeScript; casi toda la interfaz está
 la capacidad a `CAPABILITIES` en `assistant.ts` y escribe su `*_test.ts`. Si debe ejecutarse sola, añádela a
 `scheduled-jobs/index.ts`.
 
+### Piezas comunes de las funciones proactivas
+
+El detalle, los supuestos y cómo volver atrás de cada función están en `docs/assistant-progress.md`.
+
+- **Tablas nuevas:** llevan `owner_id`. Se leen y escriben con `owned.ts` y se validan con `fields.ts`. En el panel el dueño es
+  `user.id`; en Telegram y en las tareas, `loadOwnerId`. `buildContext` (`home.ts`) junta `{db, ownerId, now, today}`.
+- **Recursos del panel:** se registran en `panel-modules.ts` (`MODULE_READS` y `MODULE_WRITES`), no en `panel-api/index.ts`.
+  Una tabla nueva se añade también a `DATA_CATEGORIES` (`personal-data.ts`).
+- **Mensajes automáticos:** pasan por `deliveries.ts`, que evita repetirlos aunque dos tareas coincidan.
+- **Sugerencias:** cada 10 minutos `suggestion-engine.ts` recorre `SUGGESTION_SOURCES`. Lo que un generador deja de devolver se
+  retira de Telegram. Todos los temas nacen apagados; máximo 2 al día y silencio de 22:00 a 8:00 (`preferences.ts`).
+- **Varias cosas en un mensaje:** `operations.ts` las guarda juntas y se deshacen juntas.
+- **Dinero, fechas y condiciones** se calculan en código, nunca con el modelo.
+- **Espacios compartidos** (`spaces.ts`): apagados sin `SHARED_SPACES_ENABLED`. Es lo único de `panel-api` que atiende a una cuenta
+  fuera de `panel_users`: no añadas nada personal a ese camino.
+
 ### panel-api
 
 - Lectura: `GET ?resource=…` pasa por `readResource`; un recurso desconocido devuelve 404. `resource=dashboard` agrupa
@@ -89,8 +105,8 @@ la capacidad a `CAPABILITIES` en `assistant.ts` y escribe su `*_test.ts`. Si deb
 
 ### Tareas programadas
 
-`pg_cron` llama cada minuto a `reminders` (recordatorios y aviso de las reuniones de Outlook 15 minutos antes) y cada
-hora a `hourly`. Las horas se comprueban en hora de Madrid dentro de
+`pg_cron` llama cada minuto a `reminders` (recordatorios, aviso de las reuniones de Outlook 15 minutos antes, hábitos a su
+hora o a las 21:00 y, cada 10 minutos, sugerencias) y cada hora a `hourly`. Las horas se comprueban en hora de Madrid dentro de
 la función (`madridClock`), así el cambio de horario no las desplaza:
 
 | Hora (Madrid) | Tarea |
@@ -99,8 +115,7 @@ la función (`madridClock`), así el cambio de horario no las desplaza:
 | 10:00 | Vigilancia de precios (SerpApi) |
 | 14:00 | Nueva consulta de AEMET y mensaje con los avisos, si los hay; saldo de la cuenta |
 | 20:00 | Saldo de la cuenta (el banco limita a unas 4 las consultas diarias sin el usuario delante) |
-| 21:00 | Pregunta de hábitos |
-| Domingo 20:00 | Importación del banco y repaso semanal (`sendLifeWeeklyReview`: gastos, hábitos, agenda, cumpleaños, deudas y bajadas de precio) |
+| Domingo 19:00 | Importación del banco y repaso semanal (`weekly-review.ts`), que se puede quitar en Automatizaciones |
 
 A mano: `select private.call_scheduled_job('<tarea>');` (ver `README.md`).
 
@@ -109,6 +124,7 @@ A mano: `select private.call_scheduled_job('<tarea>');` (ver `README.md`).
 ```bash
 # Backend (Deno): pruebas de _shared/
 deno task test
+supabase/tests/local-db.sh start && deno task test:db   # contra Postgres y PostgREST locales (concurrencia, dueños, permisos)
 deno fmt supabase/functions        # ancho de línea 120 (deno.json)
 deno lint
 

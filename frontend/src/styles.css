@@ -195,3 +195,61 @@ a.nav-item{text-decoration:none}
 .top-story-foot small{color:#5b6b82}
 .overview-layout>.curiosity-card{padding:18px 20px;margin-bottom:16px}
 .curiosity-card h2{font-size:14px}
+
+/* Conversaciones de otros días, plegadas para que no se confundan con lo de hoy. */
+.chat-older summary{display:flex;align-items:center;min-height:40px;color:#1259b0;font-size:13px;font-weight:700;cursor:pointer}
+.chat-older>div{display:flex;flex-direction:column;gap:10px;margin-bottom:12px}
+.chat-day{margin:4px 0 0;text-align:center;font-size:12px;font-weight:700;color:#5b6b82}
+
+/* Inicio: lo que pide una decisión. En el móvil los botones bajan a su propia línea. */
+.overview-layout>.attention-card{padding:18px 20px;margin-bottom:16px}
+.attention-card h2{font-size:16px;margin:0 0 6px;letter-spacing:-.02em}
+.attention-card h2:focus{outline:none}
+.attention-card ul{list-style:none;margin:0;padding:0}
+.attention-card li{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;padding:10px 0;flex-wrap:wrap}
+.attention-card li+li{border-top:1px solid #edf1f7}
+.attention-text{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}
+.attention-text small{display:block;font-size:13px;line-height:1.45;color:#4d5d73}
+.attention-open{border:0;background:none;padding:2px 0;font-weight:700;font-size:15px;line-height:1.4;color:#1b2435;text-align:left;overflow-wrap:anywhere}
+.attention-open:hover{color:#1259b0;text-decoration:underline}
+.attention-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.habit-answer.neutral{background:#eef3fa;color:#2d4a72}
+.attention-dismiss{color:#4d5d73}
+@media(max-width:850px),(pointer:coarse){.attention-actions button{min-height:44px;min-width:44px}.attention-open{min-height:32px}}
+
+/* Automatizaciones y secciones nuevas. */
+.preferences-form{margin-top:16px}
+.topic-list{border:1px solid #e1e9f5;border-radius:10px;padding:8px 14px;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:0 16px;min-width:0}
+.topic-list legend{font-size:13px;font-weight:700;color:#4d5d73;padding:0 4px}
+.stack-form .topic-list label,.stack-form .checkbox-line{display:flex;flex-direction:row;align-items:center;gap:10px;min-height:44px;font-size:14px;color:#1b2435;cursor:pointer}
+.topic-list input,.checkbox-line input{width:20px;height:20px;flex:none;margin:0;accent-color:#1469ce}
+.button-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.fact-list{margin:0}
+.fact-list>div{display:flex;justify-content:space-between;gap:16px;padding:9px 0;font-size:14px}
+.fact-list>div+div{border-top:1px solid #edf1f7}
+.fact-list dt{color:#4d5d73}
+.fact-list dd{margin:0;font-weight:700;text-align:right}
+.plan-total{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin:0 0 12px;font-size:14px;color:#4d5d73}
+.plan-total strong{font-size:28px;letter-spacing:-.03em;color:#1b2435}
+.plan-total strong.negative{color:#b2412f}
+.plan-notes{margin:12px 0;padding-left:18px;font-size:13px;line-height:1.5;color:#4d5d73}
+.simulator{margin-top:14px}
+.inner-detail{margin-top:12px;border-top:1px solid #edf1f7}
+.inner-detail>summary{display:flex;align-items:center;min-height:44px;font-size:14px;font-weight:700;color:#1259b0;cursor:pointer}
+.editable-row>.list-row,.wrap-row{flex-wrap:wrap;gap:6px 12px}
+.editable-row .row-main,.wrap-row .row-main{flex:1 1 180px;min-width:0;overflow-wrap:anywhere}
+.editable-row .text-link{min-height:44px}
+.danger-link{color:#b2412f}
+.goal-progress{display:flex;align-items:center;gap:12px;margin:-4px 0 14px;font-size:13px;color:#4d5d73}
+.goal-progress progress{flex:1;height:10px;accent-color:#1469ce}
+.capture-preview{display:block;max-width:100%;max-height:200px;margin:0 auto 12px;border-radius:10px;object-fit:contain}
+/* En el móvil no caben el texto y tres botones: vacío se ven cámara y micrófono; al escribir, enviar. */
+@media(max-width:480px){.chat-form:has(#chat-input:not(:placeholder-shown)) .chat-extra,.chat-form:has(#chat-input:placeholder-shown) .chat-send{display:none}}
+.rule-form{display:grid;gap:12px}.rule-form select,.rule-form input:not([type=checkbox]){width:100%;box-sizing:border-box;min-width:0}
+.weekday-list{grid-template-columns:repeat(7,minmax(0,1fr));gap:0;padding:4px 8px}.stack-form .weekday-list label{flex-direction:column;justify-content:center;gap:4px;min-height:56px}
+.rule-preview{border-radius:10px;padding:12px 15px;font-size:13px;line-height:1.5;background:#eef5ff;color:#1b2435}.rule-preview p{margin:0 0 8px;white-space:pre-line}
+.travel-form{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px}.travel-form label{display:flex;align-items:center;gap:8px}.travel-form input{width:80px;min-height:44px;border:1px solid #dfe8df;border-radius:9px;padding:0 10px;font:inherit}
+.plan-heading{font-size:14px;margin:14px 0 4px}
+.email-candidate .settings-text{margin:0}
+.space-list{padding:12px 0;border-top:1px solid var(--line,#e5e9f0)}.space-list h3{margin:0 0 8px;font-size:15px}.space-list input[type=checkbox]{width:22px;height:22px;flex:none}
+.guest-content{max-width:720px;margin:0 auto;padding:24px 16px}.guest-content h1{color:inherit;text-shadow:none}

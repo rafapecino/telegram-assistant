@@ -1,10 +1,8 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.117.3';
 import { UserFacingError } from './errors.ts';
 import { isCalendarDate } from './expense-queries.ts';
-import { addDaysToDate, madridClock, madridLocalToUtc } from './madrid-time.ts';
+import { addDaysToDate, madridClock } from './madrid-time.ts';
 import { searchEmails, type EmailSummary } from './gmail.ts';
-import { listAllEvents } from './outlook.ts';
-import { sendTelegramMessage } from './telegram.ts';
 
 const euro = (n:number)=>new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'}).format(n);
 export function textValue(value:unknown,max=200):string {
@@ -38,7 +36,7 @@ export function parseLifeInput(resource:string,input:Record<string,unknown>,toda
   }
   throw new UserFacingError('Operación no válida.');
 }
-export async function lifeWrite(db:SupabaseClient,resource:string,input:Record<string,unknown>,today:string){
+export async function lifeWrite(db:SupabaseClient,resource:string,input:Record<string,unknown>,today:string,operationId?:string){
   let result;
   if(resource==='task_status'){
     if(typeof input.done!=='boolean')throw new UserFacingError('Estado no válido.');
@@ -50,7 +48,7 @@ export async function lifeWrite(db:SupabaseClient,resource:string,input:Record<s
   }else if(resource==='reconcile_debts')return reconcileDebts(db);
   else {
     const payload=parseLifeInput(resource,input,today);
-    result=resource==='consumption_goals'?await db.from(resource).upsert(payload,{onConflict:'item'}):await db.from(resource).insert(payload);
+    result=resource==='consumption_goals'?await db.from(resource).upsert(payload,{onConflict:'item'}):await db.from(resource).insert(operationId?{...payload,operation_id:operationId}:payload);
   }
   if(result.error)throw result.error;
   if(resource==='debts')await reconcileDebts(db).catch(error=>console.error('Deuda guardada; conciliación pendiente',error));
@@ -104,32 +102,6 @@ export function deliveryNotices(emails:EmailSummary[],today:string):DeliveryNoti
 export async function loadDeliveries(db:SupabaseClient,today:string){
  const {emails}=await searchEmails(db,'newer_than:14d {subject:pedido subject:paquete subject:envío subject:order subject:parcel subject:delivery}',50);
  return {notices:deliveryNotices(emails,today),note:'Detección por asunto y fecha. La entrega solo se concilia si coincide remitente y referencia; no se lee el cuerpo del correo.'};
-}
-export async function weeklyReview(db:SupabaseClient,now:Date){
- const today=madridClock(now).localDate,from=addDaysToDate(today,-6),before=addDaysToDate(today,-13),next=addDaysToDate(today,7);
- const result=await Promise.allSettled([
-  db.from('expenses').select('booking_date,amount,category').gte('booking_date',before).lte('booking_date',today).limit(1000).then(r=>{if(r.error)throw r.error;return r.data??[];}),
-  db.from('habit_checks').select('done').gte('date',from).lte('date',today).then(r=>{if(r.error)throw r.error;return r.data??[];}),
-  rows(db,'birthdays'),rows(db,'debts'),
-  listAllEvents(db,addDaysToDate(today,1),next),
-  db.from('price_drops').select('query,old_price,new_price').gte('observed_at',madridLocalToUtc(from+'T00:00').toISOString()).order('observed_at',{ascending:false}).limit(20).then(r=>{if(r.error)throw r.error;return r.data??[];})
- ]);
- const lines=['📋 Tu repaso semanal',`${from} – ${today}`];
- const value=(i:number):any=>result[i].status==='fulfilled'?(result[i] as PromiseFulfilledResult<any>).value:null;
- const expenses=value(0);if(expenses){const current=expenses.filter((e:any)=>e.booking_date>=from),previous=expenses.filter((e:any)=>e.booking_date<from);const sum=(r:any[])=>r.reduce((s,e)=>s+Number(e.amount),0);lines.push(`\n💶 Gastos: ${euro(sum(current))} · semana anterior: ${euro(sum(previous))}`);const categories=new Map<string,number>();current.forEach((e:any)=>categories.set(e.category,(categories.get(e.category)??0)+Number(e.amount)));lines.push(...[...categories].sort((a,b)=>b[1]-a[1]).slice(0,5).map(([c,n])=>`• ${c}: ${euro(n)}`));}else lines.push('\n💶 Gastos: no disponibles.');
- const checks=value(1);lines.push(checks?`\n✓ Hábitos: ${checks.filter((c:any)=>c.done).length} cumplidos de ${checks.length} respuestas registradas.`:'\n✓ Hábitos: no disponibles.');
- const birthdays=value(2);if(birthdays){const upcoming=[];for(let d=addDaysToDate(today,1);d<=next;d=addDaysToDate(d,1))for(const b of birthdays)if(Number(d.slice(5,7))===b.month&&Number(d.slice(8,10))===b.day)upcoming.push(`• ${d}: ${b.name}`);lines.push('\n🎂 Cumpleaños próximos:',...(upcoming.length?upcoming:['Ninguno registrado.']));}else lines.push('\n🎂 Cumpleaños: no disponibles.');
- const debts=value(3);lines.push('\n🤝 Deudas pendientes:',...(debts?debts.filter((d:any)=>d.status==='open').slice(0,10).map((d:any)=>`• ${d.person}: ${d.direction==='receivable'?'te debe':'debes'} ${euro(Number(d.amount))}`):['No disponibles.']));if(debts&&!debts.some((d:any)=>d.status==='open'))lines.push('Ninguna.');
- const events=value(4);lines.push('\n🗓️ Próxima semana:',...(events?events.slice(0,10).map((e:any)=>`• ${e.date??(e.start?new Intl.DateTimeFormat('es-ES',{timeZone:'Europe/Madrid',dateStyle:'short',timeStyle:'short'}).format(e.start):'Sin fecha')}: ${e.title}`):['Calendario no disponible o sin conectar.']));if(events&&!events.length)lines.push('Sin eventos.');
- const drops=value(5);lines.push('\n🏷️ Bajadas de precio:',...(drops?drops.slice(0,5).map((d:any)=>`• ${d.query}: ${euro(Number(d.old_price))} → ${euro(Number(d.new_price))}`):['No disponibles.']));if(drops&&!drops.length)lines.push('Sin bajadas registradas esta semana.');
- return lines.join('\n').slice(0,4000);
-}
-export async function sendLifeWeeklyReview(db:SupabaseClient,now:Date){
- const key=`weekly:${weekStart(madridClock(now).localDate)}`;
- const {data,error}=await db.from('review_deliveries').upsert({key,status:'sending'},{onConflict:'key',ignoreDuplicates:true}).select('key');
- if(error)throw error;if(!data?.length)return;
- try{await sendTelegramMessage(await weeklyReview(db,now));const r=await db.from('review_deliveries').update({status:'sent',sent_at:now.toISOString()}).eq('key',key);if(r.error)throw r.error;}
- catch(e){await db.from('review_deliveries').update({status:'failed'}).eq('key',key);throw e;}
 }
 export const LIFE_INTENT_FORMAT='Tareas sin hora: {"intent":"life","resource":"tasks","text":"llamar al banco","scheduled_on":"YYYY-MM-DD"}. Deudas: {"intent":"life","resource":"debts","person":"Marta","direction":"receivable" (me debe) o "payable" (debo),"amount":12,"description":"cena"}. Objetivos: {"intent":"life","resource":"consumption_goals","item":"tobacco" o "energy","weekly_limit":2}. Tabaco se mide en compras, no paquetes. Consultar tareas, deudas u objetivos: {"intent":"life","resource":"list"}.';
 export async function replyToLife(db:SupabaseClient,input:Record<string,unknown>,now:Date){

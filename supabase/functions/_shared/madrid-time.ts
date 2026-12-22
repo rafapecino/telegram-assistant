@@ -90,3 +90,15 @@ export function addDaysToDate(date: string, days: number): string {
 export function weekdayOf(date: string): number {
   return new Date(`${date}T00:00:00Z`).getUTCDay();
 }
+
+/** Día de la semana de una fecha sin hora: 1 lunes… 7 domingo, como se guardan los días de hábitos y recordatorios. */
+export function isoWeekdayOf(date: string): number {
+  return weekdayOf(date) || 7;
+}
+
+const longDate = new Intl.DateTimeFormat("es-ES", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+
+/** "2026-12-22" → "martes 22 de diciembre". */
+export function describeDate(date: string): string {
+  return longDate.format(new Date(`${date}T12:00:00Z`)).replace(",", "");
+}

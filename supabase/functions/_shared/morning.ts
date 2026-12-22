@@ -4,8 +4,13 @@ import { type Birthday, birthdaysOn, listBirthdays, nameWithAge } from "./birthd
 import { type CalendarEvent, CalendarNotConnectedError } from "./calendar.ts";
 import { describeError } from "./errors.ts";
 import { addDaysToDate, madridClock, madridLocalToUtc } from "./madrid-time.ts";
+import { buildContext } from "./home.ts";
+import { departureLines } from "./day-plan.ts";
 import { inventFunnyLine, MORNING_LINE_WORDS } from "./memory.ts";
 import { listAllEvents } from "./outlook.ts";
+import { loadOwnerId } from "./owner.ts";
+import { loadPreferences } from "./preferences.ts";
+import { ruleSummaryLines } from "./rule-evaluation.ts";
 import { sendTelegramMessage } from "./telegram.ts";
 import { describeWeather, fetchTodayWeather, mainPlace } from "./weather.ts";
 
@@ -85,6 +90,7 @@ async function todayEvents(db: SupabaseClient, today: string): Promise<CalendarE
 /** La frase con gracia es un extra: si Groq falla, el resumen empieza como siempre y no dice nada del fallo. */
 async function openingLine(db: SupabaseClient, now: Date): Promise<string> {
   try {
+    if (!(await loadPreferences(db, await loadOwnerId(db))).has_humor) return "Resumen de hoy";
     return await inventFunnyLine(db, now, MORNING_LINE_WORDS);
   } catch (error) {
     console.error("Resumen de la mañana: no se pudo inventar la frase", error);
@@ -100,10 +106,18 @@ export async function buildMorningSummary(db: SupabaseClient, now: Date): Promis
     [
       ...await section("los cumpleaños", async () => birthdayLines(await listBirthdays(db), today)),
       ...await section("el calendario", async () => eventLines(await todayEvents(db, today))),
+      ...await section(
+        "a qué hora salir",
+        async () => await departureLines(buildContext(db, await loadOwnerId(db), now)),
+      ),
       ...await section("los recordatorios", async () => reminderLines(await todayReminders(db, today))),
       ...await section("el tiempo", async () => [describeWeather(await fetchTodayWeather(await mainPlace()))]),
     ],
     await section("los avisos de AEMET", async () => morningAlertLines(await loadStoredAlerts(db, now), now)),
+    await section(
+      "tus automatizaciones",
+      async () => await ruleSummaryLines(buildContext(db, await loadOwnerId(db), now)),
+    ),
     ["¡Ponte en marcha!"],
   ]);
 }

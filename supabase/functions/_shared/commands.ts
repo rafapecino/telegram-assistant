@@ -1,5 +1,7 @@
 // Comandos con barra (/ayuda, /conectar_banco…). Funcionan igual en Telegram y en el chat del panel.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.117.3";
+import { replyToMode } from "./modes.ts";
+import { buildWeeklyReview, formatWeeklyReview } from "./weekly-review.ts";
 import {
   describeBankLink,
   describeGoogleLink,
@@ -30,7 +32,9 @@ export const HELP_TEXT = [
   '• Conexiones: "conecta el banco", "vuelve a conectar Google" o "desconecta el banco". Google da el calendario y ' +
   "Gmail; el banco importa los gastos cada día a las 8:00.",
   "• También con comandos: /conectar_banco, /desconectar_banco, /conectar_calendario y /desconectar_calendario.",
-  "• Los domingos a las 20:00 te mando el resumen de gastos de la semana.",
+  "• Los domingos a las 19:00 te mando el repaso de la semana. Con /repaso lo tienes cuando quieras.",
+  '• Sugerencias: "ponte en modo vacaciones hasta el 7 de enero", /pausar y /reanudar. Eliges los temas en el panel, ' +
+  "en Automatizaciones.",
 ].join("\n");
 
 /** La respuesta a un comando, o null si el texto no es ninguno. Los comandos actúan sin pedir confirmación. */
@@ -47,6 +51,12 @@ export async function replyToCommand(db: SupabaseClient, text: string, now: Date
       return await describeGoogleLink(db);
     case "/desconectar_calendario":
       return await disconnectGoogleAndDescribe(db);
+    case "/repaso":
+      return formatWeeklyReview(await buildWeeklyReview(db, now));
+    case "/pausar":
+      return await replyToMode(db, { kind: "suggestions_pause", isPaused: true }, now);
+    case "/reanudar":
+      return await replyToMode(db, { kind: "suggestions_pause", isPaused: false }, now);
     default:
       return null;
   }

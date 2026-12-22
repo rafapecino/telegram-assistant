@@ -166,12 +166,14 @@ async function replyToSenderFilter(db: SupabaseClient, request: SenderFilterRequ
   }
 }
 
-/** Los correos que encuentra la búsqueda, del más reciente al más antiguo, y cuántos hay en total (aproximado). */
-export async function searchEmails(
+type GmailMessage = { id: string; payload?: { headers?: GmailHeader[] } };
+
+/** Solo las cabeceras de remitente, asunto y fecha: el cuerpo no se pide. */
+async function fetchHeaders(
   db: SupabaseClient,
   query: string,
-  maxResults = MAX_LISTED_EMAILS,
-): Promise<{ emails: EmailSummary[]; total: number }> {
+  maxResults: number,
+): Promise<{ messages: GmailMessage[]; total: number }> {
   const accessToken = await getAccessToken(db);
   const q = withoutNoise(query, await loadBlockedSenders(db));
   const list = await callGmail(
@@ -181,8 +183,31 @@ export async function searchEmails(
   const ids = ((list.messages ?? []) as { id: string }[]).map((message) => message.id);
   const metadata = new URLSearchParams({ format: "metadata" });
   for (const name of ["From", "Subject", "Date"]) metadata.append("metadataHeaders", name);
-  const messages = await Promise.all(ids.map((id) => callGmail(accessToken, `${MESSAGES_URL}/${id}?${metadata}`)));
-  return { emails: messages.map(toEmailSummary), total: Number(list.resultSizeEstimate ?? ids.length) };
+  const messages = await Promise.all(ids.map(async (id) => ({
+    ...await callGmail(accessToken, `${MESSAGES_URL}/${id}?${metadata}`),
+    id,
+  })));
+  return { messages, total: Number(list.resultSizeEstimate ?? ids.length) };
+}
+
+/** Los correos que encuentra la búsqueda, del más reciente al más antiguo, y cuántos hay en total (aproximado). */
+export async function searchEmails(
+  db: SupabaseClient,
+  query: string,
+  maxResults = MAX_LISTED_EMAILS,
+): Promise<{ emails: EmailSummary[]; total: number }> {
+  const { messages, total } = await fetchHeaders(db, query, maxResults);
+  return { emails: messages.map(toEmailSummary), total };
+}
+
+/** Lo mismo, con el identificador de cada mensaje, para no proponer dos veces el mismo. */
+export async function searchMails(
+  db: SupabaseClient,
+  query: string,
+  maxResults: number,
+): Promise<(EmailSummary & { id: string })[]> {
+  const { messages } = await fetchHeaders(db, query, maxResults);
+  return messages.map((message) => ({ id: message.id, ...toEmailSummary(message) }));
 }
 
 function describeEmail(email: EmailSummary): string {

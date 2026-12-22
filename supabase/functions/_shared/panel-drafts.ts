@@ -26,7 +26,7 @@ export async function preparePanelDraft(message:string,now:Date){
   return parsePanelDraft(await askGroqForJson([
     'Preparas formularios editables en español. NO ejecutas acciones.',
     `Fecha y hora actuales en Madrid: ${today.localDateTime}.`,
-    'Solo si pide CREAR o apuntar algo, devuelve {"resource":"...","values":{...}}. Si pregunta, consulta, contesta sí/no, borra o cambia algo existente: {"resource":null}.',
+    'Solo si pide CREAR o apuntar algo, devuelve {"resource":"...","values":{...}}. Si pregunta, consulta, contesta sí/no, borra, cambia algo existente o pone una condición («avísame si…», «cuando cobre…») cuenta un pedido hecho, algo que caduca o algo del coche: {"resource":null}.',
     'Para tareas sin hora usa tasks(text,scheduled_on). Para deudas usa debts(person,bank_name opcional,amount,description,direction: receivable si me deben o payable si debo,incurred_on). Para objetivos usa consumption_goals(item: tobacco o energy,weekly_limit). No conviertas una deuda en un ingreso ni una tarea en un recordatorio.',
     'Recursos y campos: expenses(description,amount,date,category), incomes(description,amount,date), reminders(text,notes,local_datetime,repeat,advance_minutes), calendar(title,date,local_datetime,duration_minutes), notes(text), habits(name,scheduled_days), price_watches(query,max_price), budgets(category,monthly_limit), weight_entries(date,kg), shopping_items(text).',
     'Fechas YYYY-MM-DD, horas locales YYYY-MM-DDTHH:mm. Importes numéricos en euros. No inventes datos ausentes: déjalos vacíos para que se completen.',

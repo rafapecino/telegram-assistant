@@ -24,9 +24,12 @@ import {
   parseConnectionButton,
   replyToConnection,
 } from "./connections.ts";
+import { UserFacingError } from "./errors.ts";
 import { type BusRequest, replyToBus } from "./emt.ts";
 import { type GmailRequest, replyToGmail } from "./gmail.ts";
 import {
+  answerHabitQuestion,
+  closeHabitQuestion,
   createHabit,
   deleteHabit,
   describeAnswer,
@@ -35,14 +38,19 @@ import {
   formatHabitsForRange,
   HABIT_QUESTION_HOUR,
   type HabitRequest,
+  isQuestionOpen,
   listHabits,
   loadChecks,
   parseHabitButton,
   recordHabit,
 } from "./habits.ts";
-import { madridClock } from "./madrid-time.ts";
+import { describeDate, madridClock } from "./madrid-time.ts";
+import { buildContext } from "./home.ts";
+import { loadOwnerId } from "./owner.ts";
 import { type MarketsRequest, replyToMarkets } from "./markets.ts";
 import { applyMemoryButton, parseMemoryButton } from "./memory.ts";
+import { type ModeRequest, replyToMode } from "./modes.ts";
+import { type MoneyRequest, replyToMoney } from "./money-plan.ts";
 import { type PricesRequest, replyToPrices } from "./prices.ts";
 import type { MessageIntent } from "./message-intent.ts";
 import {
@@ -54,6 +62,7 @@ import {
   type NoteRequest,
   saveNote,
 } from "./notes.ts";
+import { applyOperationButton, parseOperationButton } from "./operations.ts";
 import { formatRemindersBetween, listRemindersBetween } from "./reminders.ts";
 import { replyToWeather } from "./weather.ts";
 import {
@@ -68,6 +77,14 @@ import {
   type ShoppingRequest,
   tickShoppingItem,
 } from "./shopping.ts";
+import { replyToDayPlan } from "./day-plan.ts";
+import type { Context } from "./candidates.ts";
+import { replyToExpiry } from "./expiries.ts";
+import { replyToVehicle } from "./vehicle.ts";
+import { replyToOrder } from "./orders.ts";
+import { replyToPattern } from "./pattern-changes.ts";
+import { replyToRuleList } from "./rules.ts";
+import { applySuggestionButton, parseSuggestionButton } from "./suggestions.ts";
 import type { BotReply } from "./telegram.ts";
 import { matchByName } from "./text.ts";
 import { describeSavedWeight, formatWeightTrend, listWeights, saveWeight, type WeightRequest } from "./weight.ts";
@@ -142,7 +159,9 @@ async function replyToHabit(db: SupabaseClient, request: HabitRequest, today: st
     await deleteHabit(db, habit.id);
     return `Ya no sigo «${habit.name}».`;
   }
-  return describeAnswer(habit, request.done, await recordHabit(db, habit, today, request.done));
+  const answer = describeAnswer(habit, request.done, await recordHabit(db, habit, today, request.done));
+  await closeHabitQuestion(db, habit, today, answer);
+  return answer;
 }
 
 async function describeEvents(db: SupabaseClient, dateFrom: string, dateTo: string): Promise<string> {
@@ -205,7 +224,34 @@ const BUS_KINDS = new Set(["bus_arrivals", "bus_stop_save", "bus_stop_delete", "
 const CONNECTION_KINDS = new Set(["connection_connect", "connection_disconnect"]);
 const GMAIL_KINDS = new Set(["gmail_search", "gmail_block", "gmail_unblock", "gmail_filters"]);
 const MARKETS_KINDS = new Set(["markets_list", "markets_quote", "markets_follow", "markets_unfollow"]);
+const MODE_KINDS = new Set(["mode_set", "suggestions_pause"]);
 const PRICES_KINDS = new Set(["prices_search", "prices_watch", "prices_unwatch", "prices_list"]);
+
+/** Un dato que falta o no vale se le dice a la persona; no es un fallo del bot. */
+async function explaining(reply: () => Promise<BotReply>): Promise<BotReply> {
+  try {
+    return await reply();
+  } catch (error) {
+    if (error instanceof UserFacingError) return { text: error.message };
+    throw error;
+  }
+}
+
+/** Las funciones con dueño que contestan con texto. null si no es de ellas. */
+function replyToOwned(intent: MessageIntent): ((context: Context) => Promise<string>) | null {
+  switch (intent.kind) {
+    case "order":
+      return (context) => replyToOrder(context, intent);
+    case "pattern":
+      return (context) => replyToPattern(context, intent);
+    case "expiry":
+      return (context) => replyToExpiry(context, intent);
+    case "vehicle":
+      return (context) => replyToVehicle(context, intent);
+    default:
+      return null;
+  }
+}
 
 /** Responde a una intención de estas funciones, o devuelve null si no es de ninguna. */
 export async function replyToPersonalIntent(
@@ -225,6 +271,23 @@ export async function replyToPersonalIntent(
   if (CONNECTION_KINDS.has(intent.kind)) return replyToConnection(db, intent as ConnectionRequest, now);
   if (MARKETS_KINDS.has(intent.kind)) return { text: await replyToMarkets(db, intent as MarketsRequest, now) };
   if (PRICES_KINDS.has(intent.kind)) return { text: await replyToPrices(db, intent as PricesRequest) };
+  if (MODE_KINDS.has(intent.kind)) return { text: await replyToMode(db, intent as ModeRequest, now) };
+  if (intent.kind === "money") {
+    const context = buildContext(db, await loadOwnerId(db), now);
+    return await explaining(async () => ({ text: await replyToMoney(context, intent as MoneyRequest) }));
+  }
+  if (intent.kind === "day_plan" || intent.kind === "travel_time") {
+    const context = buildContext(db, await loadOwnerId(db), now);
+    return await explaining(async () => ({ text: await replyToDayPlan(context, intent) }));
+  }
+  const ownedReply = replyToOwned(intent);
+  if (ownedReply) {
+    const context = buildContext(db, await loadOwnerId(db), now);
+    return await explaining(async () => ({ text: await ownedReply(context) }));
+  }
+  if (intent.kind === "rule_list") {
+    return { text: await replyToRuleList(buildContext(db, await loadOwnerId(db), now)) };
+  }
   if (intent.kind === "weather") return { text: await replyToWeather(intent, today) };
   return null;
 }
@@ -235,6 +298,24 @@ export interface ButtonResult {
   toast: string;
 }
 
+async function applyHabitButton(
+  db: SupabaseClient,
+  button: { habitId: number; date: string; done: boolean },
+  today: string,
+): Promise<ButtonResult> {
+  const habit = (await listHabits(db)).find((candidate) => candidate.id === button.habitId);
+  if (!habit) return { message: { text: "Ya no sigues este hábito." }, toast: "Hábito borrado" };
+  if (!isQuestionOpen(button.date, today)) {
+    const text = `La pregunta de «${habit.name}» del ${describeDate(button.date)} ha caducado. Apúntalo en Hábitos.`;
+    return { message: { text }, toast: "Pregunta caducada" };
+  }
+  const answer = await answerHabitQuestion(db, habit, button.date, button.done);
+  return {
+    message: { text: describeAnswer(habit, answer.done, answer.streak, button.date, today) },
+    toast: answer.isNew ? "Apuntado" : "Ya estaba apuntado",
+  };
+}
+
 /** Botones de la compra, los hábitos, la memoria y las conexiones. Devuelve null si no es de estas funciones. */
 export async function applyPersonalButton(
   db: SupabaseClient,
@@ -243,18 +324,18 @@ export async function applyPersonalButton(
 ): Promise<ButtonResult | null> {
   const shoppingItemId = parseShoppingButton(data);
   if (shoppingItemId !== null) {
-    await tickShoppingItem(db, shoppingItemId);
+    const purchase = { ownerId: await loadOwnerId(db), today: madridClock(now).localDate };
+    await tickShoppingItem(db, shoppingItemId, purchase);
     return { message: shoppingListReply(await listShoppingItems(db)), toast: "Tachado" };
   }
   const habitButton = parseHabitButton(data);
-  if (habitButton) {
-    const habit = (await listHabits(db)).find((candidate) => candidate.id === habitButton.habitId);
-    if (!habit) return { message: { text: "Ya no sigues este hábito." }, toast: "Hábito borrado" };
-    const streak = await recordHabit(db, habit, habitButton.date, habitButton.done);
-    return { message: { text: describeAnswer(habit, habitButton.done, streak) }, toast: "Apuntado" };
-  }
+  if (habitButton) return applyHabitButton(db, habitButton, madridClock(now).localDate);
   const memoryButton = parseMemoryButton(data);
   if (memoryButton) return applyMemoryButton(db, memoryButton);
+  const operationButton = parseOperationButton(data);
+  if (operationButton) return applyOperationButton(db, operationButton, now);
+  const suggestionButton = parseSuggestionButton(data);
+  if (suggestionButton) return applySuggestionButton(db, await loadOwnerId(db), suggestionButton, now);
   const connectionButton = parseConnectionButton(data);
   if (connectionButton) return applyConnectionButton(db, connectionButton, now);
   return null;

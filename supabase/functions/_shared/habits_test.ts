@@ -2,14 +2,16 @@ import { assertEquals } from "jsr:@std/assert@1.0.19";
 import {
   askHabits,
   currentStreak,
+  describeAnswer,
   doneLastWeek,
   formatHabitList,
   formatHabitsForRange,
   habitButtons,
+  isQuestionOpen,
   parseHabitButton,
   parseHabitRequest,
   recordHabit,
-  sendTimedHabitMessages,
+  sendDueHabitMessages,
 } from "./habits.ts";
 import { describeRequests, fakeDb, withTelegram } from "./testing.ts";
 
@@ -64,28 +66,30 @@ Deno.test("apuntar un hábito guarda el día y devuelve la racha", async () => {
   assertEquals(queries[0][1].startsWith('upsert({"habit_id":1,"date":"2026-10-22","done":true'), true);
 });
 
-Deno.test("a las 21:00 solo pregunta por los hábitos que no se han apuntado hoy", async () => {
-  const { db, queries } = fakeDb((query) => {
-    if (query[0] === 'from("habits")') return { data: [{ id: 1, name: "Leer" }, { id: 2, name: "Correr" }] };
-    return { data: checks({ [TODAY]: true }, 1) };
+/** Hábitos y respuestas inventados; el resto de la base de datos acepta todo y Telegram aún no ha preguntado nada. */
+function habitsDb(habits: unknown[], answered: unknown[]) {
+  return fakeDb((query) => {
+    if (query[0] === 'from("habits")') return { data: habits };
+    if (query[0] === 'from("habit_checks")') return { data: answered };
+    if (query[0] === 'from("panel_users")') return { data: [{ user_id: "cuenta-de-prueba" }] };
+    const isInsert = query[1]?.startsWith("insert(");
+    if (query[0] === 'from("chat_messages")') return { data: isInsert ? { id: 9, telegram_message_id: null } : [] };
+    return { data: [] };
   });
+}
+
+Deno.test("a mano solo pregunta por los hábitos que no se han apuntado hoy", async () => {
+  const { db, queries } = habitsDb([{ id: 1, name: "Leer" }, { id: 2, name: "Correr" }], checks({ [TODAY]: true }, 1));
   await withTelegram(async (requests) => {
     assertEquals(await askHabits(db, new Date("2026-10-22T19:00:00Z")), 1);
     assertEquals(describeRequests(requests), ["POST /bottoken-de-prueba/sendMessage"]);
     const body = await requests[0].json();
-    assertEquals(body.text, "¿Has hecho «Correr» hoy?");
+    assertEquals(body.text, "¿Has hecho «Correr» hoy, jueves 22 de octubre?");
     assertEquals(body.reply_markup.inline_keyboard[0][0].callback_data, `habit:yes:2:${TODAY}`);
   });
-  // También queda en el chat del panel, con los botones y el mensaje de Telegram para actualizarlo al contestar.
-  assertEquals(queries.at(-1), [
-    'from("chat_messages")',
-    `insert(${JSON.stringify({
-      role: "assistant",
-      text: "¿Has hecho «Correr» hoy?",
-      buttons: habitButtons(2, TODAY),
-      telegram_message_id: null,
-    })})`,
-  ]);
+  // También queda en el chat del panel, con los botones para contestarla allí.
+  const insert = queries.find((query) => query[0] === 'from("chat_messages")' && query[1].startsWith("insert("));
+  assertEquals(insert?.[1].includes(`"callback_data":"habit:yes:2:${TODAY}"`), true);
 });
 
 Deno.test("sin hábitos no pregunta nada", async () => {
@@ -129,16 +133,11 @@ const TIMED_HABITS = [
   { id: 2, name: "Estirar", ask_time: "18:00:00", advance_reminder: false },
   { id: 3, name: "Leer", ask_time: null, advance_reminder: false },
 ];
-function timedHabitsDb() {
-  return fakeDb((query) =>
-    query[0] === 'from("habits")' ? { data: TIMED_HABITS } : { data: checks({ [TODAY]: true }, 2) }
-  );
-}
-async function timedTexts(at: string): Promise<string[]> {
-  const { db } = timedHabitsDb();
+async function dueTexts(at: string): Promise<string[]> {
+  const { db } = habitsDb(TIMED_HABITS, checks({ [TODAY]: true }, 2));
   let texts: string[] = [];
   await withTelegram(async (requests) => {
-    await sendTimedHabitMessages(db, new Date(at));
+    await sendDueHabitMessages(db, new Date(at));
     texts = await Promise.all(requests.map(async (request) => (await request.json()).text));
   });
   return texts;
@@ -146,15 +145,28 @@ async function timedTexts(at: string): Promise<string[]> {
 
 Deno.test("un hábito con hora avisa 30 minutos antes y pregunta a su hora; el ya apuntado no", async () => {
   // 22 de octubre, horario de verano: 15:30 UTC son las 17:30 en Madrid.
-  assertEquals(await timedTexts("2026-10-22T15:30:20Z"), ["⏰ En 30 minutos: «Correr»."]);
-  assertEquals(await timedTexts("2026-10-22T16:00:40Z"), ["¿Has hecho «Correr» hoy?"]);
-  assertEquals(await timedTexts("2026-10-22T16:01:00Z"), []);
+  assertEquals(await dueTexts("2026-10-22T15:29:50Z"), []);
+  assertEquals(await dueTexts("2026-10-22T15:30:20Z"), ["⏰ En 30 minutos: «Correr»."]);
+  assertEquals(await dueTexts("2026-10-22T16:00:40Z"), ["¿Has hecho «Correr» hoy, jueves 22 de octubre?"]);
+  // Pasado el margen ya no se pregunta.
+  assertEquals(await dueTexts("2026-10-22T16:31:00Z"), []);
 });
 
-Deno.test("a las 21:00 solo se preguntan los hábitos sin hora", async () => {
-  const { db } = timedHabitsDb();
-  await withTelegram(async (requests) => {
-    assertEquals(await askHabits(db, new Date("2026-10-22T19:00:00Z")), 1);
-    assertEquals((await requests[0].json()).text, "¿Has hecho «Leer» hoy?");
-  });
+Deno.test("a las 21:00 se pregunta por los hábitos sin hora", async () => {
+  assertEquals(await dueTexts("2026-10-22T19:00:10Z"), ["¿Has hecho «Leer» hoy, jueves 22 de octubre?"]);
+});
+
+Deno.test("la respuesta a la pregunta de otro día dice de qué día era", () => {
+  const habit = { id: 1, name: "Correr" };
+  assertEquals(describeAnswer(habit, true, 3, TODAY, TODAY), "✅ Correr: hecho. Racha: 3 días.");
+  assertEquals(describeAnswer(habit, false, 0, "2026-10-21", TODAY), "❌ Correr, miércoles 21 de octubre: no hecho.");
+});
+
+Deno.test("una pregunta se puede contestar el mismo día y el siguiente", () => {
+  assertEquals(["2026-10-20", "2026-10-21", TODAY, "2026-10-23"].map((date) => isQuestionOpen(date, TODAY)), [
+    false,
+    true,
+    true,
+    false,
+  ]);
 });

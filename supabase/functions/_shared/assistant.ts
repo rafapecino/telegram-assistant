@@ -2,6 +2,7 @@ import { replyToLife } from "./life.ts";
 // Responde a un mensaje escrito con lenguaje natural. Lo usan el bot de Telegram y el chat del panel.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.117.3";
 import { findBalance, formatBalance } from "./balance.ts";
+import { wasRejected } from "./commitments.ts";
 import {
   budgetName,
   deleteBudget,
@@ -12,9 +13,12 @@ import {
 } from "./budgets.ts";
 import { formatExpenseReport, searchExpenses, withTopicFromText } from "./expense-queries.ts";
 import { askGroqForJson } from "./groq.ts";
+import { buildContext } from "./home.ts";
 import { describeSavedManualExpense, saveManualExpense } from "./manual-expenses.ts";
 import { loadMemory, memoryContext, nicknameGuide, parseMemorySuggestion, suggestMemory } from "./memory.ts";
 import { type ConversationTurn, interpretMessage, type MessageIntent, withConversation } from "./message-intent.ts";
+import { answerOpenOperation, recordOperations } from "./operations.ts";
+import { loadOwnerId } from "./owner.ts";
 import { askForReminderDate, completePendingReminder } from "./pending-reminder.ts";
 import { replyToPersonalIntent } from "./personal-replies.ts";
 import { withPersonalTone } from "./personal-tone.ts";
@@ -41,6 +45,16 @@ const CAPABILITIES = [
   "apuntar a mano energéticas o tabaco pagados en efectivo",
   "cotizaciones de acciones del Nasdaq, criptomonedas y divisas, y elegir cuáles seguir",
   "comparar precios de un producto en tiendas españolas y vigilarlo para avisar cuando baje",
+  "modos trabajo, fin de semana y vacaciones, que ajustan sus sugerencias, y pausarlas",
+  "calcular cuánto dinero queda disponible hasta una fecha y simular una compra, con cobros, pagos, reservas y suscripciones",
+  "objetivos de ahorro, peso y hábitos",
+  "pedidos con su cargo, plazo de devolución y reembolso",
+  "costumbres que has confirmado (el día de la compra o de pesarse), para verlas, corregirlas u olvidarlas",
+  "vencimientos (DNI, ITV, seguros, contratos y revisiones) con su aviso",
+  "coche: kilómetros, combustible, mantenimiento, consumo y coste al mes",
+  "plan del día con la hora a la que salir a cada cita",
+  "automatizaciones que avisan cuando se cumple una condición de gasto, lluvia, ingreso, hábito, transporte o precio",
+  "un repaso de la semana los domingos a las 19:00, o cuando se pida con /repaso",
   "un resumen cada mañana a las 8:00 con el tiempo, avisos, recordatorios, eventos, correo, cumpleaños y una curiosidad",
 ].join("; ");
 
@@ -102,6 +116,9 @@ export async function replyToText(
   // Si se le acaba de preguntar el día de un recordatorio, el mensaje puede ser la respuesta.
   const completed = await completePendingReminder(db, text, now);
   if (completed !== null) return completed;
+  // También puede completar o corregir una operación anterior («eran 18 €»).
+  const corrected = await answerOpenOperation(db, text, now);
+  if (corrected) return corrected;
   const intent = await interpretMessage(text, now, history);
   const reply = await replyToIntent(db, intent, text, now, history);
   // La conversación general ya sale con su tono; las respuestas con botones se dejan como están.
@@ -131,6 +148,16 @@ async function replyToIntent(
       const { expenses, bankNames } = await searchExpenses(db, query);
       return formatExpenseReport(expenses, query, bankNames);
     }
+    case "entry":
+      return recordOperations(db, [intent.raw], now);
+    case "commitment":
+      return await wasRejected(buildContext(db, await loadOwnerId(db), now), intent.raw.text)
+        ? "Entendido. No te lo apunto, como me dijiste."
+        : recordOperations(db, [intent.raw], now);
+    case "rule_create":
+      return recordOperations(db, [intent.raw], now);
+    case "multiple":
+      return recordOperations(db, intent.operations, now);
     case "budget_set":
       return describeSavedBudget(await saveBudget(db, intent.category, intent.monthlyLimit, now));
     case "budget_delete":

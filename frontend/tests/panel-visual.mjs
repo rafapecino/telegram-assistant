@@ -1,70 +1,7 @@
 // Prueba del panel en un navegador de verdad (Chromium), con el backend simulado y datos inventados.
 // Uso: npm run test:visual
 import assert from 'node:assert/strict';
-import {createRequire} from 'node:module';
-import {fileURLToPath} from 'node:url';
-import {createServer} from 'vite';
-
-// Playwright no es dependencia del panel: se usa el que ya trae el entorno (no hay que instalarlo).
-const {chromium} = createRequire(import.meta.url)('playwright');
-
-const API_HOST = 'http://supabase.test';
-process.env.VITE_SUPABASE_URL = API_HOST;
-process.env.VITE_SUPABASE_PUBLISHABLE_KEY = 'clave-de-prueba';
-
-const TODAY = '2026-12-09';
-const DATA = {
-  expenses: [{id: 1, booking_date: '2026-12-03', amount: '7.40', description: 'EXPENDEDURIA 16', category: 'Otros', currency: 'EUR'}],
-  incomes: [], budgets: [], reminders: [], shopping_items: [], habits: [], habit_checks: [], memory: {content: ''},
-  birthdays: [{id: 1, name: 'Lucía Prueba', month: 12, day: 11, year: null}],
-  weight_entries: [{id: 1, date: '2026-12-03', kg: '80.5'}],
-  calendar: {connected: true, events: [{title: 'Reunión inventada', start: `${TODAY}T10:00:00Z`, date: TODAY}]},
-  bank_connection: {connected: true}, weather: [{place: 'Madrid', days: [{date: TODAY, code: 1, min: 2, max: 12, description: 'Despejado'}]}],
-  weather_alerts: [], debt_settlements: [], bank_balance: null,
-};
-
-// Lo que piden las secciones al abrirse, con la forma que espera cada una.
-const OTHER_RESOURCES = {
-  greeting: {text: 'Hola'}, finance_insights: {expenses: [], truncated: false}, life: {tasks: [], debts: [], goals: []},
-  weekly_review: {text: ''},
-};
-
-const server = await createServer({root: fileURLToPath(new URL('..', import.meta.url)), logLevel: 'error', server: {port: 5199, strictPort: true}});
-await server.listen();
-const browser = await chromium.launch();
-let failed = false;
-
-/** El panel con sesión iniciada; `dashboard` decide cuándo y qué responde la carga inicial. */
-async function openPanel(path, dashboard = async () => DATA, responses = {}) {
-  const page = await browser.newPage({viewport: {width: 1280, height: 900}, timezoneId: 'Europe/Madrid'});
-  await page.clock.install({time: new Date(`${TODAY}T09:00:00Z`)});
-  await page.clock.resume();
-  await page.addInitScript(() => localStorage.setItem('sb-supabase-auth-token', JSON.stringify({
-    access_token: 'token-de-prueba', refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: 4102444800,
-    user: {id: 'usuario-de-prueba', aud: 'authenticated', role: 'authenticated', email: 'prueba@example.invalid'},
-  })));
-  await page.route(`${API_HOST}/**`, async (route) => {
-    const url = new URL(route.request().url());
-    const resource = url.searchParams.get('resource');
-    if (resource === 'dashboard') {
-      const data = await dashboard();
-      return route.fulfill({json: Object.fromEntries(Object.entries(data).map(([key, value]) => [key, {data: value}]))});
-    }
-    return route.fulfill({json: responses[resource] ?? OTHER_RESOURCES[resource] ?? []});
-  });
-  await page.goto(`http://localhost:5199${path}`);
-  return page;
-}
-
-async function check(name, run) {
-  try {
-    await run();
-    console.log(`PASS: ${name}`);
-  } catch (error) {
-    failed = true;
-    console.log(`FAIL: ${name}\n  ${error.message.split('\n')[0]}`);
-  }
-}
+import {API_HOST, check, closeBrowser, DATA, openPanel, TODAY} from './panel-browser.mjs';
 
 await check('Tiempo enseña «Cargando…» y no un error mientras llega la previsión', async () => {
   let release;
@@ -210,7 +147,7 @@ await check('Finanzas y el Inicio enseñan el saldo que da el banco, no la suma 
   await finances.close();
   const home = await openPanel('/', withBalance);
   const card = home.locator('.overview-metrics').getByRole('link', {name: /Finanzas/});
-  await card.waitFor();
+  await card.getByText('Saldo en cuenta').waitFor();
   assert.match((await card.innerText()).replaceAll('\u00a0', ' '), /109,00 €\s+Saldo en cuenta/);
   await home.close();
 });
@@ -224,7 +161,7 @@ await check('si el banco solo da el saldo sin retenciones, la tarjeta lo dice', 
   await finances.close();
   const home = await openPanel('/', onlyBooked);
   const card = home.locator('.overview-metrics').getByRole('link', {name: /Finanzas/});
-  await card.waitFor();
+  await card.getByText('Saldo sin retenciones').waitFor();
   assert.match((await card.innerText()).replaceAll('\u00a0', ' '), /114,30 €\s+Saldo sin retenciones/);
   await home.close();
 });
@@ -344,7 +281,7 @@ await check('el scroll del chat pasa a la página al llegar a su final o a su pr
       const {x, y} = await box();
       const touch = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', {type, touchPoints});
       await touch('touchStart', [{x, y}]);
-      for (let step = 1; step <= 10; step++) await touch('touchMove', [{x, y: y - distance * step / 10}]);
+      for (let step = 1; step <= 10; step++) { await touch('touchMove', [{x, y: y - distance * step / 10}]); await page.waitForTimeout(16); }
       await touch('touchEnd', []);
       await page.waitForTimeout(400);
     },
@@ -356,19 +293,18 @@ await check('el scroll del chat pasa a la página al llegar a su final o a su pr
     await scroll(40);
     assert.equal(await pageTop(), 0, `${name}: a mitad del chat, la página no se mueve`);
     assert.ok(await log.evaluate((element) => element.scrollTop) > 100, `${name}: a mitad del chat se mueve el chat`);
-    await log.evaluate((element) => { element.scrollTop = element.scrollHeight; });
-    await page.waitForTimeout(400);
+    // Hasta el final se llega con el mismo gesto: colocarlo desde JavaScript no equivale a que lo mueva una persona.
+    const remaining = () => log.evaluate((element) => element.scrollHeight - element.clientHeight - element.scrollTop);
+    for (let tries = 0; tries < 12 && await remaining() > 1; tries++) await scroll(60);
+    const before = await pageTop();
     await scroll(100);
     const lowered = await pageTop();
-    assert.ok(lowered > 50, `${name}: al final del chat, la página baja (${lowered} px)`);
-    await log.evaluate((element) => { element.scrollTop = 0; });
-    await page.waitForTimeout(400);
+    assert.ok(lowered > before + 50, `${name}: al final del chat, la página baja (de ${before} a ${lowered} px)`);
+    for (let tries = 0; tries < 12 && await log.evaluate((element) => element.scrollTop) > 1; tries++) await scroll(-60);
     await scroll(-60);
     assert.ok(await pageTop() < lowered, `${name}: al principio del chat, la página sube`);
   }
   await page.close();
 });
 
-await browser.close();
-await server.close();
-if (failed) process.exit(1);
+await closeBrowser();

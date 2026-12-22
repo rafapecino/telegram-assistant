@@ -10,10 +10,20 @@ import { GMAIL_INTENT_FORMAT, type GmailRequest, parseGmailRequest } from "./gma
 import { askGroqForJson } from "./groq.ts";
 import { HABIT_INTENT_FORMAT, type HabitRequest, parseHabitRequest } from "./habits.ts";
 import { type MadridClock, madridClock } from "./madrid-time.ts";
+import { ENTRY_INTENT_FORMAT } from "./manual-entries.ts";
 import { MANUAL_EXPENSE_INTENT_FORMAT, type ManualExpenseRequest, parseManualExpense } from "./manual-expenses.ts";
 import { MARKETS_INTENT_FORMAT, type MarketsRequest, parseMarketsRequest } from "./markets.ts";
+import { MODE_INTENT_FORMAT, type ModeRequest, parseModeRequest } from "./modes.ts";
+import { MONEY_INTENT_FORMAT, type MoneyRequest, parseMoneyRequest } from "./money-plan.ts";
 import { parsePricesRequest, PRICES_INTENT_FORMAT, type PricesRequest } from "./prices.ts";
 import { NOTE_INTENT_FORMAT, type NoteRequest, parseNoteRequest } from "./notes.ts";
+import { COMMITMENT_INTENT_FORMAT } from "./commitments.ts";
+import { PATTERN_INTENT_FORMAT, type PatternRequest } from "./pattern-changes.ts";
+import { EXPIRY_INTENT_FORMAT, type ExpiryRequest } from "./expiries.ts";
+import { VEHICLE_INTENT_FORMAT, type VehicleRequest } from "./vehicle.ts";
+import { ORDER_INTENT_FORMAT, type OrderRequest } from "./orders.ts";
+import { DAY_PLAN_INTENT_FORMAT, type DayPlanRequest, parseDayPlanRequest } from "./day-plan.ts";
+import { parseRuleRequest, RULE_INTENT_FORMAT, type RuleRequest } from "./rules.ts";
 import { parseReminderRequest, REMINDER_INTENT_FORMAT, type ReminderRequest } from "./reminders.ts";
 import { parseShoppingRequest, SHOPPING_INTENT_FORMAT, type ShoppingRequest } from "./shopping.ts";
 import { parseWeatherRequest, WEATHER_INTENT_FORMAT, type WeatherRequest } from "./weather.ts";
@@ -39,7 +49,24 @@ export type MessageIntent =
   | MarketsRequest
   | PricesRequest
   | WeatherRequest
+  | ModeRequest
+  | MoneyRequest
+  | RuleRequest
+  | DayPlanRequest
+  | OrderRequest
+  | PatternRequest
+  | ExpiryRequest
+  | VehicleRequest
+  | { kind: "commitment"; raw: Record<string, unknown> }
+  // Se guardan como operaciones que se pueden deshacer (ver operations.ts), así que se conservan sin interpretar.
+  | { kind: "entry"; raw: Record<string, unknown> }
+  | { kind: "multiple"; operations: Record<string, unknown>[] }
   | { kind: "unknown" };
+
+const MULTIPLE_INTENT_FORMAT =
+  'Si el mensaje pide VARIAS cosas distintas: {"intent": "multiple", "operations": [...]}, con un objeto de los formatos ' +
+  'anteriores por cada cosa, en el orden en que las dice, y dentro de cada uno "said": "<sus palabras>". Varias cosas ' +
+  "para la compra van juntas en un solo objeto. Si falta un dato imprescindible de una, déjalo en null.";
 
 export function buildIntentPrompt(clock: MadridClock): string {
   return [
@@ -58,15 +85,31 @@ export function buildIntentPrompt(clock: MadridClock): string {
     `- ${CALENDAR_INTENT_FORMAT}`,
     `- ${WEIGHT_INTENT_FORMAT}`,
     `- ${MANUAL_EXPENSE_INTENT_FORMAT}`,
+    `- ${ENTRY_INTENT_FORMAT}`,
     `- ${GMAIL_INTENT_FORMAT}`,
     `- ${BUS_INTENT_FORMAT}`,
     `- ${CONNECTION_INTENT_FORMAT}`,
     `- ${MARKETS_INTENT_FORMAT}`,
     `- ${PRICES_INTENT_FORMAT}`,
     `- ${WEATHER_INTENT_FORMAT}`,
+    `- ${MODE_INTENT_FORMAT}`,
+    `- ${MONEY_INTENT_FORMAT}`,
+    `- ${RULE_INTENT_FORMAT}`,
+    `- ${DAY_PLAN_INTENT_FORMAT}`,
+    `- ${ORDER_INTENT_FORMAT}`,
+    `- ${COMMITMENT_INTENT_FORMAT}`,
+    `- ${PATTERN_INTENT_FORMAT}`,
+    `- ${EXPIRY_INTENT_FORMAT}`,
+    `- ${VEHICLE_INTENT_FORMAT}`,
+    `- ${MULTIPLE_INTENT_FORMAT}`,
     '- Cualquier otra cosa: {"intent": "unknown"}',
   ].join("\n");
 }
+
+/** Los que se validan al atenderlos: su módulo recibe lo que ha devuelto el modelo tal cual. */
+const OWNED_INTENTS = ["order", "commitment", "pattern", "expiry", "vehicle"] as const;
+const isOwnedIntent = (intent: unknown): intent is typeof OWNED_INTENTS[number] =>
+  OWNED_INTENTS.some((name) => name === intent);
 
 export function parseMessageIntent(raw: unknown, now: Date): MessageIntent {
   const intent = (raw as { intent?: unknown } | null)?.intent;
@@ -82,13 +125,31 @@ export function parseMessageIntent(raw: unknown, now: Date): MessageIntent {
   if (intent === "calendar") return parseCalendarRequest(raw);
   if (intent === "weight") return parseWeightRequest(raw, madridClock(now).localDate);
   if (intent === "manual_expense") return parseManualExpense(raw, madridClock(now).localDate);
+  if (intent === "entry") return { kind: "entry", raw: raw as Record<string, unknown> };
+  if (intent === "multiple") return parseMultiple(raw, now);
   if (intent === "gmail") return parseGmailRequest(raw);
   if (intent === "bus") return parseBusRequest(raw);
   if (intent === "connection") return parseConnectionRequest(raw);
   if (intent === "markets") return parseMarketsRequest(raw);
   if (intent === "prices") return parsePricesRequest(raw);
   if (intent === "weather") return parseWeatherRequest(raw, madridClock(now).localDate);
+  if (intent === "mode") return parseModeRequest(raw, madridClock(now).localDate);
+  if (intent === "money") return parseMoneyRequest(raw as Record<string, unknown>);
+  if (isOwnedIntent(intent)) return { kind: intent, raw: raw as Record<string, unknown> };
+  if (intent === "day_plan") return parseDayPlanRequest(raw as Record<string, unknown>);
+  if (intent === "rule") return parseRuleRequest(raw as Record<string, unknown>);
   return { kind: "unknown" };
+}
+
+/** Con una sola cosa dentro, es como si se hubiera pedido suelta. */
+function parseMultiple(raw: unknown, now: Date): MessageIntent {
+  const listed = (raw as { operations?: unknown }).operations;
+  const operations = (Array.isArray(listed) ? listed : [])
+    .filter((operation): operation is Record<string, unknown> => operation !== null && typeof operation === "object");
+  if (operations.length === 0) return { kind: "unknown" };
+  return operations.length === 1 && operations[0].intent !== "multiple"
+    ? parseMessageIntent(operations[0], now)
+    : { kind: "multiple", operations };
 }
 
 /** Un mensaje anterior de la conversación (solo el chat del panel guarda historial). */

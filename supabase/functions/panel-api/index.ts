@@ -1,6 +1,15 @@
-import { loadLife, loadDeliveries, lifeWrite, weeklyReview } from "../_shared/life.ts";
+import { loadLife, loadDeliveries, lifeWrite } from "../_shared/life.ts";
+import { loadAutomations } from "../_shared/automations.ts";
+import { buildContext, loadHome, resolveAttention } from "../_shared/home.ts";
+import { areSpacesEnabled, isSpaceMember, loadSpaces } from "../_shared/spaces.ts";
+import { writeSpace } from "../_shared/space-invitations.ts";
+import { MODULE_READS, MODULE_WRITES } from "../_shared/panel-modules.ts";
+import { loadPreferences, parsePreferences, savePreferences } from "../_shared/preferences.ts";
+import { tickShoppingItem } from "../_shared/shopping.ts";
+import { buildWeeklyReview, formatWeeklyReview } from "../_shared/weekly-review.ts";
 import { loadFinanceInsightExpenses, loadMovementsSince } from '../_shared/finance-insights.ts';
 import { preparePanelDraft } from '../_shared/panel-drafts.ts';
+import { hasOpenOperation } from "../_shared/operations.ts";
 import { createAdminClient } from "../_shared/database.ts";
 import { addDaysToDate, madridClock, madridMonthStart } from "../_shared/madrid-time.ts";
 import { createEvent, createCalendarLink, disconnectCalendar, isCalendarConnected, parseCalendarRequest } from "../_shared/calendar.ts";
@@ -9,13 +18,15 @@ import { describeGoogleAccount, listBankAccess } from "../_shared/connected-acco
 import { deletePersonalData, exportPersonalData, parseCategories, summarizePersonalData } from "../_shared/personal-data.ts";
 import { loadBudgetStatuses, parseBudgetRequest, saveBudget, deleteBudget } from "../_shared/budgets.ts";
 import { parseReminderRequest, saveReminder } from "../_shared/reminders.ts";
-import { recordHabit } from "../_shared/habits.ts";
+import { closeHabitQuestion, describeAnswer, recordHabit } from "../_shared/habits.ts";
 import { EXPENSE_CATEGORIES } from "../_shared/expenses.ts";
 import { parseManualEntry, saveManualEntry } from "../_shared/manual-entries.ts";
 import { createBankLink, disconnectBank, hasBankConnections } from "../_shared/bank-connection.ts";
 import { clearChatMessages, loadChatMessages, parseChatInput, replyToChat } from "../_shared/panel-chat.ts";
 import { parseWeightRequest, saveWeight } from "../_shared/weight.ts";
 import { transcribeAudio } from "../_shared/groq.ts";
+import { captureForPanel } from "../_shared/captures.ts";
+import { MAX_FILE_BYTES } from "../_shared/documents.ts";
 import { HOME_LINE_WORDS, inventFunnyLine, loadMemory, saveMemory } from "../_shared/memory.ts";
 import { loadStoredAlerts } from "../_shared/aemet.ts";
 import { loadBankBalance } from "../_shared/bank-balance.ts";
@@ -60,6 +71,11 @@ async function transcribeUpload(request: Request): Promise<string> {
   if (audio.size === 0) throw new UserFacingError("No se ha recibido audio.");
   if (audio.size > MAX_AUDIO_BYTES) throw new UserFacingError("La nota de voz es demasiado larga.");
   return transcribeAudio(audio, audioFileName(request.headers.get("content-type") ?? ""));
+}
+/** El tamaño declarado evita recibir de más; el de verdad lo comprueba inspectFile. */
+async function readUpload(request: Request): Promise<Uint8Array<ArrayBuffer>> {
+  if (Number(request.headers.get("content-length") ?? 0) > MAX_FILE_BYTES) throw new UserFacingError("El archivo pasa de 8 MB. Haz una foto más pequeña.");
+  return new Uint8Array(await request.arrayBuffer());
 }
 /** Los 7 días de un sitio, con el cielo ya en palabras. */
 async function weekForecast(place: Place) {
@@ -116,9 +132,9 @@ const NOT_FOUND = Symbol("recurso no encontrado");
 const DASHBOARD_RESOURCES = [
   "expenses", "incomes", "budgets", "reminders", "shopping_items", "birthdays", "habits", "habit_checks",
   "weight_entries", "calendar", "bank_connection", "memory", "weather", "weather_alerts", "debt_settlements",
-  "bank_balance",
+  "bank_balance", "home", "features",
 ];
-async function readResource(db: ReturnType<typeof createAdminClient>, resource: string, params: URLSearchParams, now: Date, today: string): Promise<unknown> {
+async function readResource(db: ReturnType<typeof createAdminClient>, ownerId: string, resource: string, params: URLSearchParams, now: Date, today: string): Promise<unknown> {
   if (resource === "expenses" || resource === "incomes") {
     return await loadMovementsSince(db, resource, fields[resource], params.get("from") ?? madridMonthStart(now));
   }
@@ -132,11 +148,20 @@ async function readResource(db: ReturnType<typeof createAdminClient>, resource: 
   if (resource === "debt_settlements") { const {data,error}=await db.from("debts").select("income_id,expense_id,amount").eq("status","settled").not("income_id","is",null); if(error)throw error;return data; }
   if (resource === "life") return loadLife(db, today);
   if (resource === "deliveries") return loadDeliveries(db, today);
-  if (resource === "weekly_review") return { text: await weeklyReview(db, now) };
+  if (resource === "home") return await loadHome(buildContext(db, ownerId, now));
+  if (resource === "automations") return await loadAutomations(db, ownerId, now);
+  if (Object.hasOwn(MODULE_READS, resource)) return await MODULE_READS[resource](buildContext(db, ownerId, now), params);
+  if (resource === "weekly_review") {
+    const review = await buildWeeklyReview(db, now);
+    return { review, text: formatWeeklyReview(review) };
+  }
   if (resource === "budgets") return await loadBudgetStatuses(db, now);
   if (resource === "memory") return { content: await loadMemory(db) };
   if (resource === "chat_messages") return await loadChatMessages(db);
-  if (resource === "greeting") return { text: await inventFunnyLine(db, now, HOME_LINE_WORDS) };
+  if (resource === "greeting") {
+    const { has_humor } = await loadPreferences(db, ownerId);
+    return { text: has_humor ? await inventFunnyLine(db, now, HOME_LINE_WORDS) : "" };
+  }
   if (resource === "weather") {
     const places = [await mainPlace(), VILLANUEVA_DE_LA_CANADA];
     return await Promise.all(places.map(weekForecast));
@@ -174,6 +199,7 @@ async function readResource(db: ReturnType<typeof createAdminClient>, resource: 
   }
   if (resource === "expense_categories") return EXPENSE_CATEGORIES;
   if (resource === "data_summary") return await summarizePersonalData(db);
+  if (resource === "features") return { shared_spaces: areSpacesEnabled() };
   if (resource === "data_export") return await exportPersonalData(db, now);
   if (resource === "habit_checks") {
     const { data, error } = await db.from("habit_checks").select("habit_id,date,done").gte("date", addDaysToDate(today, -120));
@@ -188,6 +214,21 @@ async function readResource(db: ReturnType<typeof createAdminClient>, resource: 
     return { connected: true, events: await listAllEvents(db, `${month}-01`, end) };
   }
   return NOT_FOUND;
+}
+async function serveSpaces(db: ReturnType<typeof createAdminClient>, userId: string, hasPanel: boolean, request: Request, cors: Record<string, string>): Promise<Response> {
+  try {
+    if (await isOverRateLimit(db, userId, request.method, "spaces")) {
+      return json({ error: "Demasiadas peticiones seguidas. Espera un minuto y vuelve a intentarlo." }, 429, cors);
+    }
+    const context = buildContext(db, userId, new Date());
+    if (request.method === "GET") return json(await loadSpaces(context, hasPanel), 200, cors);
+    if (request.method === "POST") return json({ ok: true, ...await writeSpace(context, await body(request), hasPanel) }, 200, cors);
+    return json({ error: "Recurso no encontrado." }, 404, cors);
+  } catch (error) {
+    if (!(error instanceof UserFacingError)) console.error("Error en los espacios compartidos:", error);
+    const { message, status } = describeErrorForClient(error);
+    return json({ error: message }, status, cors);
+  }
 }
 Deno.serve(async (request) => {
   const cors = corsHeaders(request.headers.get("origin"));
@@ -205,15 +246,20 @@ Deno.serve(async (request) => {
   const { data: panelUsers, error: accessError } = await db.from("panel_users")
     .select("user_id").limit(2);
   if (accessError) { console.error("Error de acceso al panel:", accessError); return json({ error: "No se pudo comprobar el acceso." }, 503, cors); }
-  if (!panelUsers?.some((panelUser) => panelUser.user_id === user.id)) {
+  const url = new URL(request.url), resource = url.searchParams.get("resource") ?? "";
+  const hasPanel = panelUsers?.some((panelUser) => panelUser.user_id === user.id) ?? false;
+  // Lo único que puede usar una cuenta sin panel, y solo dentro de los espacios a los que la han invitado.
+  if (resource === "spaces" && areSpacesEnabled()) return await serveSpaces(db, user.id, hasPanel, request, cors);
+  if (!hasPanel) {
+    // Quien está en un espacio pasa por aquí cada vez que entra: no es un intento de acceso del que avisar.
+    if (areSpacesEnabled() && await isSpaceMember(db, user.id)) return json({ error: "Esta cuenta no tiene acceso al panel." }, 403, cors);
     return deny(`cuenta sin acceso (${user.id})`, "Esta cuenta no tiene acceso al panel.", 403);
   }
   // Los datos del panel aún son un único espacio personal. Si se autorizan varias cuentas,
   // bloquear antes de leer o modificar nada evita que compartan finanzas y datos privados.
-  if (panelUsers.length !== 1) {
+  if (panelUsers!.length !== 1) {
     return json({ error: "Este panel está configurado para una sola cuenta. Antes de autorizar más usuarios hay que separar sus datos." }, 409, cors);
   }
-  const url = new URL(request.url), resource = url.searchParams.get("resource") ?? "";
   try {
     if (await isOverRateLimit(db, user.id, request.method, resource)) {
       return json({ error: "Demasiadas peticiones seguidas. Espera un minuto y vuelve a intentarlo." }, 429, cors);
@@ -227,24 +273,30 @@ Deno.serve(async (request) => {
     if (request.method === "GET") {
       // Cada parte va por su lado: si una falla, llega su error y las demás se enseñan.
       if (resource === "dashboard") {
-        const results = await Promise.allSettled(DASHBOARD_RESOURCES.map((name) => readResource(db, name, url.searchParams, now, today)));
+        const results = await Promise.allSettled(DASHBOARD_RESOURCES.map((name) => readResource(db, user.id, name, url.searchParams, now, today)));
         return json(Object.fromEntries(results.map((result, index) => {
           if (result.status === "fulfilled") return [DASHBOARD_RESOURCES[index], { data: result.value }];
           console.error(`Error del panel en ${DASHBOARD_RESOURCES[index]}:`, result.reason);
           return [DASHBOARD_RESOURCES[index], { error: describeErrorForClient(result.reason).message }];
         })), 200, cors);
       }
-      const data = await readResource(db, resource, url.searchParams, now, today);
+      const data = await readResource(db, user.id, resource, url.searchParams, now, today);
       if (data !== NOT_FOUND) return json(data, 200, cors);
     }
     if (request.method === "POST" && resource === "transcribe") return json({ text: await transcribeUpload(request) }, 200, cors);
+    if (request.method === "POST" && resource === "capture") return json(await captureForPanel(buildContext(db, user.id, now), await readUpload(request)), 200, cors);
     if (request.method === "POST") {
       const input = await body(request, resource === "chat" || resource === "memory" ? MAX_CHAT_BODY : MAX_BODY);
       if (["tasks","task_status","debts","debt_status","consumption_goals","reconcile_debts"].includes(resource)) return json(await lifeWrite(db, resource, input, today), 200, cors);
+      if (resource === "attention") return json({ ok: true, message: await resolveAttention(buildContext(db, user.id, now), input) }, 200, cors);
+      if (Object.hasOwn(MODULE_WRITES, resource)) return json({ ok: true, ...await MODULE_WRITES[resource](buildContext(db, user.id, now), input) }, 200, cors);
+      if (resource === "preferences") return json(await savePreferences(db, user.id, parsePreferences(input, today)), 200, cors);
       if (resource === "chat_draft") {
         const parsed=parseChatInput(input);
         if(parsed.kind!=='message')throw new UserFacingError('Escribe lo que quieres preparar.');
-        return json({proposal:await preparePanelDraft(parsed.message,now)},200,cors);
+        // Si se ha preguntado por una operación, el mensaje es su respuesta y no otra cosa que crear.
+        const isAnswer=await hasOpenOperation(db,user.id,now);
+        return json({proposal:isAnswer?null:await preparePanelDraft(parsed.message,now)},200,cors);
       }
       if (resource === "chat") return json(await replyToChat(db, parseChatInput(input), now), 200, cors);
       if (resource === "memory") { await saveMemory(db, input.content); return json({ ok: true }, 200, cors); }
@@ -272,7 +324,8 @@ Deno.serve(async (request) => {
           throw new UserFacingError("Solo puedes marcar días de los últimos cuatro meses.");
         }
         const { data, error } = await db.from("habits").select("id,name,scheduled_days").eq("id", id).single(); if (error || !data) throw new UserFacingError("Hábito no encontrado.");
-        await recordHabit(db, data, date, input.done);
+        const streak = await recordHabit(db, data, date, input.done);
+        await closeHabitQuestion(db, data, date, describeAnswer(data, input.done, streak, date, today));
       } else if (resource === "reminders") {
         const reminder = parseReminderRequest({ text: input.text, notes: input.notes || null, local_datetime: input.local_datetime,
           repeat: input.repeat ?? null, repeat_weekdays: input.repeat_weekdays ?? null, advance_minutes: input.advance_minutes ?? null }, now);
@@ -327,6 +380,8 @@ Deno.serve(async (request) => {
         return json({ ok: true, deleted }, 200, cors);
       } else if (resource === "chat_messages") {
         await clearChatMessages(db);
+      } else if (resource === "shopping_items" && url.searchParams.get("bought") === "1") {
+        await tickShoppingItem(db, validId(url.searchParams.get("id")), { ownerId: user.id, today });
       } else if (editable.has(resource)) {
         const id = validId(url.searchParams.get("id")); const { error } = await db.from(resource).delete().eq("id", id); if (error) throw error;
       } else return json({ error: "Recurso no encontrado." }, 404, cors);

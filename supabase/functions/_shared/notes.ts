@@ -39,8 +39,8 @@ export interface Note {
   created_at: string;
 }
 
-export async function saveNote(db: SupabaseClient, text: string): Promise<void> {
-  const { error } = await db.from("notes").insert({ text });
+export async function saveNote(db: SupabaseClient, text: string, operationId?: string): Promise<void> {
+  const { error } = await db.from("notes").insert(operationId ? { text, operation_id: operationId } : { text });
   if (error) throw new Error(`No se pudo guardar la nota: ${error.message}`);
 }
 

@@ -24,8 +24,24 @@ export const DATA_CATEGORIES: Record<string, DataCategory> = {
       { name: "budget_alerts", key: "budget_id", isDeletedWithParent: true },
     ],
   },
+  money_plan: {
+    label: "Previsiones, reservas, suscripciones y objetivos",
+    tables: [
+      { name: "planned_movements", key: "id" },
+      { name: "reserves", key: "id" },
+      { name: "subscriptions", key: "id" },
+      { name: "goals", key: "id" },
+    ],
+  },
+  travel_places: { label: "Sitios y lo que tardas en llegar", tables: [{ name: "travel_places", key: "id" }] },
+  rules: {
+    label: "Automatizaciones y su historial",
+    tables: [{ name: "rules", key: "id" }, { name: "rule_runs", key: "id", isDeletedWithParent: true }],
+  },
   reminders: { label: "Recordatorios", tables: [{ name: "reminders", key: "id" }] },
   shopping: { label: "Lista de la compra", tables: [{ name: "shopping_items", key: "id" }] },
+  orders: { label: "Pedidos y devoluciones", tables: [{ name: "orders", key: "id" }] },
+  shopping_history: { label: "Compras hechas", tables: [{ name: "shopping_history", key: "id" }] },
   notes: { label: "Notas", tables: [{ name: "notes", key: "id" }] },
   birthdays: { label: "Cumpleaños", tables: [{ name: "birthdays", key: "id" }] },
   habits: {
@@ -37,8 +53,24 @@ export const DATA_CATEGORIES: Record<string, DataCategory> = {
     label: "Memoria del asistente",
     tables: [{ name: "memory", key: "id" }, { name: "memory_suggestions", key: "id" }],
   },
+  operations: { label: "Lo apuntado desde mensajes, para deshacerlo", tables: [{ name: "operations", key: "id" }] },
   chat: { label: "Conversación del chat del panel", tables: [{ name: "chat_messages", key: "id" }] },
+  assistant: {
+    label: "Sugerencias, avisos enviados y ajustes del asistente",
+    tables: [
+      { name: "suggestions", key: "id" },
+      { name: "deliveries", key: "id" },
+      { name: "assistant_preferences", key: "owner_id" },
+    ],
+  },
   bus_stops: { label: "Paradas de autobús guardadas", tables: [{ name: "bus_stops", key: "id" }] },
+  documents: { label: "Vencimientos", tables: [{ name: "documents", key: "id" }] },
+  vehicle: { label: "Coche", tables: [{ name: "vehicle_entries", key: "id" }] },
+  email_candidates: {
+    label: "Lo encontrado en el correo",
+    tables: [{ name: "email_candidates", key: "id" }],
+  },
+  learned_patterns: { label: "Costumbres", tables: [{ name: "learned_patterns", key: "id" }] },
   email_filters: { label: "Filtros del correo", tables: [{ name: "email_filters", key: "sender" }] },
 };
 

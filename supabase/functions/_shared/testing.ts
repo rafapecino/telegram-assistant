@@ -34,9 +34,14 @@ export function fakeDb(respond: (query: string[]) => unknown): { db: SupabaseCli
   return { db: db as unknown as SupabaseClient, queries };
 }
 
-/** Para `fakeDb`: ningún recordatorio esperando su fecha (cada mensaje lo mira antes que nada) y lo demás, `respond`. */
+/** Para `fakeDb`: nada esperando respuesta (cada mensaje lo mira antes que nada) y lo demás, `respond`. */
 export function withoutPendingReminder(respond: (query: string[]) => unknown): (query: string[]) => unknown {
-  return (query) => query[0] === 'from("pending_reminders")' ? { data: null, error: null } : respond(query);
+  return (query) => {
+    if (query[0] === 'from("pending_reminders")') return { data: null, error: null };
+    if (query[0] === 'from("panel_users")') return { data: [{ user_id: "cuenta-ficticia" }], error: null };
+    if (query[0] === 'from("operations")') return { data: [], error: null };
+    return respond(query);
+  };
 }
 
 export async function generateTestKeyPair(): Promise<{ pem: string; publicKey: CryptoKey }> {

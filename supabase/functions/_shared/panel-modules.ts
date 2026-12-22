@@ -1,0 +1,51 @@
+// Recursos del panel de las funciones con dueño. panel-api comprueba la sesión y el acceso antes de llegar aquí, y cada
+// función recibe el contexto con la cuenta: ninguna lee ni escribe sin él.
+import type { Context } from "./candidates.ts";
+import { resolveCapture } from "./captures.ts";
+import { loadDayPlan, writeTravelPlace } from "./day-plan.ts";
+import { loadEmailImport, writeEmailImport } from "./email-import.ts";
+import { loadExpiries, writeExpiry } from "./expiries.ts";
+import type { Input } from "./fields.ts";
+import { loadGoals, writeGoal } from "./goals.ts";
+import { loadMoneyPlan, writePlanned, writeReserve } from "./money-plan.ts";
+import { loadOrders, writeOrder } from "./orders.ts";
+import { changePattern, loadLearning } from "./pattern-changes.ts";
+import { draftRule } from "./rule-drafts.ts";
+import { loadRules, writeRule } from "./rule-evaluation.ts";
+import { loadSubscriptions, writeSubscription } from "./subscriptions.ts";
+
+import { loadVehicle, writeVehicle } from "./vehicle.ts";
+
+type Read = (context: Context, params: URLSearchParams) => Promise<unknown>;
+/** Lo que devuelve se une a `{ok: true}`. */
+type Write = (context: Context, input: Input) => Promise<object | void>;
+
+export const MODULE_READS: Record<string, Read> = {
+  money_plan: (context, params) =>
+    loadMoneyPlan(context, { until: params.get("until"), purchase: params.get("purchase") }),
+  subscriptions: (context) => loadSubscriptions(context),
+  goals: (context) => loadGoals(context),
+  rules: (context) => loadRules(context),
+  orders: (context) => loadOrders(context),
+  email_import: (context) => loadEmailImport(context),
+  learning: (context) => loadLearning(context),
+  documents: (context) => loadExpiries(context),
+  vehicle: (context) => loadVehicle(context),
+  day_plan: (context, params) => loadDayPlan(context, params.get("date")),
+};
+
+export const MODULE_WRITES: Record<string, Write> = {
+  planned_movements: writePlanned,
+  reserves: writeReserve,
+  subscriptions: writeSubscription,
+  goals: writeGoal,
+  rules: writeRule,
+  rule_draft: draftRule,
+  travel_places: writeTravelPlace,
+  orders: writeOrder,
+  documents: writeExpiry,
+  vehicle: writeVehicle,
+  email_import: writeEmailImport,
+  learning: async (context, input) => ({ message: await changePattern(context, input) }),
+  capture_result: resolveCapture,
+};

@@ -1,11 +1,7 @@
 import { assertEquals } from "jsr:@std/assert@1.0.19";
-import {
-  answerPendingQuestion,
-  findPendingButton,
-  parseQuickAnswer,
-  updateMessagesWithButton,
-} from "./chat-questions.ts";
+import { answerPendingQuestion, findPendingButton, parseQuickAnswer } from "./chat-questions.ts";
 import { habitButtons } from "./habits.ts";
+import { updateMessagesWithButton } from "./question-messages.ts";
 import { fakeDb, TELEGRAM_ENV, withFakeFetch } from "./testing.ts";
 
 const NOW = new Date("2026-10-22T20:00:00Z");

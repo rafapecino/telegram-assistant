@@ -52,11 +52,12 @@ export function manualDescription(request: Extract<ManualExpenseRequest, { kind:
 export async function saveManualExpense(
   db: SupabaseClient,
   request: Extract<ManualExpenseRequest, { kind: "manual_expense" }>,
+  // Sin cuenta del banco: la clave solo tiene que ser única para no chocar con los movimientos importados.
+  transactionKey = `manual|${crypto.randomUUID()}`,
 ): Promise<void> {
   const { error } = await db.from("expenses").insert({
-    // Sin cuenta del banco: la clave solo tiene que ser única para no chocar con los movimientos importados.
     account_uid: "manual",
-    transaction_key: `manual|${crypto.randomUUID()}`,
+    transaction_key: transactionKey,
     booking_date: request.date,
     amount: request.amount,
     currency: "EUR",
