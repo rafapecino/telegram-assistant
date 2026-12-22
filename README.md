@@ -13,11 +13,11 @@ Bot personal de Telegram que:
 - Importa cada día a las 8:00 los movimientos de la cuenta bancaria: clasifica los gastos por categoría y guarda los
   ingresos para el balance.
 - Pide al banco el saldo de la cuenta a las 8:00, 14:00 y 20:00 y lo enseña en Finanzas y en el Inicio.
-- Envía un resumen de gastos los domingos a las 20:00.
+- Envía un repaso de la semana los domingos a las 19:00 (se puede quitar en Automatizaciones).
 - Lleva la lista de la compra ("añade leche y pan"), con un botón por cosa para tacharla.
 - Guarda notas sueltas ("apunta que la talla de Marta es la 38") y responde preguntas sobre ellas.
 - Recuerda cumpleaños y avisa el día antes y el mismo día.
-- Sigue hábitos diarios: cada noche a las 21:00 pregunta si los has hecho, con botones Sí/No, y lleva la racha. La
+- Sigue hábitos diarios: a la hora de cada uno (a las 21:00 si no tiene) pregunta si los has hecho, con botones Sí/No, y lleva la racha. La
   pregunta llega a Telegram y al chat del panel; contestar en uno actualiza el otro, y vale con escribir «sí» o «no».
 - Consulta y crea eventos en Google Calendar ("¿qué tengo mañana?").
 - Lee el calendario del trabajo (Outlook) desde su enlace ICS publicado: sus eventos salen junto a los de Google en la
@@ -151,6 +151,25 @@ número de parada.
 
 Si conectaste Google antes de añadir Gmail, vuelve a escribir `/conectar_calendario` para dar el permiso nuevo.
 
+La importación del correo (Pedidos → «Encontrado en tu correo») está apagada hasta elegir qué tipos buscar. Lee remitente,
+asunto y fecha en la propia función, sin enviarlos a Groq ni a nadie. Lo mismo con las costumbres, las sugerencias, el plan
+del día, el dinero disponible y los espacios compartidos: se calculan aquí, sin modelo.
+
+Las fotos y los documentos no se leen con ningún servicio mientras no se configure un lector: ver «Funciones opcionales».
+
+## Funciones opcionales
+
+Apagadas por defecto. Se activan con secretos de Supabase → Edge Functions; los valores son ejemplos.
+
+| Secreto | Ejemplo | Qué activa |
+|---|---|---|
+| `VISION_LLM_URL` | `https://api.ejemplo.invalid/v1/chat/completions` | Leer fotos de tickets y documentos. Hacen falta los tres. El archivo completo se envía a ese servicio, que puede cobrar |
+| `VISION_LLM_API_KEY` | `clave-de-ejemplo` | |
+| `VISION_LLM_MODEL` | `modelo-de-ejemplo` | |
+| `SHARED_SPACES_ENABLED` | `true` | Espacios compartidos. Antes, lee «H2» en `docs/assistant-progress.md` |
+
+Las sugerencias por su cuenta no necesitan secretos: cada tema se enciende en Automatizaciones, donde también se pausan.
+
 ## Lanzar una tarea a mano
 
 ```sql
@@ -163,6 +182,8 @@ select status_code, content from net._http_response order by id desc limit 1;
 
 ```bash
 deno task test
+supabase/tests/local-db.sh start && deno task test:db                # contra Postgres y PostgREST locales
+supabase/tests/upgrade-check.sh 20261222170000                       # migraciones nuevas sobre datos ficticios
 ```
 
 

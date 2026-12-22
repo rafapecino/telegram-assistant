@@ -6,7 +6,6 @@ import { euros } from "./expenses.ts";
 import {
   type Input,
   readChoice,
-  readDate,
   readId,
   readOptionalAmount,
   readOptionalDate,
