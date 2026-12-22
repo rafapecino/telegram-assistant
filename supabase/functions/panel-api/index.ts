@@ -1,6 +1,8 @@
 import { loadLife, loadDeliveries, lifeWrite } from "../_shared/life.ts";
 import { loadAutomations } from "../_shared/automations.ts";
 import { buildContext, loadHome, resolveAttention } from "../_shared/home.ts";
+import { areSpacesEnabled, isSpaceMember, loadSpaces } from "../_shared/spaces.ts";
+import { writeSpace } from "../_shared/space-invitations.ts";
 import { MODULE_READS, MODULE_WRITES } from "../_shared/panel-modules.ts";
 import { loadPreferences, parsePreferences, savePreferences } from "../_shared/preferences.ts";
 import { tickShoppingItem } from "../_shared/shopping.ts";
@@ -130,7 +132,7 @@ const NOT_FOUND = Symbol("recurso no encontrado");
 const DASHBOARD_RESOURCES = [
   "expenses", "incomes", "budgets", "reminders", "shopping_items", "birthdays", "habits", "habit_checks",
   "weight_entries", "calendar", "bank_connection", "memory", "weather", "weather_alerts", "debt_settlements",
-  "bank_balance", "home",
+  "bank_balance", "home", "features",
 ];
 async function readResource(db: ReturnType<typeof createAdminClient>, ownerId: string, resource: string, params: URLSearchParams, now: Date, today: string): Promise<unknown> {
   if (resource === "expenses" || resource === "incomes") {
@@ -197,6 +199,7 @@ async function readResource(db: ReturnType<typeof createAdminClient>, ownerId: s
   }
   if (resource === "expense_categories") return EXPENSE_CATEGORIES;
   if (resource === "data_summary") return await summarizePersonalData(db);
+  if (resource === "features") return { shared_spaces: areSpacesEnabled() };
   if (resource === "data_export") return await exportPersonalData(db, now);
   if (resource === "habit_checks") {
     const { data, error } = await db.from("habit_checks").select("habit_id,date,done").gte("date", addDaysToDate(today, -120));
@@ -211,6 +214,21 @@ async function readResource(db: ReturnType<typeof createAdminClient>, ownerId: s
     return { connected: true, events: await listAllEvents(db, `${month}-01`, end) };
   }
   return NOT_FOUND;
+}
+async function serveSpaces(db: ReturnType<typeof createAdminClient>, userId: string, hasPanel: boolean, request: Request, cors: Record<string, string>): Promise<Response> {
+  try {
+    if (await isOverRateLimit(db, userId, request.method, "spaces")) {
+      return json({ error: "Demasiadas peticiones seguidas. Espera un minuto y vuelve a intentarlo." }, 429, cors);
+    }
+    const context = buildContext(db, userId, new Date());
+    if (request.method === "GET") return json(await loadSpaces(context, hasPanel), 200, cors);
+    if (request.method === "POST") return json({ ok: true, ...await writeSpace(context, await body(request), hasPanel) }, 200, cors);
+    return json({ error: "Recurso no encontrado." }, 404, cors);
+  } catch (error) {
+    if (!(error instanceof UserFacingError)) console.error("Error en los espacios compartidos:", error);
+    const { message, status } = describeErrorForClient(error);
+    return json({ error: message }, status, cors);
+  }
 }
 Deno.serve(async (request) => {
   const cors = corsHeaders(request.headers.get("origin"));
@@ -228,15 +246,20 @@ Deno.serve(async (request) => {
   const { data: panelUsers, error: accessError } = await db.from("panel_users")
     .select("user_id").limit(2);
   if (accessError) { console.error("Error de acceso al panel:", accessError); return json({ error: "No se pudo comprobar el acceso." }, 503, cors); }
-  if (!panelUsers?.some((panelUser) => panelUser.user_id === user.id)) {
+  const url = new URL(request.url), resource = url.searchParams.get("resource") ?? "";
+  const hasPanel = panelUsers?.some((panelUser) => panelUser.user_id === user.id) ?? false;
+  // Lo único que puede usar una cuenta sin panel, y solo dentro de los espacios a los que la han invitado.
+  if (resource === "spaces" && areSpacesEnabled()) return await serveSpaces(db, user.id, hasPanel, request, cors);
+  if (!hasPanel) {
+    // Quien está en un espacio pasa por aquí cada vez que entra: no es un intento de acceso del que avisar.
+    if (areSpacesEnabled() && await isSpaceMember(db, user.id)) return json({ error: "Esta cuenta no tiene acceso al panel." }, 403, cors);
     return deny(`cuenta sin acceso (${user.id})`, "Esta cuenta no tiene acceso al panel.", 403);
   }
   // Los datos del panel aún son un único espacio personal. Si se autorizan varias cuentas,
   // bloquear antes de leer o modificar nada evita que compartan finanzas y datos privados.
-  if (panelUsers.length !== 1) {
+  if (panelUsers!.length !== 1) {
     return json({ error: "Este panel está configurado para una sola cuenta. Antes de autorizar más usuarios hay que separar sus datos." }, 409, cors);
   }
-  const url = new URL(request.url), resource = url.searchParams.get("resource") ?? "";
   try {
     if (await isOverRateLimit(db, user.id, request.method, resource)) {
       return json({ error: "Demasiadas peticiones seguidas. Espera un minuto y vuelve a intentarlo." }, 429, cors);

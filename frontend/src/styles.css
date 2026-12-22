@@ -251,3 +251,5 @@ a.nav-item{text-decoration:none}
 .travel-form{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px}.travel-form label{display:flex;align-items:center;gap:8px}.travel-form input{width:80px;min-height:44px;border:1px solid #dfe8df;border-radius:9px;padding:0 10px;font:inherit}
 .plan-heading{font-size:14px;margin:14px 0 4px}
 .email-candidate .settings-text{margin:0}
+.space-list{padding:12px 0;border-top:1px solid var(--line,#e5e9f0)}.space-list h3{margin:0 0 8px;font-size:15px}.space-list input[type=checkbox]{width:22px;height:22px;flex:none}
+.guest-content{max-width:720px;margin:0 auto;padding:24px 16px}.guest-content h1{color:inherit;text-shadow:none}

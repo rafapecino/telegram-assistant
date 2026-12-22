@@ -19,6 +19,7 @@ Estados: pendiente · en curso · verificado localmente · pendiente de validaci
 ```bash
 deno task test                         # lógica, sin red
 supabase/tests/local-db.sh start       # Postgres 16 + PostgREST desechables con todas las migraciones
+supabase/tests/upgrade-check.sh 20261222170000   # actualiza una base con datos ficticios; nada cambia
 deno task test:db                      # concurrencia, propietarios y permisos contra esa base
 supabase/tests/local-db.sh stop
 cd frontend && npm test && npm run build && npm run test:life && npm run test:visual
@@ -53,7 +54,7 @@ VISUAL_SHARD=1/3 node tests/panel-visual.mjs   # reparte las pruebas visuales en
 | G1 Gmail opcional | parcial (consulta por asunto) | verificado localmente; bloqueado por acceso externo (probar con el buzón real) | `email-extraction.ts`, `email-import.ts`, `EmailImportPanel.tsx` |
 | G2 Memoria y aprendizaje | parcial (memoria escrita a mano) | verificado localmente | `patterns.ts`, `pattern-changes.ts`, `PatternsPanel.tsx` |
 | H1 Documentos y vehículo | ausente | verificado localmente | `expiries.ts`, `vehicle.ts`, `DocumentsSection.tsx` |
-| H2 Espacios compartidos | ausente | pendiente | |
+| H2 Espacios compartidos | ausente | verificado localmente, desactivado (`SHARED_SPACES_ENABLED`) | `spaces.ts`, `space-invitations.ts`, `SpacesSection.tsx` |
 
 ## A1 · Hábitos y recordatorios
 
@@ -233,3 +234,22 @@ proveedor, vacaciones, dos cuentas), `weekly-review_test.ts`, `preferences_test.
 - **Supuestos:** un solo coche. No se guardan números de documento ni archivos.
 - **Volver atrás:** restaurar funciones y panel; las tablas pueden quedarse.
 - **Pruebas:** `supabase/tests/documents_test.ts` y `frontend/tests/documents-visual.mjs`.
+
+## H2 · Espacios compartidos, desactivados
+
+- Migración `20261222260000_shared_spaces.sql`: `shared_spaces`, `space_members`, `space_invitations`, `space_items`.
+- Sin `SHARED_SPACES_ENABLED=true` en los secretos, el recurso no existe y la sección no sale en el menú.
+- Una cuenta sin panel solo llega a `resource=spaces`. El permiso (crear, cambiar o solo mirar) se consulta en la base en
+  cada petición, así que expulsar corta en el acto las sesiones abiertas y anula los enlaces sin usar.
+- La invitación es un enlace de un solo uso, de 1 a 30 días y anulable. No se envía a nadie; en la base queda su huella.
+  Va detrás de «#», que el navegador no manda al servidor.
+- Quien entra no ve lo anterior salvo que se elija al invitar, y no paga gastos anteriores. Nada del espacio pasa por el
+  chat, Telegram, Groq ni Finanzas.
+- **Supuestos:** los gastos se reparten a partes iguales entre quienes pueden cambiar cosas.
+- **Para activarlo:** la persona invitada necesita una cuenta de Supabase, y el registro abierto es justo lo que está
+  pendiente de cerrar. Lo más seguro es crear su cuenta a mano desde Supabase.
+- **Límite:** lo compartido no entra en la descarga ni en el borrado de datos personales, porque también es de otros. Se borra
+  desde el propio espacio.
+- **Volver atrás:** quitar el secreto.
+- **Pruebas:** `supabase/tests/spaces_test.ts` levanta `panel-api` y prueba propietario, miembro, tercero y expulsado con la
+  sesión abierta; `_shared/spaces_test.ts` y `frontend/tests/spaces-visual.mjs`.

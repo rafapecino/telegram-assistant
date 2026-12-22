@@ -1,11 +1,12 @@
 import { LifePanels, DeliveriesPanel } from './LifePanels';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createClient } from '@supabase/supabase-js';
-import { LayoutDashboard, Wallet, Bell, ShoppingBasket, Cake, Flame, CalendarDays, LogOut, Plus, Trash2, RefreshCw, ArrowUpRight, ArrowDownRight, Menu, X, Check, AlertCircle, Send, Scale, Cigarette, CupSoda, Mic, Square, Brain, CloudSun, AlertTriangle, Settings, Download, ChevronLeft, ChevronRight, Newspaper, Search, TrendingUp, Lightbulb, Tag, FileText, Pencil, Bus, Sunrise, CalendarRange, Clock, ListTodo, PartyPopper, Sparkles, Target, Camera, Car } from 'lucide-react';
+import { LayoutDashboard, Wallet, Bell, ShoppingBasket, Cake, Flame, CalendarDays, LogOut, Plus, Trash2, RefreshCw, ArrowUpRight, ArrowDownRight, Menu, X, Check, AlertCircle, Send, Scale, Cigarette, CupSoda, Mic, Square, Brain, CloudSun, AlertTriangle, Settings, Download, ChevronLeft, ChevronRight, Newspaper, Search, TrendingUp, Lightbulb, Tag, FileText, Pencil, Bus, Sunrise, CalendarRange, Clock, ListTodo, PartyPopper, Sparkles, Target, Camera, Car, Users } from 'lucide-react';
 import { sectionFromSearch, sectionSearch, initialSection, readLastSection, rememberSection, type Section } from './navigation';
 import { madridNow, nextHourInMadrid, periodStart } from './form-time';
 import {DataFreshness,FinanceInsights,NotesPanel,ProposalConfirm,ProposalEditor,UndoTray,useUndoQueue} from './ExperiencePanels';
 import {DayPlanPanel} from './DayPlanPanel';
+import {SpacesSection,invitationInUrl} from './SpacesSection';
 import {DocumentsSection} from './DocumentsSection';
 import {OrdersPanel} from './OrdersPanel';
 import {EmailImportPanel} from './EmailImportPanel';
@@ -35,14 +36,14 @@ const navigation: {id:Section; label:string; icon:typeof LayoutDashboard}[] = [
   {id:'overview',label:'Inicio',icon:LayoutDashboard},{id:'finances',label:'Finanzas',icon:Wallet},{id:'reminders',label:'Recordatorios',icon:Bell},
   {id:'shopping_items',label:'Lista de la compra',icon:ShoppingBasket},{id:'deliveries',label:'Pedidos',icon:ShoppingBasket},
   {id:'birthdays',label:'Cumpleaños',icon:Cake},{id:'habits',label:'Hábitos',icon:Flame},{id:'weight',label:'Peso',icon:Scale},{id:'goals',label:'Objetivos',icon:Target},{id:'calendar',label:'Agenda',icon:CalendarDays},{id:'weather',label:'Tiempo',icon:CloudSun},{id:'news',label:'Noticias',icon:Newspaper},{id:'markets',label:'Mercados',icon:TrendingUp},{id:'prices',label:'Precios',icon:Tag},{id:'transit',label:'Transporte',icon:Bus},
-  {id:'documents',label:'Documentos y coche',icon:Car},{id:'notes',label:'Notas',icon:FileText},{id:'memory',label:'Memoria',icon:Brain},{id:'automations',label:'Automatizaciones',icon:Sparkles},{id:'settings',label:'Ajustes',icon:Settings}
+  {id:'documents',label:'Documentos y coche',icon:Car},{id:'spaces',label:'Compartido',icon:Users},{id:'notes',label:'Notas',icon:FileText},{id:'memory',label:'Memoria',icon:Brain},{id:'automations',label:'Automatizaciones',icon:Sparkles},{id:'settings',label:'Ajustes',icon:Settings}
 ];
 const NAV_GROUPS:{label:string;sections:Section[]}[]=[
   {label:'Mi día',sections:['overview','reminders','calendar','shopping_items','deliveries','birthdays','habits','weight','goals']},
   {label:'Consultas',sections:['finances','weather','news','markets','prices','transit']},
-  {label:'Mi asistente',sections:['automations','documents','notes','memory','settings']}
+  {label:'Mi asistente',sections:['automations','documents','spaces','notes','memory','settings']}
 ];
-const resources = ['expenses','incomes','budgets','reminders','shopping_items','birthdays','habits','habit_checks','weight_entries','calendar','bank_connection','memory','weather','weather_alerts','debt_settlements','bank_balance','home'] as const;
+const resources = ['expenses','incomes','budgets','reminders','shopping_items','birthdays','habits','habit_checks','weight_entries','calendar','bank_connection','memory','weather','weather_alerts','debt_settlements','bank_balance','home','features'] as const;
 const euro = (v:number) => new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'}).format(v);
 const dateTime = (v:string) => new Intl.DateTimeFormat('es-ES',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Madrid'}).format(new Date(v));
 const todayInMadrid = () => new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Madrid'}).format(new Date());
@@ -59,6 +60,7 @@ async function api(resource:string, token:string, method='GET', data?:object, pa
   if (!response.ok) throw Object.assign(new Error(result.error??(response.status===429?'Demasiadas peticiones a la vez. Espera un momento y reintenta.':'No se pudo conectar con el asistente.')),{status:response.status});
   return result;
 }
+const canUseSpaces=(token:string):Promise<boolean>=>api('spaces',token).then(({spaces})=>spaces.length>0||invitationInUrl()!==null).catch(()=>false);
 /** Sin conexión o con un fallo del servidor tiene sentido reintentar; con un dato no válido, no. */
 const isRetryable=(error:unknown)=>{const status=(error as {status?:number}).status;return status===0||(status??0)>=500};
 
@@ -924,9 +926,9 @@ function TodaySummary({data,isLoading,onAdd,answerHabit,goTo}:{data:Record<strin
 }
 
 export function App(){
-  const [token,setToken]=useState(''),[authReady,setAuthReady]=useState(false);
+  const [token,setToken]=useState(''),[authReady,setAuthReady]=useState(false),[isGuest,setIsGuest]=useState(false);
   const panelApi=useCallback((resource:string,method='GET',payload?:object,params?:Record<string,string>)=>api(resource,token,method,payload,params),[token]);
-  const [section,updateSection]=useState<Section>(()=>initialSection(window.location.search,readLastSection())),[mobileOpen,setMobileOpen]=useState(false);
+  const [section,updateSection]=useState<Section>(()=>invitationInUrl()?'spaces':initialSection(window.location.search,readLastSection())),[mobileOpen,setMobileOpen]=useState(false);
   const contentRef=useRef<HTMLElement>(null),sidebarNavRef=useRef<HTMLElement>(null);
   const setSection=useCallback((target:Section)=>{
     if(sectionFromSearch(window.location.search)!==target){
@@ -940,7 +942,7 @@ export function App(){
   const [data,setData]=useState<Record<string,any>>({}),[loading,setLoading]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
   const [refreshProblem,setRefreshProblem]=useState(false),[updatedAt,setUpdatedAt]=useState<number|null>(null),requestSequence=useRef(0),refreshLatest=useRef<()=>Promise<void>>(async()=>{});
   const removalQueue=useUndoQueue(setError);
-  useEffect(()=>{if(!token){removalQueue.clear();setData({});setUpdatedAt(null)}},[token,removalQueue.clear]);
+  useEffect(()=>{if(!token){setIsGuest(false);removalQueue.clear();setData({});setUpdatedAt(null)}},[token,removalQueue.clear]);
   const [greetingNow,setGreetingNow]=useState(()=>new Date());
   useEffect(()=>{const update=()=>setGreetingNow(new Date());const timer=setInterval(update,60_000);window.addEventListener('focus',update);return()=>{clearInterval(timer);window.removeEventListener('focus',update)}},[]);
   const [period,setPeriod]=useState(30),[funnyLine,setFunnyLine]=useState('');
@@ -949,7 +951,7 @@ export function App(){
   useEffect(()=>{
     rememberSection(section);
     if(!new URLSearchParams(window.location.search).has('section')){
-      window.history.replaceState(null,'',`${window.location.pathname}${sectionSearch(window.location.search,section)}`);
+      window.history.replaceState(null,'',`${window.location.pathname}${sectionSearch(window.location.search,section)}${window.location.hash}`);
     }
   },[section]);
   useEffect(()=>{const previous=window.history.scrollRestoration;window.history.scrollRestoration='manual';return ()=>{window.history.scrollRestoration=previous}},[]);
@@ -977,12 +979,16 @@ export function App(){
         else if(resource==='calendar')next.calendar={connected:true,events:[],problem:part?.error??'No se pudo consultar el calendario.'};
         // Con el servidor aún sin actualizar, el recurso no llega: el Inicio sale como antes.
         else if(resource==='home')next.home=part?{items:[],hiddenCount:0,tasks:[],hasFailures:true}:undefined;
+        // Sin saber qué funciones hay, las opcionales se quedan ocultas.
+        else if(resource==='features')next.features={};
         else failures.push(part?.error??'Sin respuesta.')});
     }catch(e){failures.push(e instanceof Error?e.message:'No se pudo conectar con el asistente.');const status=(e as {status?:number}).status;isAuthProblem=status===401||status===403;isPending=status===403}
     if(sequence!==requestSequence.current)return;
     setData(previous=>({...previous,...next}));setLoading(false);setRefreshProblem(failures.length>0);if(!failures.length)setUpdatedAt(Date.now());
     if(failures.length){
       setError(`No se ha podido cargar todo el panel: ${[...new Set(failures)].join(' · ')}`);setRetry(()=>()=>void refresh(t));
+      // Sin panel propio, pero dentro de un espacio compartido o con una invitación: solo se enseña eso.
+      if(isPending&&await canUseSpaces(t)){setError('');setIsGuest(true);return}
       if(isAuthProblem){
         void supabase.auth.signOut();setToken('');
         setError(isPending?'Cuenta creada, pendiente de autorización. Avísanos con tu correo para activar el acceso.':'Tu sesión ha caducado. Entra de nuevo.');
@@ -1021,9 +1027,10 @@ export function App(){
   const current=navigation.find(n=>n.id===section)!;
   if(!authReady)return <div className="login-screen"><div className="login-card">Cargando acceso…</div></div>;
   if(!token)return <LoginScreen error={error} setError={setError}/>;
-  return <div className="shell"><a className="skip-link" href="#main-content" onClick={e=>{e.preventDefault();contentRef.current?.focus();contentRef.current?.scrollIntoView()}}>Saltar al contenido</a><aside className={`sidebar ${mobileOpen?'open':''}`}><div className="sidebar-top"><div className="identity"><img src={chatbotLogo} alt="Mi asistente"/><small>PANEL PERSONAL</small></div><button className="mobile-close icon-button" aria-label="Cerrar menú" onClick={()=>setMobileOpen(false)}><X/></button></div><nav ref={sidebarNavRef} aria-label="Navegación principal">{NAV_GROUPS.map(group=><div className="nav-group" key={group.label}><p className="nav-group-label">{group.label}</p>{group.sections.map(id=>{const {label,icon:Icon}=navigation.find(n=>n.id===id)!;return <a key={id} href={sectionSearch(window.location.search,id)} className={section===id?'nav-item active':'nav-item'} aria-current={section===id?'page':undefined} onClick={e=>{if(e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();setSection(id)}}><Icon size={19} strokeWidth={1.8} aria-hidden="true"/>{label}</a>})}</div>)}</nav><div className="sidebar-bottom"><div className="sidebar-note"><span className="status-dot"/>Conectado a tu asistente</div><button className="nav-item logout" onClick={logout}><LogOut size={18}/> Cerrar sesión</button></div></aside>{mobileOpen&&<div className="backdrop" onClick={()=>setMobileOpen(false)}/>}
+  if(isGuest)return <main className="guest-content"><h1>Compartido</h1><SpacesSection api={panelApi}/><button className="secondary" onClick={()=>void supabase.auth.signOut()}>Cerrar sesión</button></main>;
+  return <div className="shell"><a className="skip-link" href="#main-content" onClick={e=>{e.preventDefault();contentRef.current?.focus();contentRef.current?.scrollIntoView()}}>Saltar al contenido</a><aside className={`sidebar ${mobileOpen?'open':''}`}><div className="sidebar-top"><div className="identity"><img src={chatbotLogo} alt="Mi asistente"/><small>PANEL PERSONAL</small></div><button className="mobile-close icon-button" aria-label="Cerrar menú" onClick={()=>setMobileOpen(false)}><X/></button></div><nav ref={sidebarNavRef} aria-label="Navegación principal">{NAV_GROUPS.map(group=><div className="nav-group" key={group.label}><p className="nav-group-label">{group.label}</p>{group.sections.filter(id=>id!=='spaces'||data.features?.shared_spaces).map(id=>{const {label,icon:Icon}=navigation.find(n=>n.id===id)!;return <a key={id} href={sectionSearch(window.location.search,id)} className={section===id?'nav-item active':'nav-item'} aria-current={section===id?'page':undefined} onClick={e=>{if(e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();setSection(id)}}><Icon size={19} strokeWidth={1.8} aria-hidden="true"/>{label}</a>})}</div>)}</nav><div className="sidebar-bottom"><div className="sidebar-note"><span className="status-dot"/>Conectado a tu asistente</div><button className="nav-item logout" onClick={logout}><LogOut size={18}/> Cerrar sesión</button></div></aside>{mobileOpen&&<div className="backdrop" onClick={()=>setMobileOpen(false)}/>}
   <div className="workspace"><SkyBackground now={greetingNow}/><header className="topbar"><button className="mobile-menu icon-button" aria-label="Abrir menú" aria-expanded={mobileOpen} onClick={()=>setMobileOpen(true)}><Menu/></button><div className="breadcrumbs"><span className="crumb-root">Mi espacio <span>/</span> </span><strong>{current.label}</strong></div><button className="icon-button search-button" onClick={()=>setIsSearching(true)} aria-label="Buscar (atajos: / o Ctrl+K)" title="Buscar · / o Ctrl+K"><Search size={19}/></button><button className="primary add-button" onClick={()=>setAddType('reminder')}><Plus size={17}/> Añadir…</button><button className="refresh icon-button" onClick={()=>void refresh()} disabled={loading} aria-label="Actualizar datos"><RefreshCw size={18} className={loading?'spin':''}/></button></header>
-  <main id="main-content" ref={contentRef} tabIndex={-1} className={`content ${section==='overview'?'overview-content':''}`}><div className="page-heading"><div><div className="eyebrow">PANEL PERSONAL</div><h1>{section==='overview'?contextualGreeting(rows('birthdays'),greetingNow,funnyLine):current.label}</h1>{section!=='overview'&&<p>{section==='documents'?'Lo que caduca y lo que te cuesta el coche.':section==='deliveries'?'Lo que has pedido y los avisos de envío de tus correos.':section==='notes'?'Ideas, enlaces y detalles para tener a mano.':section==='memory'?'Lo que tu asistente sabe de ti. Lo usa para hablarte con gracia.':section==='finances'?'Tus ingresos, gastos y límites en un mismo lugar.':section==='weather'?'Previsión de los próximos 7 días y avisos de AEMET.':section==='goals'?'Ahorro, peso y hábitos, con su progreso y su plazo.':section==='automations'?'De qué te aviso, cuándo y por dónde. Tú decides cada cosa.':section==='settings'?'Cuentas conectadas, permisos y tus datos.':section==='news'?'La IA y la tecnología primero, y el resto de temas a un toque.':section==='markets'?'Nasdaq, criptomonedas y divisas. Tú eliges qué seguir.':section==='prices'?'Compara precios en tiendas españolas y vigila los que quieras.':section==='transit'?'El 627 y el N907 en tus paradas: próximos buses y horarios.':'Organiza y consulta tus cosas sin salir del panel.'}</p>}</div><span className="today">{capitalizeFirst(new Intl.DateTimeFormat('es-ES',{dateStyle:'full',timeZone:'Europe/Madrid'}).format(new Date()))}</span></div>
+  <main id="main-content" ref={contentRef} tabIndex={-1} className={`content ${section==='overview'?'overview-content':''}`}><div className="page-heading"><div><div className="eyebrow">PANEL PERSONAL</div><h1>{section==='overview'?contextualGreeting(rows('birthdays'),greetingNow,funnyLine):current.label}</h1>{section!=='overview'&&<p>{section==='spaces'?'Compras, tareas y gastos con otras personas.':section==='documents'?'Lo que caduca y lo que te cuesta el coche.':section==='deliveries'?'Lo que has pedido y los avisos de envío de tus correos.':section==='notes'?'Ideas, enlaces y detalles para tener a mano.':section==='memory'?'Lo que tu asistente sabe de ti. Lo usa para hablarte con gracia.':section==='finances'?'Tus ingresos, gastos y límites en un mismo lugar.':section==='weather'?'Previsión de los próximos 7 días y avisos de AEMET.':section==='goals'?'Ahorro, peso y hábitos, con su progreso y su plazo.':section==='automations'?'De qué te aviso, cuándo y por dónde. Tú decides cada cosa.':section==='settings'?'Cuentas conectadas, permisos y tus datos.':section==='news'?'La IA y la tecnología primero, y el resto de temas a un toque.':section==='markets'?'Nasdaq, criptomonedas y divisas. Tú eliges qué seguir.':section==='prices'?'Compara precios en tiendas españolas y vigila los que quieras.':section==='transit'?'El 627 y el N907 en tus paradas: próximos buses y horarios.':'Organiza y consulta tus cosas sin salir del panel.'}</p>}</div><span className="today">{capitalizeFirst(new Intl.DateTimeFormat('es-ES',{dateStyle:'full',timeZone:'Europe/Madrid'}).format(new Date()))}</span></div>
   {error&&<div className="alert" role="alert"><AlertCircle size={18}/><span>{error}</span>{retry&&<button className="retry" onClick={retry}>Reintentar</button>}<button onClick={()=>{setError('');setRetry(null)}} aria-label="Cerrar error"><X size={16}/></button></div>}{notice&&<div className="notice" role="status"><Check size={17}/>{notice}</div>}
   <DataFreshness updatedAt={updatedAt} loading={loading} problem={refreshProblem} onRefresh={()=>void refresh()}/>
   {section==='overview'&&<div className="overview-layout"><AttentionCard home={data.home} resolve={resolveAttention} goTo={setSection}/><AssistantChat token={token} onChange={()=>refresh()}/>
@@ -1076,6 +1083,7 @@ export function App(){
   {section==='goals'&&<GoalsSection api={panelApi} habits={rows('habits').map(h=>({id:h.id,name:h.name}))} goToBudgets={()=>setSection('finances')}/>}
   {section==='automations'&&<><RulesPanel api={panelApi}/><AutomationsSection api={panelApi}/></>}
   {section==='settings'&&<><Card title="Preferencias del día a día"><LifePanels api={panelApi} view="settings"/></Card><SettingsSection token={token} onChange={()=>refresh()}/></>}
+  {section==='spaces'&&(data.features?.shared_spaces?<SpacesSection api={panelApi}/>:<Card title="Espacios compartidos"><Empty>Esta función está desactivada.</Empty></Card>)}
   {section==='documents'&&<DocumentsSection api={panelApi} today={todayInMadrid()}/>}
   {section==='memory'&&<MemorySection content={String(data.memory?.content??'')} save={content=>action('memory','POST',{content},undefined,'Memoria guardada.')}/>}
   {section==='memory'&&<PatternsPanel api={panelApi}/>}

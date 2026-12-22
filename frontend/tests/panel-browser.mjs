@@ -20,7 +20,7 @@ export const DATA = {
   weight_entries: [{id: 1, date: '2026-12-03', kg: '80.5'}],
   calendar: {connected: true, events: [{title: 'Reunión inventada', start: `${TODAY}T10:00:00Z`, date: TODAY}]},
   bank_connection: {connected: true}, weather: [{place: 'Madrid', days: [{date: TODAY, code: 1, min: 2, max: 12, description: 'Despejado'}]}],
-  weather_alerts: [], debt_settlements: [], bank_balance: null,
+  weather_alerts: [], debt_settlements: [], bank_balance: null, features: {shared_spaces: false},
 };
 
 // Lo que piden las secciones al abrirse, con la forma que espera cada una.
