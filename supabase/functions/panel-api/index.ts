@@ -3,6 +3,7 @@ import { loadAutomations } from "../_shared/automations.ts";
 import { buildContext, loadHome, resolveAttention } from "../_shared/home.ts";
 import { MODULE_READS, MODULE_WRITES } from "../_shared/panel-modules.ts";
 import { loadPreferences, parsePreferences, savePreferences } from "../_shared/preferences.ts";
+import { tickShoppingItem } from "../_shared/shopping.ts";
 import { buildWeeklyReview, formatWeeklyReview } from "../_shared/weekly-review.ts";
 import { loadFinanceInsightExpenses, loadMovementsSince } from '../_shared/finance-insights.ts';
 import { preparePanelDraft } from '../_shared/panel-drafts.ts';
@@ -356,6 +357,8 @@ Deno.serve(async (request) => {
         return json({ ok: true, deleted }, 200, cors);
       } else if (resource === "chat_messages") {
         await clearChatMessages(db);
+      } else if (resource === "shopping_items" && url.searchParams.get("bought") === "1") {
+        await tickShoppingItem(db, validId(url.searchParams.get("id")), { ownerId: user.id, today });
       } else if (editable.has(resource)) {
         const id = validId(url.searchParams.get("id")); const { error } = await db.from(resource).delete().eq("id", id); if (error) throw error;
       } else return json({ error: "Recurso no encontrado." }, 404, cors);

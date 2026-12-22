@@ -6,6 +6,7 @@ import { loadDayPlan, writeTravelPlace } from "./day-plan.ts";
 import type { Input } from "./fields.ts";
 import { loadGoals, writeGoal } from "./goals.ts";
 import { loadMoneyPlan, writePlanned, writeReserve } from "./money-plan.ts";
+import { loadOrders, writeOrder } from "./orders.ts";
 import { draftRule } from "./rule-drafts.ts";
 import { loadRules, writeRule } from "./rule-evaluation.ts";
 import { loadSubscriptions, writeSubscription } from "./subscriptions.ts";
@@ -20,6 +21,7 @@ export const MODULE_READS: Record<string, Read> = {
   subscriptions: (context) => loadSubscriptions(context),
   goals: (context) => loadGoals(context),
   rules: (context) => loadRules(context),
+  orders: (context) => loadOrders(context),
   day_plan: (context, params) => loadDayPlan(context, params.get("date")),
 };
 
@@ -31,5 +33,6 @@ export const MODULE_WRITES: Record<string, Write> = {
   rules: writeRule,
   rule_draft: draftRule,
   travel_places: writeTravelPlace,
+  orders: writeOrder,
   capture_result: resolveCapture,
 };

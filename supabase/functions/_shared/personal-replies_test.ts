@@ -68,9 +68,13 @@ Deno.test("las intenciones de otras funcionalidades no las responde", async () =
 });
 
 Deno.test("tachar una cosa la borra y vuelve a enseñar la lista", async () => {
-  const { db, queries } = fakeDb((query) => query[1].startsWith("select(") ? { data: [] } : {});
-  const result = await applyPersonalButton(db, "shop:done:4");
-  assertEquals(queries[0], ['from("shopping_items")', "delete()", 'eq("id", 4)']);
+  const { db, queries } = fakeDb((query) => {
+    if (query[0] === 'from("panel_users")') return { data: [{ user_id: "dueño" }] };
+    return { data: query[1] === "delete()" ? [{ text: "Leche" }] : [] };
+  });
+  const result = await applyPersonalButton(db, "shop:done:4", NOW);
+  assertEquals(queries[1], ['from("shopping_items")', "delete()", 'eq("id", 4)', 'select("text")']);
+  assertEquals(queries[2][0], 'from("shopping_history")');
   assertEquals(result, { message: { text: "La lista de la compra está vacía." }, toast: "Tachado" });
 });
 

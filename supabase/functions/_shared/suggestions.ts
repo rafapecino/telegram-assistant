@@ -1,8 +1,9 @@
 // Estado de cada sugerencia y lo que se puede hacer con ella desde Telegram o desde el panel.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.117.3";
 import type { Candidate, CandidateAction } from "./candidates.ts";
+import { euros } from "./expenses.ts";
 import { answerHabitQuestion, closeHabitQuestion, describeAnswer, isQuestionOpen, listHabits } from "./habits.ts";
-import { madridClock } from "./madrid-time.ts";
+import { describeDate, madridClock } from "./madrid-time.ts";
 import { loadPreferences, nextAudibleTime } from "./preferences.ts";
 import { addShoppingItems } from "./shopping.ts";
 import { type BotReply, editTelegramMessage, type TelegramButton } from "./telegram.ts";
@@ -68,6 +69,7 @@ export async function findSuggestion(
 /** Hace lo que la sugerencia propone. Devuelve cómo contarlo. */
 async function runAction(
   db: SupabaseClient,
+  ownerId: string,
   action: CandidateAction | null,
   isNegative: boolean,
   now: Date,
@@ -81,6 +83,13 @@ async function runAction(
     const { error } = await db.from("tasks").insert({ text: action.text, scheduled_on: action.scheduled_on });
     if (error) throw new Error(`No se pudo crear la tarea: ${error.message}`);
     return `Tarea creada: «${action.text}».`;
+  }
+  if (action?.type === "plan_expense") {
+    const { text, amount, planned_on } = action;
+    const { error } = await db.from("planned_movements")
+      .insert({ owner_id: ownerId, direction: "out", description: text, amount, planned_on });
+    if (error) throw new Error(`No se pudo guardar la previsión: ${error.message}`);
+    return `Previsto: ${euros.format(amount)} para «${text}», el ${describeDate(planned_on)}.`;
   }
   if (action?.type === "add_shopping") {
     await addShoppingItems(db, action.items);
@@ -157,7 +166,7 @@ export async function resolveSuggestion(
   try {
     if (resolution === "mute") await muteSeries(db, ownerId, suggestion.series);
     if (resolution === "done" || resolution === "no") {
-      text = await runAction(db, suggestion.action, resolution === "no", now) ?? text;
+      text = await runAction(db, ownerId, suggestion.action, resolution === "no", now) ?? text;
     }
   } catch (actionError) {
     const { status, snoozed_until } = suggestion;

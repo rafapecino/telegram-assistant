@@ -74,10 +74,28 @@ export async function clearShoppingList(db: SupabaseClient): Promise<number> {
   return data.length;
 }
 
-/** Tacha (borra) una cosa de la lista al pulsar su botón. */
-export async function tickShoppingItem(db: SupabaseClient, itemId: number): Promise<void> {
-  const { error } = await db.from("shopping_items").delete().eq("id", itemId);
+/** Tacha (borra) una cosa de la lista y apunta que se ha comprado, para saber cada cuánto se repone. */
+export async function tickShoppingItem(
+  db: SupabaseClient,
+  itemId: number,
+  purchase: { ownerId: string; today: string },
+): Promise<void> {
+  const { data, error } = await db.from("shopping_items").delete().eq("id", itemId).select("text");
   if (error) throw new Error(`No se pudo tachar de la lista de la compra: ${error.message}`);
+  await recordPurchases(db, data.map((item) => item.text), purchase);
+}
+
+async function recordPurchases(
+  db: SupabaseClient,
+  items: string[],
+  { ownerId, today }: { ownerId: string; today: string },
+): Promise<void> {
+  if (!items.length) return;
+  const { error } = await db.from("shopping_history").upsert(
+    items.map((item) => ({ owner_id: ownerId, item, item_key: comparable(item), bought_on: today })),
+    { onConflict: "owner_id,item_key,bought_on", ignoreDuplicates: true },
+  );
+  if (error) throw new Error(`No se pudo apuntar la compra: ${error.message}`);
 }
 
 /** La lista con un botón por cosa: al pulsarlo se tacha. `intro` va delante, por ejemplo "Añadido: leche.". */

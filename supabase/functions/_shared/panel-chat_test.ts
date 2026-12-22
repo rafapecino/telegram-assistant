@@ -48,19 +48,23 @@ Deno.test("un atajo responde sin llamar a Groq y queda en la conversación con s
   ]);
 });
 
+const withOwner = (query: string[]) => ({
+  data: query[0] === 'from("panel_users")' ? [{ user_id: "dueño" }] : [],
+});
+
 Deno.test("los botones de las respuestas funcionan también en el panel", async () => {
-  const { db, queries } = fakeDb(() => ({ data: [] }));
+  const { db, queries } = fakeDb(withOwner);
   assertEquals(await replyToChat(db, parseChatInput({ button: "shop:done:4" }), NOW), {
     text: "La lista de la compra está vacía.",
   });
-  assertEquals(queries[0], ['from("shopping_items")', "delete()", 'eq("id", 4)']);
+  assertEquals(queries[1], ['from("shopping_items")', "delete()", 'eq("id", 4)', 'select("text")']);
   assertEquals(await replyToChat(db, parseChatInput({ button: "reminder:done:1" }), NOW), {
     text: "Este botón ya no funciona.",
   });
 });
 
 Deno.test("al pulsar un botón, el mensaje guardado que lo tenía cambia igual que en pantalla", async () => {
-  const { db, queries } = fakeDb(() => ({ data: [] }));
+  const { db, queries } = fakeDb(withOwner);
   assertEquals(await replyToChat(db, parseChatInput({ button: "shop:done:4" }), NOW), {
     text: "La lista de la compra está vacía.",
   });

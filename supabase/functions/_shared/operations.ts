@@ -9,6 +9,7 @@ import {
   describeCreatedEvent,
 } from "./calendar.ts";
 import { check, type Context } from "./candidates.ts";
+import { readCommitment } from "./commitments.ts";
 import { findSimilarExpense } from "./documents.ts";
 import { UserFacingError } from "./errors.ts";
 import { euros } from "./expenses.ts";
@@ -56,8 +57,8 @@ export interface Operation {
 /** Una operación entendida y validada: `run` la ejecuta una sola vez aunque se repita la llamada. */
 interface Prepared {
   summary: string;
-  /** Se enseña y espera a que se confirme. */
-  needsConfirmation?: boolean;
+  /** Con esto se enseña y espera a que se confirme, en vez de hacerse sin más. */
+  propose?: () => Promise<string>;
   run: (operationId: string) => Promise<{ summary?: string; previous?: Payload } | void>;
 }
 
@@ -70,6 +71,7 @@ const TRACES: Record<string, { table: string; column: string; value: (id: string
   debts: { table: "debts", column: "operation_id", value: (id) => id },
   note: { table: "notes", column: "operation_id", value: (id) => id },
   rule: { table: "rules", column: "operation_id", value: (id) => id },
+  commitment: { table: "tasks", column: "operation_id", value: (id) => id },
   shopping: { table: "shopping_items", column: "operation_id", value: (id) => id },
 };
 
@@ -137,8 +139,17 @@ async function prepareRule(context: Context, payload: Payload): Promise<Prepared
   const rule = await readRule(context, payload);
   return {
     summary: `Automatización: ${describeRule(rule)}`,
-    needsConfirmation: true,
+    propose: () => describePreview(context, rule),
     run: async (id) => void await createRule(context, rule, id),
+  };
+}
+
+function prepareCommitment({ db, today }: Context, payload: Payload): Prepared {
+  const { text, date, description } = readCommitment(payload, today);
+  return {
+    summary: `Tarea: ${description}`,
+    propose: () => Promise.resolve(description),
+    run: async (id) => void await lifeWrite(db, "tasks", { text, scheduled_on: date }, today, id),
   };
 }
 
@@ -175,6 +186,8 @@ async function prepare(context: Context, payload: Payload): Promise<Prepared | n
       return { summary: `Nota: «${intent.text}».`, run: (id) => saveNote(db, intent.text, id) };
     case "weight_save":
       return { summary: `Peso: ${intent.kg} kg.`, run: () => replaceWeight(db, intent.date, intent.kg) };
+    case "commitment":
+      return prepareCommitment(context, payload);
     case "rule_create":
       return await prepareRule(context, payload);
     case "calendar_create":
@@ -206,9 +219,8 @@ async function plan(
 ): Promise<Pick<Operation, "status" | "summary" | "asked_at">> {
   try {
     const prepared = await prepare(context, payload);
-    if (prepared?.needsConfirmation) {
-      const summary = await describePreview(context, await readRule(context, payload));
-      return { status: "proposed", summary: summary.slice(0, SUMMARY_LENGTH), asked_at: null };
+    if (prepared?.propose) {
+      return { status: "proposed", summary: (await prepared.propose()).slice(0, SUMMARY_LENGTH), asked_at: null };
     }
     if (prepared) return { status: "running", summary: prepared.summary.slice(0, SUMMARY_LENGTH), asked_at: null };
     const said = typeof payload.said === "string" ? `«${payload.said.slice(0, 200)}»` : "Lo otro";
@@ -311,18 +323,24 @@ const ACTIONS: Record<Status, [Action, string][]> = {
   proposed: [["confirm", "Guardar"], ["edit", "Corregir"], ["discard", "Descartar"]],
   discarded: [],
 };
+/** Lo que siempre se pregunta antes, aunque no venga de un documento. */
+const PROPOSALS: Record<string, { question: string; confirm: string }> = {
+  rule: { question: "⚙️ ¿La activo?", confirm: "Activar" },
+  commitment: { question: "🤝 ¿Te lo apunto como tarea?", confirm: "Apuntar" },
+};
 const CARD_NOTE = "Si lo pagaste con tarjeta, el banco también lo traerá: deshaz el gasto para no contarlo dos veces.";
 
 function formatBatch(operations: Operation[], footer = ""): BotReply {
   const isSingle = operations.length === 1;
-  const isProposedRule = ({ status, payload }: Operation) => status === "proposed" && payload.intent === "rule";
+  const proposalOf = ({ status, payload }: Operation) =>
+    status === "proposed" ? PROPOSALS[String(payload.intent)] : undefined;
   const lines = operations.map((operation, index) => {
-    const mark = isProposedRule(operation) ? "⚙️ ¿La activo?" : MARKS[operation.status];
+    const mark = proposalOf(operation)?.question ?? MARKS[operation.status];
     return `${isSingle ? "" : `${index + 1}. `}${mark} ${operation.summary}`;
   });
   const buttons = operations.map((operation, index) =>
     ACTIONS[operation.status].map(([action, name]): TelegramButton => {
-      const label = action === "confirm" && isProposedRule(operation) ? "Activar" : name;
+      const label = action === "confirm" ? proposalOf(operation)?.confirm ?? name : name;
       return { text: isSingle ? label : `${label} ${index + 1}`, callback_data: `op:${action}:${operation.id}` };
     })
   ).filter((row) => row.length > 0);
@@ -421,7 +439,8 @@ async function confirmButton(context: Context, operation: Operation): Promise<st
   }
 }
 
-const needsConfirmation = ({ file_hash, payload }: Operation) => file_hash !== null || payload.intent === "rule";
+const needsConfirmation = ({ file_hash, payload }: Operation) =>
+  file_hash !== null || Object.hasOwn(PROPOSALS, String(payload.intent));
 
 /** Guarda lo que esperaba confirmación, con los cambios hechos en el panel si los hay. */
 export async function confirmOperation(

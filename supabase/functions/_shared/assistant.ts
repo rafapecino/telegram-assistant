@@ -2,6 +2,7 @@ import { replyToLife } from "./life.ts";
 // Responde a un mensaje escrito con lenguaje natural. Lo usan el bot de Telegram y el chat del panel.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.117.3";
 import { findBalance, formatBalance } from "./balance.ts";
+import { wasRejected } from "./commitments.ts";
 import {
   budgetName,
   deleteBudget,
@@ -12,10 +13,12 @@ import {
 } from "./budgets.ts";
 import { formatExpenseReport, searchExpenses, withTopicFromText } from "./expense-queries.ts";
 import { askGroqForJson } from "./groq.ts";
+import { buildContext } from "./home.ts";
 import { describeSavedManualExpense, saveManualExpense } from "./manual-expenses.ts";
 import { loadMemory, memoryContext, nicknameGuide, parseMemorySuggestion, suggestMemory } from "./memory.ts";
 import { type ConversationTurn, interpretMessage, type MessageIntent, withConversation } from "./message-intent.ts";
 import { answerOpenOperation, recordOperations } from "./operations.ts";
+import { loadOwnerId } from "./owner.ts";
 import { askForReminderDate, completePendingReminder } from "./pending-reminder.ts";
 import { replyToPersonalIntent } from "./personal-replies.ts";
 import { withPersonalTone } from "./personal-tone.ts";
@@ -45,6 +48,7 @@ const CAPABILITIES = [
   "modos trabajo, fin de semana y vacaciones, que ajustan sus sugerencias, y pausarlas",
   "calcular cuánto dinero queda disponible hasta una fecha y simular una compra, con cobros, pagos, reservas y suscripciones",
   "objetivos de ahorro, peso y hábitos",
+  "pedidos con su cargo, plazo de devolución y reembolso",
   "plan del día con la hora a la que salir a cada cita",
   "automatizaciones que avisan cuando se cumple una condición de gasto, lluvia, ingreso, hábito, transporte o precio",
   "un repaso de la semana los domingos a las 19:00, o cuando se pida con /repaso",
@@ -143,6 +147,10 @@ async function replyToIntent(
     }
     case "entry":
       return recordOperations(db, [intent.raw], now);
+    case "commitment":
+      return await wasRejected(buildContext(db, await loadOwnerId(db), now), intent.raw.text)
+        ? "Entendido. No te lo apunto, como me dijiste."
+        : recordOperations(db, [intent.raw], now);
     case "rule_create":
       return recordOperations(db, [intent.raw], now);
     case "multiple":

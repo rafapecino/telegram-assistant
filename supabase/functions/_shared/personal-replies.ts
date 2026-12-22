@@ -78,6 +78,7 @@ import {
   tickShoppingItem,
 } from "./shopping.ts";
 import { replyToDayPlan } from "./day-plan.ts";
+import { replyToOrder } from "./orders.ts";
 import { replyToRuleList } from "./rules.ts";
 import { applySuggestionButton, parseSuggestionButton } from "./suggestions.ts";
 import type { BotReply } from "./telegram.ts";
@@ -259,6 +260,10 @@ export async function replyToPersonalIntent(
     const context = buildContext(db, await loadOwnerId(db), now);
     return await explaining(async () => ({ text: await replyToDayPlan(context, intent) }));
   }
+  if (intent.kind === "order") {
+    const context = buildContext(db, await loadOwnerId(db), now);
+    return await explaining(async () => ({ text: await replyToOrder(context, intent) }));
+  }
   if (intent.kind === "rule_list") {
     return { text: await replyToRuleList(buildContext(db, await loadOwnerId(db), now)) };
   }
@@ -298,7 +303,8 @@ export async function applyPersonalButton(
 ): Promise<ButtonResult | null> {
   const shoppingItemId = parseShoppingButton(data);
   if (shoppingItemId !== null) {
-    await tickShoppingItem(db, shoppingItemId);
+    const purchase = { ownerId: await loadOwnerId(db), today: madridClock(now).localDate };
+    await tickShoppingItem(db, shoppingItemId, purchase);
     return { message: shoppingListReply(await listShoppingItems(db)), toast: "Tachado" };
   }
   const habitButton = parseHabitButton(data);

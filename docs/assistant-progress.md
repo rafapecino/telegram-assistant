@@ -49,7 +49,7 @@ VISUAL_SHARD=1/3 node tests/panel-visual.mjs   # reparte las pruebas visuales en
 | D2 Fotos y documentos | ausente | verificado localmente, lector real desactivado | `documents.ts`, `captures.ts`, `DocumentCapture.tsx` |
 | E1 Reglas | ausente | verificado localmente | `rules.ts`, `rule-evaluation.ts`, `rule-drafts.ts`, `RulesPanel.tsx` |
 | F1 Plan diario | parcial (resumen de la mañana) | verificado localmente | `day-plan.ts`, `DayPlanPanel.tsx` |
-| F2 Compras y compromisos | ausente | pendiente | |
+| F2 Compras y compromisos | parcial (avisos de Gmail) | verificado localmente | `orders.ts`, `crossed-notices.ts`, `commitments.ts`, `OrdersPanel.tsx` |
 | G1 Gmail | parcial (avisos de envío, solo metadatos) | pendiente | |
 | G2 Memoria | parcial (memoria declarada) | pendiente | |
 | H1 Documentación y vehículo | ausente | pendiente | |
@@ -185,3 +185,17 @@ proveedor, vacaciones, dos cuentas), `weekly-review_test.ts`, `preferences_test.
   proveedor de rutas, casi siempre de pago. La lluvia se enseña, no cambia la hora.
 - **Volver atrás:** restaurar funciones y panel; la tabla y la columna pueden quedarse.
 - **Pruebas:** `supabase/tests/day_plan_test.ts` y `frontend/tests/plan-visual.mjs`.
+
+## F2 · Compras, cruces de datos y compromisos
+
+- Migración `20261222230000_orders.sql`: `orders`, `shopping_history` e `interests` en `assistant_preferences`.
+- Un pedido nunca crea un gasto: se une al cargo del banco si coinciden comercio e importe y no hay dudas entre varios. La
+  devolución se cierra sola cuando llega el ingreso igual, o a mano.
+- Avisos opcionales nuevos, todos apagados: fin del plazo de devolución (solo si se conoce) y reembolso que tarda 14 días,
+  reposición (tres compras o más, intervalo mediano), cumpleaños con lo gastado el año anterior, un titular al día con un
+  interés declarado, y peso con hábitos una vez al mes, sin decir que uno cause el otro.
+- Un compromiso contado de pasada se propone como tarea. Rechazado, el mismo no se vuelve a proponer en 90 días.
+- **Supuestos:** «comprado» es tachar de la lista (en el panel, el botón de marcar; el de la papelera no cuenta). El gasto en
+  regalos se reconoce por el concepto («regalo» o el nombre). Los intereses se comparan en el servidor, sin mandarlos fuera.
+- **Volver atrás:** restaurar funciones y panel; tablas y columna pueden quedarse. Los gastos no se tocan.
+- **Pruebas:** `supabase/tests/orders_test.ts` y `frontend/tests/orders-visual.mjs`.

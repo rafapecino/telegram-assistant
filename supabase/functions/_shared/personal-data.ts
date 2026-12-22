@@ -40,6 +40,8 @@ export const DATA_CATEGORIES: Record<string, DataCategory> = {
   },
   reminders: { label: "Recordatorios", tables: [{ name: "reminders", key: "id" }] },
   shopping: { label: "Lista de la compra", tables: [{ name: "shopping_items", key: "id" }] },
+  orders: { label: "Pedidos y devoluciones", tables: [{ name: "orders", key: "id" }] },
+  shopping_history: { label: "Compras hechas", tables: [{ name: "shopping_history", key: "id" }] },
   notes: { label: "Notas", tables: [{ name: "notes", key: "id" }] },
   birthdays: { label: "Cumpleaños", tables: [{ name: "birthdays", key: "id" }] },
   habits: {

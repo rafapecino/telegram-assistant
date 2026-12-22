@@ -29,6 +29,7 @@ const OTHER_RESOURCES = {
   weekly_review: {text: ''},
   money_plan: {plan: {until: '2026-12-31', balance: null, items: [], income: 0, payments: 0, variable: null, reserves: 0, forecast: null, available: null, budgetLeft: null, purchase: null, notes: []}, planned: [], reserves: []},
   subscriptions: {active: [], cancelled: [], candidates: [], monthlyTotal: 0},
+  orders: [], deliveries: {notices: []},
   day_plan: {date: TODAY, events: [], gaps: [], weather: null, sources: [{name: 'tu calendario', status: 'consultado a las 10:00', isAvailable: true}], places: [], margin: 10},
   rules: {rules: [], options: {categories: [], habits: [], stops: [], watches: []}},
 };

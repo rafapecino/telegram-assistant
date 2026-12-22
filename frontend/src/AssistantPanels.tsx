@@ -41,7 +41,7 @@ export function AttentionCard({home,resolve,goTo}:{home?:HomeData;resolve:(key:s
 }
 
 type Option={id:string;label:string};
-type Preferences={channel:string;quiet_from:string;quiet_to:string;max_daily_suggestions:number;topics:string[];muted_series:string[];is_paused:boolean;mode:string;mode_until:string|null;weekly_review:boolean;has_humor:boolean};
+type Preferences={channel:string;quiet_from:string;quiet_to:string;max_daily_suggestions:number;topics:string[];muted_series:string[];is_paused:boolean;mode:string;mode_until:string|null;weekly_review:boolean;has_humor:boolean;interests?:string[]};
 type Automations={preferences:Preferences;topics:Option[];modes:Option[];activeMode:string;dailyLimit:number;isQuietNow:boolean;suggestions:(AttentionItem&{id:number;status:string;snoozed_until:string|null})[];metrics:{days:number;accepted:number;dismissed:number;expired:number;deliveriesSent:number;deliveriesFailed:number;deliveriesUncertain:number;medianMinutesToComplete:number|null}};
 
 export function Panel({title,children}:{title:string;children:ReactNode}){return <section className="card"><div className="card-heading"><h2>{title}</h2></div>{children}</section>}
@@ -91,6 +91,7 @@ function SuggestionSettings({data,isBusy,save}:{data:Automations;isBusy:boolean;
       topics:form.getAll('topics').map(String),channel:String(form.get('channel')),max_daily_suggestions:Number(form.get('max')),
       quiet_from:String(form.get('quiet_from')),quiet_to:String(form.get('quiet_to')),
       mode,mode_until:mode==='normal'?null:String(form.get('mode_until')??'')||null,has_humor:form.get('has_humor')==='on',
+      interests:String(form.get('interests')).split(',').map(name=>name.trim()).filter(Boolean),
     });
   }
   return <Panel title="Sugerencias">
@@ -106,6 +107,7 @@ function SuggestionSettings({data,isBusy,save}:{data:Automations;isBusy:boolean;
         <label>Máximo al día<input name="max" type="number" min={0} max={10} required defaultValue={saved.max_daily_suggestions}/></label>
       </div>
       <div className="form-row"><label>Silencio desde<input name="quiet_from" type="time" required defaultValue={saved.quiet_from}/></label><label>Hasta<input name="quiet_to" type="time" required defaultValue={saved.quiet_to}/></label></div>
+      <label>Intereses para las noticias, separados por comas<input name="interests" maxLength={400} placeholder="Por ejemplo: robótica, Madrid" defaultValue={saved.interests?.join(', ')??''}/></label>
       <label className="checkbox-line"><input type="checkbox" name="has_humor" defaultChecked={saved.has_humor}/>Frases con guasa en el Inicio y en el resumen de la mañana</label>
       <button className="primary" disabled={isBusy}>Guardar ajustes</button>
     </form>

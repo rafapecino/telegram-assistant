@@ -54,6 +54,8 @@ export interface Preferences {
   has_humor: boolean;
   /** Minutos de sobra al calcular a qué hora salir. */
   departure_margin_minutes: number;
+  /** Palabras que hacen interesante un titular. */
+  interests: string[];
 }
 
 export const DEFAULTS: Preferences = {
@@ -69,6 +71,7 @@ export const DEFAULTS: Preferences = {
   weekly_review: true,
   has_humor: true,
   departure_margin_minutes: 10,
+  interests: [],
 };
 const COLUMNS = Object.keys(DEFAULTS).join(",");
 
@@ -99,6 +102,9 @@ const VALIDATORS: Record<string, (value: unknown) => boolean> = {
   weekly_review: isBoolean,
   has_humor: isBoolean,
   departure_margin_minutes: (value) => Number.isInteger(value) && Number(value) >= 0 && Number(value) <= 120,
+  interests: (value) =>
+    Array.isArray(value) && value.length <= 10 &&
+    value.every((name) => typeof name === "string" && name.trim().length >= 2 && name.length <= 40),
 };
 
 /** Solo cambia lo que llega. Lo que no se conoce se rechaza, para no guardar a ciegas lo que mande el navegador. */
