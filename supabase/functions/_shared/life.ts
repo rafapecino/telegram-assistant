@@ -36,7 +36,7 @@ export function parseLifeInput(resource:string,input:Record<string,unknown>,toda
   }
   throw new UserFacingError('Operación no válida.');
 }
-export async function lifeWrite(db:SupabaseClient,resource:string,input:Record<string,unknown>,today:string){
+export async function lifeWrite(db:SupabaseClient,resource:string,input:Record<string,unknown>,today:string,operationId?:string){
   let result;
   if(resource==='task_status'){
     if(typeof input.done!=='boolean')throw new UserFacingError('Estado no válido.');
@@ -48,7 +48,7 @@ export async function lifeWrite(db:SupabaseClient,resource:string,input:Record<s
   }else if(resource==='reconcile_debts')return reconcileDebts(db);
   else {
     const payload=parseLifeInput(resource,input,today);
-    result=resource==='consumption_goals'?await db.from(resource).upsert(payload,{onConflict:'item'}):await db.from(resource).insert(payload);
+    result=resource==='consumption_goals'?await db.from(resource).upsert(payload,{onConflict:'item'}):await db.from(resource).insert(operationId?{...payload,operation_id:operationId}:payload);
   }
   if(result.error)throw result.error;
   if(resource==='debts')await reconcileDebts(db).catch(error=>console.error('Deuda guardada; conciliación pendiente',error));

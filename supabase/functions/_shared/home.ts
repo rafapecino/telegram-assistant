@@ -187,17 +187,22 @@ function isOpen(row: Suggestion, now: Date): boolean {
 }
 
 /** Lo que solo existía calculado se guarda ahora, para recordar qué se decidió. */
-async function materialize(context: Context, key: string): Promise<Suggestion> {
+async function materialize(context: Context, key: string, saved: Suggestion | null): Promise<Suggestion> {
+  const { db, ownerId, now } = context;
   const { candidates } = await gather(HOME_GENERATORS, context);
   const candidate = candidates.find((item) => item.key === key);
-  if (!candidate) throw new UserFacingError("Este asunto ya no está pendiente. Actualiza el panel.");
-  const { error } = await context.db.from("suggestions")
-    // Una tarea reabierta tiene una fila resuelta: vuelve a estar pendiente.
-    .upsert({ ...toRow(context.ownerId, candidate, context.now), status: "pending", snoozed_until: null }, {
-      onConflict: "owner_id,key",
-    });
-  if (error) throw new Error(`No se pudo guardar el asunto: ${error.message}`);
-  return (await findSuggestion(context.db, context.ownerId, { key }))!;
+  if (candidate) {
+    const row = { ...toRow(ownerId, candidate, now), status: "pending", snoozed_until: null };
+    // Condicionado a lo que se leyó: si otra pulsación lo acaba de resolver, no se vuelve a dejar pendiente.
+    const { error } = saved
+      ? await db.from("suggestions").update({ ...row, resolved_at: null }).eq("id", saved.id).eq("status", "done")
+        .eq("resolved_at", saved.resolved_at)
+      : await db.from("suggestions").upsert(row, { onConflict: "owner_id,key", ignoreDuplicates: true });
+    if (error) throw new Error(`No se pudo guardar el asunto: ${error.message}`);
+  }
+  const suggestion = await findSuggestion(db, ownerId, { key });
+  if (!suggestion) throw new UserFacingError("Este asunto ya no está pendiente. Actualiza el panel.");
+  return suggestion;
 }
 
 export async function resolveAttention(context: Context, input: Record<string, unknown>): Promise<string> {
@@ -207,7 +212,7 @@ export async function resolveAttention(context: Context, input: Record<string, u
   }
   const saved = await findSuggestion(context.db, context.ownerId, { key });
   const needsRow = !saved || saved.topic === "home" && saved.status === "done";
-  const suggestion = needsRow ? await materialize(context, key) : saved;
+  const suggestion = needsRow ? await materialize(context, key, saved) : saved;
   return await resolveSuggestion(context.db, context.ownerId, suggestion, resolution as Resolution, context.now);
 }
 

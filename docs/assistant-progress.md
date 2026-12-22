@@ -45,7 +45,7 @@ VISUAL_SHARD=1/3 node tests/panel-visual.mjs   # reparte las pruebas visuales en
 | B2 Sugerencias y modos | ausente | verificado localmente | `suggestions.ts`, `preferences.ts`, `modes.ts` |
 | C1 Disponible y simulador | ausente | verificado localmente | `money-plan.ts`, `FinancePanels.tsx` (`MoneyPlanPanel`) |
 | C2 Suscripciones y objetivos | parcial (recurrentes en pantalla, límites semanales) | verificado localmente | `subscriptions.ts`, `goals.ts`, `FinancePanels.tsx` |
-| D1 Texto y voz | parcial (una operación por mensaje) | pendiente | |
+| D1 Texto y voz | parcial (una operación por mensaje) | verificado localmente | `operations.ts`, `manual-entries.ts` |
 | D2 Fotos y documentos | ausente | pendiente | |
 | E1 Reglas | ausente | pendiente | |
 | F1 Plan diario | parcial (resumen de la mañana) | pendiente | |
@@ -126,3 +126,18 @@ proveedor, vacaciones, dos cuentas), `weekly-review_test.ts`, `preferences_test.
 - **Volver atrás:** restaurar funciones y panel; las tablas nuevas pueden quedarse.
 - **Pruebas:** `money-plan_test.ts`, `subscriptions_test.ts`, `supabase/tests/money_test.ts` (dos cuentas) y
   `frontend/tests/finance-visual.mjs`.
+
+## D1 · Varias cosas en un mensaje
+
+- Migración `20261222190000_operations.sql`: tabla `operations` y una columna `operation_id` en tareas, deudas, notas y compra.
+- Telegram, voz y chat del panel usan lo mismo (`replyToText`). Cada cosa se guarda antes de ejecutarla y deja rastro en la
+  fila que crea; por eso reintentar o pulsar dos veces no duplica.
+- El resumen trae «Deshacer», «Corregir» y, si algo falló, «Reintentar» solo para eso. Si falta un dato imprescindible (importe
+  o día) se pregunta, y el siguiente mensaje lo completa durante dos horas. Si habla de otra cosa, la pregunta se olvida.
+- Se hacen en grupo: gastos, ingresos, recordatorios, tareas, deudas, compra, notas, peso y eventos. Consultas, borrados y
+  ajustes hay que pedirlos aparte, y se dice.
+- **Supuestos:** en grupo se guarda sin pedir confirmación, porque todo se puede deshacer. Un gasto contado que se pagó con
+  tarjeta también llegará del banco: el resumen lo avisa, no se empareja solo.
+- **De paso:** corregida una carrera de B1 por la que dos pulsaciones a la vez podían completar dos veces un asunto del Inicio.
+- **Volver atrás:** restaurar funciones; la tabla y las columnas pueden quedarse.
+- **Pruebas:** `operations_test.ts` en `_shared/` y en `supabase/tests/`.

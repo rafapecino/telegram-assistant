@@ -265,8 +265,27 @@ export function eventBody(request: Exclude<CalendarRequest, { kind: "calendar_li
 export async function createEvent(
   db: SupabaseClient,
   request: Exclude<CalendarRequest, { kind: "calendar_list" } | { kind: "invalid" }>,
+  // Con identificador propio, crearlo dos veces deja uno solo y luego se puede quitar.
+  eventId?: string,
 ): Promise<void> {
-  await callCalendar(db, EVENTS_URL, { method: "POST", body: JSON.stringify(eventBody(request)) });
+  const body = eventId ? { id: eventId, ...eventBody(request) } : eventBody(request);
+  try {
+    await callCalendar(db, EVENTS_URL, { method: "POST", body: JSON.stringify(body) });
+  } catch (error) {
+    if (!eventId || !(error instanceof Error && error.message.startsWith("Google Calendar respondió 409"))) throw error;
+  }
+}
+
+/** Quita un evento creado con `eventId`. Si ya no está, no hay nada que hacer. */
+export async function deleteEvent(db: SupabaseClient, eventId: string): Promise<void> {
+  const response = await fetch(`${EVENTS_URL}/${eventId}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${await getAccessToken(db)}` },
+  });
+  await response.body?.cancel();
+  if (!response.ok && response.status !== 404 && response.status !== 410) {
+    throw new Error(`Google Calendar respondió ${response.status} al quitar el evento.`);
+  }
 }
 
 const longDate = new Intl.DateTimeFormat("es-ES", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });

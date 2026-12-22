@@ -9,7 +9,7 @@ import { type BotReply, editTelegramMessage, type TelegramButton } from "./teleg
 
 const SNOOZE_HOURS = 3;
 export const SUGGESTION_COLUMNS =
-  "id,key,series,topic,title,reason,sources,priority,section,action,is_explicit,status,valid_until,snoozed_until,sent_at";
+  "id,key,series,topic,title,reason,sources,priority,section,action,is_explicit,status,valid_until,snoozed_until,sent_at,resolved_at";
 
 export type SuggestionStatus = "pending" | "sent" | "snoozed" | "done" | "dismissed" | "expired";
 export interface Suggestion {
@@ -28,6 +28,7 @@ export interface Suggestion {
   valid_until: string | null;
   snoozed_until: string | null;
   sent_at: string | null;
+  resolved_at: string | null;
 }
 
 /** no: «Hoy no» de un hábito. mute: no volver a sugerir nada de esa familia. */

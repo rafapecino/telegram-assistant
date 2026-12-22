@@ -46,6 +46,7 @@ export const DATA_CATEGORIES: Record<string, DataCategory> = {
     label: "Memoria del asistente",
     tables: [{ name: "memory", key: "id" }, { name: "memory_suggestions", key: "id" }],
   },
+  operations: { label: "Lo apuntado desde mensajes, para deshacerlo", tables: [{ name: "operations", key: "id" }] },
   chat: { label: "Conversación del chat del panel", tables: [{ name: "chat_messages", key: "id" }] },
   assistant: {
     label: "Sugerencias, avisos enviados y ajustes del asistente",

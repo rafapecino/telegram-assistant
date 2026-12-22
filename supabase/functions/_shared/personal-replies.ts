@@ -62,6 +62,7 @@ import {
   type NoteRequest,
   saveNote,
 } from "./notes.ts";
+import { applyOperationButton, parseOperationButton } from "./operations.ts";
 import { formatRemindersBetween, listRemindersBetween } from "./reminders.ts";
 import { replyToWeather } from "./weather.ts";
 import {
@@ -295,6 +296,8 @@ export async function applyPersonalButton(
   if (habitButton) return applyHabitButton(db, habitButton, madridClock(now).localDate);
   const memoryButton = parseMemoryButton(data);
   if (memoryButton) return applyMemoryButton(db, memoryButton);
+  const operationButton = parseOperationButton(data);
+  if (operationButton) return applyOperationButton(db, operationButton, now);
   const suggestionButton = parseSuggestionButton(data);
   if (suggestionButton) return applySuggestionButton(db, await loadOwnerId(db), suggestionButton, now);
   const connectionButton = parseConnectionButton(data);

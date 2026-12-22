@@ -15,6 +15,7 @@ import { askGroqForJson } from "./groq.ts";
 import { describeSavedManualExpense, saveManualExpense } from "./manual-expenses.ts";
 import { loadMemory, memoryContext, nicknameGuide, parseMemorySuggestion, suggestMemory } from "./memory.ts";
 import { type ConversationTurn, interpretMessage, type MessageIntent, withConversation } from "./message-intent.ts";
+import { answerOpenOperation, recordOperations } from "./operations.ts";
 import { askForReminderDate, completePendingReminder } from "./pending-reminder.ts";
 import { replyToPersonalIntent } from "./personal-replies.ts";
 import { withPersonalTone } from "./personal-tone.ts";
@@ -106,6 +107,9 @@ export async function replyToText(
   // Si se le acaba de preguntar el día de un recordatorio, el mensaje puede ser la respuesta.
   const completed = await completePendingReminder(db, text, now);
   if (completed !== null) return completed;
+  // También puede completar o corregir una operación anterior («eran 18 €»).
+  const corrected = await answerOpenOperation(db, text, now);
+  if (corrected) return corrected;
   const intent = await interpretMessage(text, now, history);
   const reply = await replyToIntent(db, intent, text, now, history);
   // La conversación general ya sale con su tono; las respuestas con botones se dejan como están.
@@ -135,6 +139,10 @@ async function replyToIntent(
       const { expenses, bankNames } = await searchExpenses(db, query);
       return formatExpenseReport(expenses, query, bankNames);
     }
+    case "entry":
+      return recordOperations(db, [intent.raw], now);
+    case "multiple":
+      return recordOperations(db, intent.operations, now);
     case "budget_set":
       return describeSavedBudget(await saveBudget(db, intent.category, intent.monthlyLimit, now));
     case "budget_delete":

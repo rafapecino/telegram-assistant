@@ -74,9 +74,9 @@ Deno.test("al pulsar un botón, el mensaje guardado que lo tenía cambia igual q
 
 Deno.test("los botones se guardan con la respuesta y vuelven al cargar la conversación", async () => {
   const buttons = [[{ text: "☐ leche", callback_data: "shop:done:1" }]];
-  const { db, queries } = fakeDb((query) =>
+  const { db, queries } = fakeDb(withoutPendingReminder((query) =>
     query[0] === 'from("shopping_items")' ? { data: [{ id: 1, text: "leche" }] } : { data: [] }
-  );
+  ));
   const listIntent = { choices: [{ message: { content: '{"intent": "shopping", "action": "list"}' } }] };
   await withFakeFetch({ GROQ_API_KEY: "g" }, () => Response.json(listIntent), async () => {
     await replyToChat(db, parseChatInput({ message: "¿qué hay en la compra?" }), NOW);

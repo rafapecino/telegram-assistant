@@ -6,6 +6,7 @@ import { loadPreferences, parsePreferences, savePreferences } from "../_shared/p
 import { buildWeeklyReview, formatWeeklyReview } from "../_shared/weekly-review.ts";
 import { loadFinanceInsightExpenses, loadMovementsSince } from '../_shared/finance-insights.ts';
 import { preparePanelDraft } from '../_shared/panel-drafts.ts';
+import { hasOpenOperation } from "../_shared/operations.ts";
 import { createAdminClient } from "../_shared/database.ts";
 import { addDaysToDate, madridClock, madridMonthStart } from "../_shared/madrid-time.ts";
 import { createEvent, createCalendarLink, disconnectCalendar, isCalendarConnected, parseCalendarRequest } from "../_shared/calendar.ts";
@@ -261,7 +262,9 @@ Deno.serve(async (request) => {
       if (resource === "chat_draft") {
         const parsed=parseChatInput(input);
         if(parsed.kind!=='message')throw new UserFacingError('Escribe lo que quieres preparar.');
-        return json({proposal:await preparePanelDraft(parsed.message,now)},200,cors);
+        // Si se ha preguntado por una operación, el mensaje es su respuesta y no otra cosa que crear.
+        const isAnswer=await hasOpenOperation(db,user.id,now);
+        return json({proposal:isAnswer?null:await preparePanelDraft(parsed.message,now)},200,cors);
       }
       if (resource === "chat") return json(await replyToChat(db, parseChatInput(input), now), 200, cors);
       if (resource === "memory") { await saveMemory(db, input.content); return json({ ok: true }, 200, cors); }

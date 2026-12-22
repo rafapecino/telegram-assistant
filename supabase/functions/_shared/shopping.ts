@@ -42,11 +42,17 @@ export async function listShoppingItems(db: SupabaseClient): Promise<ShoppingIte
 }
 
 /** Añade lo que no esté ya en la lista (sin distinguir mayúsculas ni tildes). Devuelve lo añadido. */
-export async function addShoppingItems(db: SupabaseClient, items: string[]): Promise<string[]> {
+export async function addShoppingItems(
+  db: SupabaseClient,
+  items: string[],
+  operationId?: string,
+): Promise<string[]> {
   const existing = new Set((await listShoppingItems(db)).map((item) => comparable(item.text)));
   const added = items.filter((item) => !existing.has(comparable(item)));
   if (added.length === 0) return [];
-  const { error } = await db.from("shopping_items").insert(added.map((text) => ({ text })));
+  const { error } = await db.from("shopping_items").insert(
+    added.map((text) => operationId ? { text, operation_id: operationId } : { text }),
+  );
   if (error) throw new Error(`No se pudo añadir a la lista de la compra: ${error.message}`);
   return added;
 }
