@@ -46,7 +46,7 @@ VISUAL_SHARD=1/3 node tests/panel-visual.mjs   # reparte las pruebas visuales en
 | C1 Disponible y simulador | ausente | verificado localmente | `money-plan.ts`, `FinancePanels.tsx` (`MoneyPlanPanel`) |
 | C2 Suscripciones y objetivos | parcial (recurrentes en pantalla, límites semanales) | verificado localmente | `subscriptions.ts`, `goals.ts`, `FinancePanels.tsx` |
 | D1 Texto y voz | parcial (una operación por mensaje) | verificado localmente | `operations.ts`, `manual-entries.ts` |
-| D2 Fotos y documentos | ausente | pendiente | |
+| D2 Fotos y documentos | ausente | verificado localmente, lector real desactivado | `documents.ts`, `captures.ts`, `DocumentCapture.tsx` |
 | E1 Reglas | ausente | pendiente | |
 | F1 Plan diario | parcial (resumen de la mañana) | pendiente | |
 | F2 Compras y compromisos | ausente | pendiente | |
@@ -141,3 +141,18 @@ proveedor, vacaciones, dos cuentas), `weekly-review_test.ts`, `preferences_test.
 - **De paso:** corregida una carrera de B1 por la que dos pulsaciones a la vez podían completar dos veces un asunto del Inicio.
 - **Volver atrás:** restaurar funciones; la tabla y las columnas pueden quedarse.
 - **Pruebas:** `operations_test.ts` en `_shared/` y en `supabase/tests/`.
+
+## D2 · Fotos y documentos
+
+- Migración `20261222200000_document_captures.sql`: huella del archivo en `operations` y dos estados más. El archivo no se
+  guarda en ningún sitio.
+- Se manda por Telegram (foto o archivo, el pie de foto corrige lo leído) o con la cámara del chat del panel. JPG, PNG, WebP o
+  PDF de hasta 8 MB; el formato se comprueba en el contenido.
+- Lo leído es siempre una propuesta: se enseña con sus dudas y se guarda al confirmar. Un total ilegible, en otra moneda o de
+  más de 100.000 € queda vacío; una fecha ilegible en un gasto pone hoy y lo dice, y en un evento se pregunta.
+- El mismo archivo no se apunta dos veces. Otra foto del mismo ticket, o un cargo del banco parecido, avisa antes.
+- **Bloqueado:** la lectura automática necesita un proveedor con visión. Está escrita para cualquier API compatible con OpenAI y
+  apagada: sin `VISION_LLM_URL`, `VISION_LLM_API_KEY` y `VISION_LLM_MODEL` no sale ninguna foto y los datos se escriben a mano.
+  Los PDF van siempre a mano.
+- **Volver atrás:** quitar esas variables apaga la lectura; restaurar funciones quita lo demás.
+- **Pruebas:** `documents_test.ts`, `supabase/tests/captures_test.ts` y `frontend/tests/capture-visual.mjs`.

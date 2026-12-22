@@ -22,6 +22,8 @@ import { createBankLink, disconnectBank, hasBankConnections } from "../_shared/b
 import { clearChatMessages, loadChatMessages, parseChatInput, replyToChat } from "../_shared/panel-chat.ts";
 import { parseWeightRequest, saveWeight } from "../_shared/weight.ts";
 import { transcribeAudio } from "../_shared/groq.ts";
+import { captureForPanel } from "../_shared/captures.ts";
+import { MAX_FILE_BYTES } from "../_shared/documents.ts";
 import { HOME_LINE_WORDS, inventFunnyLine, loadMemory, saveMemory } from "../_shared/memory.ts";
 import { loadStoredAlerts } from "../_shared/aemet.ts";
 import { loadBankBalance } from "../_shared/bank-balance.ts";
@@ -66,6 +68,11 @@ async function transcribeUpload(request: Request): Promise<string> {
   if (audio.size === 0) throw new UserFacingError("No se ha recibido audio.");
   if (audio.size > MAX_AUDIO_BYTES) throw new UserFacingError("La nota de voz es demasiado larga.");
   return transcribeAudio(audio, audioFileName(request.headers.get("content-type") ?? ""));
+}
+/** El tamaño declarado evita recibir de más; el de verdad lo comprueba inspectFile. */
+async function readUpload(request: Request): Promise<Uint8Array<ArrayBuffer>> {
+  if (Number(request.headers.get("content-length") ?? 0) > MAX_FILE_BYTES) throw new UserFacingError("El archivo pasa de 8 MB. Haz una foto más pequeña.");
+  return new Uint8Array(await request.arrayBuffer());
 }
 /** Los 7 días de un sitio, con el cielo ya en palabras. */
 async function weekForecast(place: Place) {
@@ -253,6 +260,7 @@ Deno.serve(async (request) => {
       if (data !== NOT_FOUND) return json(data, 200, cors);
     }
     if (request.method === "POST" && resource === "transcribe") return json({ text: await transcribeUpload(request) }, 200, cors);
+    if (request.method === "POST" && resource === "capture") return json(await captureForPanel(buildContext(db, user.id, now), await readUpload(request)), 200, cors);
     if (request.method === "POST") {
       const input = await body(request, resource === "chat" || resource === "memory" ? MAX_CHAT_BODY : MAX_BODY);
       if (["tasks","task_status","debts","debt_status","consumption_goals","reconcile_debts"].includes(resource)) return json(await lifeWrite(db, resource, input, today), 200, cors);

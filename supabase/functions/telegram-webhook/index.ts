@@ -1,8 +1,10 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.117.3";
 import { replyToText } from "../_shared/assistant.ts";
 import { answerPendingQuestion } from "../_shared/chat-questions.ts";
+import { replyToDocument } from "../_shared/captures.ts";
 import { replyToCommand } from "../_shared/commands.ts";
 import { createAdminClient, getInternalSecret } from "../_shared/database.ts";
+import { MAX_FILE_BYTES } from "../_shared/documents.ts";
 import { describeError } from "../_shared/errors.ts";
 import { transcribeAudio } from "../_shared/groq.ts";
 import { applyPersonalButton } from "../_shared/personal-replies.ts";
@@ -26,6 +28,10 @@ interface TelegramMessage {
   from?: { id: number };
   text?: string;
   voice?: { file_id: string; duration?: number };
+  // La misma foto en varios tamaños, de menor a mayor.
+  photo?: { file_id: string }[];
+  document?: { file_id: string; file_size?: number };
+  caption?: string;
 }
 
 interface TelegramCallbackQuery {
@@ -60,10 +66,19 @@ async function replyToVoice(
   return { ...reply, text: `🎙️ «${text}»\n\n${reply.text}` };
 }
 
+async function replyToFile(db: SupabaseClient, message: TelegramMessage, now: Date): Promise<BotReply> {
+  if ((message.document?.file_size ?? 0) > MAX_FILE_BYTES) {
+    return { text: "El archivo pasa de 8 MB. Manda uno más pequeño." };
+  }
+  const { file_id: fileId } = message.document ?? message.photo!.at(-1)!;
+  return replyToDocument(db, await downloadTelegramFile(fileId), message.caption, now);
+}
+
 async function handleMessage(db: SupabaseClient, message: TelegramMessage): Promise<void> {
   const now = new Date();
   let reply: BotReply | null = null;
   if (message.voice) reply = await replyToVoice(db, message.voice, now);
+  else if (message.photo?.length || message.document) reply = await replyToFile(db, message, now);
   else if (message.text) reply = toBotReply(await buildReply(db, message.text.trim(), now));
   if (reply) await sendTelegramMessage(reply.text, reply.buttons);
 }

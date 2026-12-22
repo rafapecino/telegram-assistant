@@ -242,3 +242,6 @@ a.nav-item{text-decoration:none}
 .danger-link{color:#b2412f}
 .goal-progress{display:flex;align-items:center;gap:12px;margin:-4px 0 14px;font-size:13px;color:#4d5d73}
 .goal-progress progress{flex:1;height:10px;accent-color:#1469ce}
+.capture-preview{display:block;max-width:100%;max-height:200px;margin:0 auto 12px;border-radius:10px;object-fit:contain}
+/* En el móvil no caben el texto y tres botones: vacío se ven cámara y micrófono; al escribir, enviar. */
+@media(max-width:480px){.chat-form:has(#chat-input:not(:placeholder-shown)) .chat-extra,.chat-form:has(#chat-input:placeholder-shown) .chat-send{display:none}}

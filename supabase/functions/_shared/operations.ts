@@ -9,6 +9,7 @@ import {
   describeCreatedEvent,
 } from "./calendar.ts";
 import { check, type Context } from "./candidates.ts";
+import { findSimilarExpense } from "./documents.ts";
 import { UserFacingError } from "./errors.ts";
 import { euros } from "./expenses.ts";
 import { askGroqForJson } from "./groq.ts";
@@ -32,11 +33,11 @@ const ANSWER_MINUTES = 120;
 // Si la función se cortó a medias, se puede reintentar pasado este tiempo.
 const STUCK_MINUTES = 2;
 const SUMMARY_LENGTH = 1500;
-const COLUMNS = "id,batch_id,position,payload,summary,status,asked_at,previous,updated_at";
+const COLUMNS = "id,batch_id,position,payload,summary,status,asked_at,previous,updated_at,file_hash";
 
 type Payload = Record<string, unknown>;
-type Status = "running" | "done" | "needs_input" | "failed" | "undone" | "unsupported";
-interface Operation {
+type Status = "running" | "done" | "needs_input" | "failed" | "undone" | "unsupported" | "proposed" | "discarded";
+export interface Operation {
   id: string;
   batch_id: string;
   position: number;
@@ -46,6 +47,8 @@ interface Operation {
   asked_at: string | null;
   previous: Payload | null;
   updated_at: string;
+  /** Solo en lo leído de un archivo, que no se guarda sin confirmarlo. */
+  file_hash: string | null;
 }
 
 /** Una operación entendida y validada: `run` la ejecuta una sola vez aunque se repita la llamada. */
@@ -197,7 +200,23 @@ function plan(context: Context, payload: Payload): Pick<Operation, "status" | "s
   }
 }
 
-async function patch(
+/** Lo leído de un documento: se enseña con sus dudas y espera a que se confirme. */
+export async function planProposal(context: Context, payload: Payload, notes: string[]) {
+  if (payload.intent !== "entry" && payload.intent !== "calendar") {
+    throw new UserFacingError("De un documento solo puedo sacar un gasto, un ingreso o un evento.");
+  }
+  const next = plan(context, payload);
+  if (next.status === "unsupported") throw new UserFacingError("De un documento solo puedo crear, no consultar.");
+  const similar = next.status === "running" ? await findSimilarExpense(context.db, payload) : null;
+  const warnings = [...notes, ...(similar ? [`${similar} ¿Seguro que es otro?`] : [])].map((note) => `⚠️ ${note}`);
+  return {
+    ...next,
+    status: next.status === "running" ? "proposed" as const : next.status,
+    summary: [next.summary, ...warnings].join("\n").slice(0, SUMMARY_LENGTH),
+  };
+}
+
+export async function patch(
   { db, ownerId, now }: Context,
   id: string,
   changes: Partial<Operation>,
@@ -238,8 +257,8 @@ async function execute(context: Context, operation: Operation): Promise<void> {
   }
 }
 
-async function loadOperations(
-  { db, ownerId }: Context,
+export async function loadOperations(
+  { db, ownerId }: Pick<Context, "db" | "ownerId">,
   filter: { id: string } | { batch_id: string },
 ): Promise<Operation[]> {
   return check(
@@ -255,14 +274,19 @@ const MARKS: Record<Status, string> = {
   failed: "⚠️ No guardado:",
   undone: "↩️ Deshecho:",
   unsupported: "➖",
+  proposed: "📄 ¿Lo guardo?",
+  discarded: "🗑️ Descartado:",
 };
-const ACTIONS: Record<Status, ["undo" | "edit" | "retry", string][]> = {
+type Action = "undo" | "edit" | "retry" | "confirm" | "discard";
+const ACTIONS: Record<Status, [Action, string][]> = {
   running: [["retry", "Reintentar"]],
   done: [["undo", "Deshacer"], ["edit", "Corregir"]],
   needs_input: [["edit", "Completar"]],
   failed: [["retry", "Reintentar"], ["edit", "Corregir"]],
   undone: [],
   unsupported: [],
+  proposed: [["confirm", "Guardar"], ["edit", "Corregir"], ["discard", "Descartar"]],
+  discarded: [],
 };
 const CARD_NOTE = "Si lo pagaste con tarjeta, el banco también lo traerá: deshaz el gasto para no contarlo dos veces.";
 
@@ -284,7 +308,7 @@ function formatBatch(operations: Operation[], footer = ""): BotReply {
   return buttons.length ? { text, buttons } : { text };
 }
 
-const describeBatch = async (context: Context, batchId: string, footer = "") =>
+export const describeBatch = async (context: Context, batchId: string, footer = "") =>
   formatBatch(await loadOperations(context, { batch_id: batchId }), footer);
 
 /** Guarda las operaciones de un mensaje, las ejecuta una a una y devuelve el resumen. */
@@ -306,7 +330,11 @@ export async function recordOperations(db: SupabaseClient, raw: Payload[], now: 
 
 /** Pasa la operación de un estado a otro solo si nadie lo ha hecho antes: dos pulsaciones no la repiten. */
 async function claim({ db, ownerId, now }: Context, operation: Operation, to: Status): Promise<boolean> {
-  const { data, error } = await db.from("operations").update({ status: to, updated_at: now.toISOString() })
+  const { data, error } = await db.from("operations").update({
+    status: to,
+    asked_at: null,
+    updated_at: now.toISOString(),
+  })
     .eq("owner_id", ownerId).eq("id", operation.id).eq("status", operation.status)
     .eq("updated_at", operation.updated_at).select("id");
   if (error) throw new Error(`No se pudo guardar la operación: ${error.message}`);
@@ -356,6 +384,37 @@ async function retry(context: Context, operation: Operation): Promise<string> {
   return status === "done" ? "Guardado" : "Sigue fallando";
 }
 
+/** Desde un botón el fallo se ve en el propio mensaje, que ofrece reintentarlo. */
+async function confirmButton(context: Context, operation: Operation): Promise<string> {
+  try {
+    return await confirmOperation(context, operation);
+  } catch (error) {
+    if (error instanceof UserFacingError) return "No se ha guardado";
+    throw error;
+  }
+}
+
+/** Guarda lo leído de un documento, con los cambios hechos en el panel si los hay. */
+export async function confirmOperation(
+  context: Context,
+  operation: Operation,
+  revised: Payload = operation.payload,
+): Promise<string> {
+  const isOpen = operation.file_hash !== null && ["proposed", "needs_input", "failed"].includes(operation.status);
+  if (!isOpen || !await claim(context, operation, "running")) return "Esto ya estaba resuelto.";
+  const payload = { ...revised, revision: operation.payload.revision ?? 0 };
+  await patch(context, operation.id, { payload });
+  await execute(context, { ...operation, payload });
+  const [{ status, summary }] = await loadOperations(context, { id: operation.id });
+  if (status !== "done") throw new UserFacingError(summary.split("\n").at(-1)!);
+  return "Guardado";
+}
+
+export async function discardOperation(context: Context, operation: Operation): Promise<string> {
+  if (!["proposed", "needs_input"].includes(operation.status)) return "Esto ya estaba resuelto.";
+  return await claim(context, operation, "discarded") ? "Descartado" : "Esto ya estaba resuelto.";
+}
+
 /** Solo se espera una respuesta a la vez: preguntar por una olvida las demás. */
 async function forgetQuestions({ db, ownerId }: Context): Promise<void> {
   const { error } = await db.from("operations").update({ asked_at: null }).eq("owner_id", ownerId)
@@ -363,8 +422,9 @@ async function forgetQuestions({ db, ownerId }: Context): Promise<void> {
   if (error) throw new Error(`No se pudo cerrar la pregunta: ${error.message}`);
 }
 
-const OPERATION_BUTTON = /^op:(undo|edit|retry):([0-9a-f-]{36})$/;
-type OperationButton = { action: "undo" | "edit" | "retry"; id: string };
+const OPERATION_BUTTON = /^op:(undo|edit|retry|confirm|discard):([0-9a-f-]{36})$/;
+type OperationButton = { action: Action; id: string };
+const HANDLERS = { undo, retry, confirm: confirmButton, discard: discardOperation };
 export function parseOperationButton(data: string): OperationButton | null {
   const match = data.match(OPERATION_BUTTON);
   return match && { action: match[1] as OperationButton["action"], id: match[2] };
@@ -380,10 +440,10 @@ export async function applyOperationButton(
   if (!operation) return { message: { text: "Esto ya no está guardado." }, toast: "Ya no existe" };
   const describe = (footer = "") => describeBatch(context, operation.batch_id, footer);
   if (action !== "edit") {
-    const toast = await (action === "undo" ? undo : retry)(context, operation);
+    const toast = await HANDLERS[action](context, operation);
     return { message: await describe(), toast };
   }
-  if (!["done", "failed", "needs_input"].includes(operation.status)) {
+  if (!["done", "failed", "needs_input", "proposed"].includes(operation.status)) {
     return { message: await describe(), toast: "Ya no se puede corregir" };
   }
   await forgetQuestions(context);
@@ -428,7 +488,10 @@ async function revise({ now }: Context, operation: Operation, text: string): Pro
 /** Sustituye la operación: primero se valida lo nuevo, y solo entonces se quita lo viejo. */
 async function replaceOperation(context: Context, operation: Operation, revised: Payload): Promise<void> {
   const revision = Number(operation.payload.revision ?? 0) + 1;
-  const payload = { ...withFixedDates(revised, context.today), revision }, next = plan(context, payload);
+  const payload = { ...withFixedDates(revised, context.today), revision };
+  // Corregir lo leído de un documento no lo guarda: vuelve a enseñarse para confirmarlo.
+  const needsConfirmation = operation.file_hash !== null && operation.status !== "done";
+  const next = needsConfirmation ? await planProposal(context, payload, []) : plan(context, payload);
   // Con un dato que no vale, lo que ya estaba hecho se queda como está.
   if (next.status !== "running") {
     if (operation.status === "done") throw new UserFacingError(next.summary);

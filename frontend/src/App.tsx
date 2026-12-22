@@ -1,12 +1,13 @@
 import { LifePanels, DeliveriesPanel } from './LifePanels';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createClient } from '@supabase/supabase-js';
-import { LayoutDashboard, Wallet, Bell, ShoppingBasket, Cake, Flame, CalendarDays, LogOut, Plus, Trash2, RefreshCw, ArrowUpRight, ArrowDownRight, Menu, X, Check, AlertCircle, Send, Scale, Cigarette, CupSoda, Mic, Square, Brain, CloudSun, AlertTriangle, Settings, Download, ChevronLeft, ChevronRight, Newspaper, Search, TrendingUp, Lightbulb, Tag, FileText, Pencil, Bus, Sunrise, CalendarRange, Clock, ListTodo, PartyPopper, Sparkles, Target } from 'lucide-react';
+import { LayoutDashboard, Wallet, Bell, ShoppingBasket, Cake, Flame, CalendarDays, LogOut, Plus, Trash2, RefreshCw, ArrowUpRight, ArrowDownRight, Menu, X, Check, AlertCircle, Send, Scale, Cigarette, CupSoda, Mic, Square, Brain, CloudSun, AlertTriangle, Settings, Download, ChevronLeft, ChevronRight, Newspaper, Search, TrendingUp, Lightbulb, Tag, FileText, Pencil, Bus, Sunrise, CalendarRange, Clock, ListTodo, PartyPopper, Sparkles, Target, Camera } from 'lucide-react';
 import { sectionFromSearch, sectionSearch, initialSection, readLastSection, rememberSection, type Section } from './navigation';
 import { madridNow, nextHourInMadrid, periodStart } from './form-time';
 import {DataFreshness,FinanceInsights,NotesPanel,ProposalConfirm,ProposalEditor,UndoTray,useUndoQueue} from './ExperiencePanels';
 import {AttentionCard,AutomationsSection,type HomeData,type Resolution} from './AssistantPanels';
 import {GoalsSection,MoneyPlanPanel,SubscriptionsPanel} from './FinancePanels';
+import {DocumentCapture} from './DocumentCapture';
 import {dayFocus,isDraftCandidate,splitChatHistory,type Draft} from './experience';
 import {contextualGreeting} from './greetings';
 import { selectHomeWeather } from './home-weather';
@@ -180,6 +181,15 @@ async function transcribe(audio:Blob, token:string):Promise<string>{
   return String(result.text??'').trim();
 }
 
+/** La foto va tal cual en el cuerpo: el servidor comprueba el formato, saca los datos y no la guarda. */
+async function uploadDocument(file:File, token:string){
+  const url=new URL(apiUrl);url.searchParams.set('resource','capture');
+  const response=await fetch(url,{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/octet-stream'},body:file});
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(result.error??'No se pudo subir el archivo.');
+  return result;
+}
+
 // Resúmenes que el servidor monta sin pasar por Groq (planning.ts). La pregunta es la que queda en la conversación.
 const CHAT_SHORTCUTS=[
   {id:'tomorrow',label:'Mañana',question:'¿Qué tengo mañana?',Icon:Sunrise},
@@ -192,6 +202,7 @@ const CHAT_SHORTCUTS=[
 function AssistantChat({token,onChange}:{token:string;onChange:()=>Promise<void>}) {
   const [messages,setMessages]=useState<ChatMessage[]>([]),[draft,setDraft]=useState(''),[busy,setBusy]=useState(false),[chatError,setChatError]=useState(''),[proposal,setProposal]=useState<{draft:Draft;message:string}|null>(null),[isEditingProposal,setIsEditingProposal]=useState(false),[proposalNotice,setProposalNotice]=useState('');
   const chatLog=useRef<HTMLDivElement>(null),recorder=useRef<MediaRecorder|null>(null),[recording,setRecording]=useState(false),[isExpanded,setIsExpanded]=useState(false);
+  const fileInput=useRef<HTMLInputElement>(null),[file,setFile]=useState<File|null>(null),upload=useCallback((chosen:File)=>uploadDocument(chosen,token),[token]);
   // Desplaza solo el historial: scrollIntoView también arrastraba la página de Inicio. Una respuesta más alta que el
   // historial (un resumen de la semana) se enseña desde su principio, no desde el final.
   useEffect(()=>{const log=chatLog.current;if(!log)return;const last=log.lastElementChild;
@@ -258,8 +269,8 @@ function AssistantChat({token,onChange}:{token:string;onChange:()=>Promise<void>
     {proposalNotice&&<p className="inline-success" role="status">{proposalNotice}</p>}
     {chatError&&<p className="error" role="alert">{chatError}</p>}
     <div className="chat-shortcuts" role="group" aria-label="Resúmenes rápidos">{CHAT_SHORTCUTS.map(shortcut=><button key={shortcut.id} type="button" className="chat-shortcut" onClick={()=>void sendShortcut(shortcut)} disabled={busy||recording} title={shortcut.question}><shortcut.Icon size={16} aria-hidden="true"/>{shortcut.label}</button>)}</div>
-    <form className="inline-form chat-form" onSubmit={e=>{e.preventDefault();void send(draft)}}><label className="sr-only" htmlFor="chat-input">Mensaje para el asistente</label><input id="chat-input" value={draft} maxLength={1000} placeholder={recording?'Grabando… pulsa ■ para enviar':'Escribe un mensaje…'} disabled={recording} onChange={e=>setDraft(e.target.value)} autoComplete="off"/><button className={`icon-button ${recording?'primary recording':'secondary'}`} type="button" onClick={()=>void toggleRecording()} disabled={busy} aria-label={recording?'Parar y enviar la nota de voz':'Grabar una nota de voz'}>{recording?<Square size={16}/>:<Mic size={18}/>}</button><button className="primary icon-button" type="submit" disabled={busy||recording||!draft.trim()} aria-label="Enviar mensaje"><Send size={18}/></button></form>
-  </Card>{proposal&&isEditingProposal&&<ProposalEditor draft={proposal.draft} api={(r,m,d,p)=>api(r,token,m,d,p)} onClose={()=>setIsEditingProposal(false)} onSaved={proposalSaved}/>}</>;
+    <form className="inline-form chat-form" onSubmit={e=>{e.preventDefault();void send(draft)}}><label className="sr-only" htmlFor="chat-input">Mensaje para el asistente</label><input id="chat-input" value={draft} maxLength={1000} placeholder={recording?'Grabando… pulsa ■ para enviar':'Escribe un mensaje…'} disabled={recording} onChange={e=>setDraft(e.target.value)} autoComplete="off"/><input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp,application/pdf" hidden onChange={e=>{setFile(e.target.files?.[0]??null);e.target.value=''}} aria-label="Foto de un ticket o un cartel"/><button className="icon-button secondary chat-extra" type="button" onClick={()=>fileInput.current?.click()} disabled={busy||recording} aria-label="Subir un ticket o un cartel"><Camera size={18}/></button><button className={`icon-button chat-extra ${recording?'primary recording':'secondary'}`} type="button" onClick={()=>void toggleRecording()} disabled={busy} aria-label={recording?'Parar y enviar la nota de voz':'Grabar una nota de voz'}>{recording?<Square size={16}/>:<Mic size={18}/>}</button><button className="primary icon-button chat-send" type="submit" disabled={busy||recording||!draft.trim()} aria-label="Enviar mensaje"><Send size={18}/></button></form>
+  </Card>{file&&<DocumentCapture file={file} upload={upload} api={(r,m,d,p)=>api(r,token,m,d,p)} onClose={()=>setFile(null)} onSaved={async message=>{setProposalNotice(message);await onChange()}}/>}{proposal&&isEditingProposal&&<ProposalEditor draft={proposal.draft} api={(r,m,d,p)=>api(r,token,m,d,p)} onClose={()=>setIsEditingProposal(false)} onSaved={proposalSaved}/>}</>;
 }
 
 const ALERT_LEVEL_EMOJI:Record<string,string>={amarillo:'🟡',naranja:'🟠',rojo:'🔴'};

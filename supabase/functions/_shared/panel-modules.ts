@@ -1,6 +1,7 @@
 // Recursos del panel de las funciones con dueño. panel-api comprueba la sesión y el acceso antes de llegar aquí, y cada
 // función recibe el contexto con la cuenta: ninguna lee ni escribe sin él.
 import type { Context } from "./candidates.ts";
+import { resolveCapture } from "./captures.ts";
 import type { Input } from "./fields.ts";
 import { loadGoals, writeGoal } from "./goals.ts";
 import { loadMoneyPlan, writePlanned, writeReserve } from "./money-plan.ts";
@@ -22,4 +23,5 @@ export const MODULE_WRITES: Record<string, Write> = {
   reserves: writeReserve,
   subscriptions: writeSubscription,
   goals: writeGoal,
+  capture_result: resolveCapture,
 };
