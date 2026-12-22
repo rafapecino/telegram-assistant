@@ -16,7 +16,7 @@ import { createBankLink, disconnectBank, hasBankConnections } from "../_shared/b
 import { clearChatMessages, loadChatMessages, parseChatInput, replyToChat } from "../_shared/panel-chat.ts";
 import { parseWeightRequest, saveWeight } from "../_shared/weight.ts";
 import { transcribeAudio } from "../_shared/groq.ts";
-import { inventFunnyLine, loadMemory, saveMemory } from "../_shared/memory.ts";
+import { HOME_LINE_WORDS, inventFunnyLine, loadMemory, saveMemory } from "../_shared/memory.ts";
 import { loadStoredAlerts } from "../_shared/aemet.ts";
 import { loadBankBalance } from "../_shared/bank-balance.ts";
 import { loadNews, loadTopStory, NEWS_TOPICS } from "../_shared/news.ts";
@@ -136,7 +136,7 @@ async function readResource(db: ReturnType<typeof createAdminClient>, resource: 
   if (resource === "budgets") return await loadBudgetStatuses(db, now);
   if (resource === "memory") return { content: await loadMemory(db) };
   if (resource === "chat_messages") return await loadChatMessages(db);
-  if (resource === "greeting") return { text: await inventFunnyLine(db) };
+  if (resource === "greeting") return { text: await inventFunnyLine(db, now, HOME_LINE_WORDS) };
   if (resource === "weather") {
     const places = [await mainPlace(), VILLANUEVA_DE_LA_CANADA];
     return await Promise.all(places.map(weekForecast));

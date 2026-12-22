@@ -130,6 +130,19 @@ await check('el Inicio enseña la noticia principal y, si no hay ninguna, no dej
   await empty.close();
 });
 
+await check('el título del Inicio es la frase del asistente y, si falla, el saludo fijo', async () => {
+  const line = 'Petzi, la tesis no se escribe sola, pero el turrón sí se come solo 🎄';
+  const page = await openPanel('/', async () => DATA, {greeting: {text: line}});
+  await page.getByRole('heading', {level: 1, name: line}).waitFor();
+  await page.setViewportSize({width: 390, height: 844});
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  await page.close();
+  const failing = await openPanel('/', async () => DATA, {greeting: {}});
+  await failing.getByText('Tu día de hoy').waitFor();
+  assert.match(await failing.getByRole('heading', {level: 1}).innerText(), /\S/);
+  await failing.close();
+});
+
 await check('«Añadir…» ya no tiene la pestaña Nota', async () => {
   const page = await openPanel('/?section=recordatorios');
   await page.getByRole('button', {name: /Añadir/}).first().click();

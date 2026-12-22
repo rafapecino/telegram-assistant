@@ -291,8 +291,8 @@ npm run build
 ### Uso en móvil y reapertura
 
 Inicio muestra primero el chat y después Hoy y cuatro accesos. Los próximos elementos y la actualidad
-quedan plegados al final. Las tarjetas abren sus secciones mediante enlaces nativos. Se ocultan el
-subtítulo del saludo y el bloque de resumen redundante.
+quedan plegados al final. Las tarjetas abren sus secciones mediante enlaces nativos. Se oculta el bloque
+de resumen redundante.
 
 La última sección se guarda en el dispositivo (solo su identificador, sin datos personales). Al reabrir
 la app instalada en `/`, se recupera esa sección. Un enlace explícito siempre tiene prioridad, incluso
@@ -300,6 +300,10 @@ la app instalada en `/`, se recupera esa sección. Un enlace explícito siempre 
 Al cambiar de sección o pulsar Inicio se vuelve arriba; abrir el menú móvil también lo devuelve arriba.
 
 ### Inicio centrado en la conversación y el día
+
+El título del Inicio es una frase con gracia que inventa Groq con la memoria, la fecha y los días señalados cercanos;
+los cumpleaños de hoy van antes y, si Groq falla, sale un saludo fijo. El resumen de la mañana de Telegram empieza con
+otra frase así. Ninguna de las dos usa la agenda ni los recordatorios.
 
 Inicio ordena el saludo, el chat compacto, el resumen de hoy y cuatro accesos (Finanzas, Hábitos,
 Mercados y Precios). La compra sigue en el menú, sin tarjeta en Inicio. Los próximos planes y la
