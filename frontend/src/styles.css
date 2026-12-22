@@ -195,3 +195,8 @@ a.nav-item{text-decoration:none}
 .top-story-foot small{color:#5b6b82}
 .overview-layout>.curiosity-card{padding:18px 20px;margin-bottom:16px}
 .curiosity-card h2{font-size:14px}
+
+/* Conversaciones de otros días, plegadas para que no se confundan con lo de hoy. */
+.chat-older summary{display:flex;align-items:center;min-height:40px;color:#1259b0;font-size:13px;font-weight:700;cursor:pointer}
+.chat-older>div{display:flex;flex-direction:column;gap:10px;margin-bottom:12px}
+.chat-day{margin:4px 0 0;text-align:center;font-size:12px;font-weight:700;color:#5b6b82}

@@ -7,13 +7,14 @@ import { createAdminClient, functionUrl, getInternalSecret } from "../_shared/da
 import { errorMessage } from "../_shared/env.ts";
 import { describeError } from "../_shared/errors.ts";
 import { importRecentExpenses } from "../_shared/expenses.ts";
-import { askHabits, HABIT_QUESTION_HOUR, sendTimedHabitMessages } from "../_shared/habits.ts";
+import { askHabits, closeExpiredQuestions, sendDueHabitMessages } from "../_shared/habits.ts";
 import { madridClock } from "../_shared/madrid-time.ts";
 import { MORNING_SUMMARY_HOUR, sendMorningSummary } from "../_shared/morning.ts";
 import { sendMeetingAlerts } from "../_shared/outlook.ts";
 import { checkPriceWatches, PRICE_CHECK_HOUR } from "../_shared/prices.ts";
 import { sendDueReminders } from "../_shared/reminders.ts";
 import { sendTelegramMessage, setTelegramWebhook } from "../_shared/telegram.ts";
+import { forgetOldUpdates } from "../_shared/telegram-updates.ts";
 
 const DAILY_IMPORT_HOUR = 8;
 const WEEKLY_SUMMARY_HOUR = 20;
@@ -68,8 +69,14 @@ async function habitQuestions(db: SupabaseClient, now: Date): Promise<string> {
   return `Preguntados ${await askHabits(db, now)} hábitos`;
 }
 
-async function timedHabits(db: SupabaseClient, now: Date): Promise<string> {
-  return `Enviados ${await sendTimedHabitMessages(db, now)} mensajes de hábitos con hora`;
+async function dueHabits(db: SupabaseClient, now: Date): Promise<string> {
+  return `Enviados ${await sendDueHabitMessages(db, now)} mensajes de hábitos`;
+}
+
+async function tidyUp(db: SupabaseClient, now: Date): Promise<string> {
+  const closedCount = await closeExpiredQuestions(db, now);
+  await forgetOldUpdates(db, now);
+  return `Cerradas ${closedCount} preguntas caducadas`;
 }
 
 type Task = (db: SupabaseClient, now: Date) => Promise<string>;
@@ -78,14 +85,15 @@ type Task = (db: SupabaseClient, now: Date) => Promise<string>;
 const TASK_LABELS = new Map<Task, string>([
   [dueReminders, "Recordatorios"],
   [meetingAlerts, "Avisos de reuniones de Outlook"],
-  [timedHabits, "Hábitos con hora"],
+  [dueHabits, "Pregunta de hábitos"],
+  [tidyUp, "Limpieza de preguntas antiguas"],
   [refreshAlerts, "Avisos de AEMET"],
   [morningSummary, "Resumen de la mañana"],
   [middayAlerts, "Avisos de AEMET de mediodía"],
   [importAndCheckBudgets, "Importación de gastos del banco"],
   [importAndSummarize, "Repaso semanal"],
   [bankBalances, "Saldo del banco"],
-  [habitQuestions, "Pregunta de hábitos"],
+  [habitQuestions, "Pregunta de hábitos a mano"],
   [priceWatches, "Vigilancia de precios"],
 ]);
 
@@ -115,7 +123,7 @@ async function runHourlyJobs(db: SupabaseClient, now: Date): Promise<string> {
   if (clock.hour === DAILY_IMPORT_HOUR) tasks.push(importAndCheckBudgets);
   if (clock.isSunday && clock.hour === WEEKLY_SUMMARY_HOUR) tasks.push(importAndSummarize);
   if (BALANCE_HOURS.includes(clock.hour)) tasks.push(bankBalances);
-  if (clock.hour === HABIT_QUESTION_HOUR) tasks.push(habitQuestions);
+  tasks.push(tidyUp);
   if (clock.hour === PRICE_CHECK_HOUR) tasks.push(priceWatches);
   return await runAll(db, now, tasks);
 }
@@ -124,7 +132,7 @@ async function runJob(db: SupabaseClient, job: string, now: Date): Promise<strin
   switch (job) {
     case "reminders":
       // Por separado: si Outlook falla, los recordatorios se mandan igual.
-      return runAll(db, now, [dueReminders, meetingAlerts, timedHabits]);
+      return runAll(db, now, [dueReminders, meetingAlerts, dueHabits]);
     case "hourly":
       return runHourlyJobs(db, now);
     case "import-expenses":

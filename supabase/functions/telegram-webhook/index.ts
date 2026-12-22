@@ -1,11 +1,12 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.117.3";
 import { replyToText } from "../_shared/assistant.ts";
-import { answerPendingQuestion, updateMessagesWithButton } from "../_shared/chat-questions.ts";
+import { answerPendingQuestion } from "../_shared/chat-questions.ts";
 import { replyToCommand } from "../_shared/commands.ts";
 import { createAdminClient, getInternalSecret } from "../_shared/database.ts";
 import { describeError } from "../_shared/errors.ts";
 import { transcribeAudio } from "../_shared/groq.ts";
 import { applyPersonalButton } from "../_shared/personal-replies.ts";
+import { updateMessagesWithButton } from "../_shared/question-messages.ts";
 import { applyReminderButton, parseReminderButton } from "../_shared/reminders.ts";
 import {
   answerTelegramButton,
@@ -15,6 +16,7 @@ import {
   isAuthorizedUser,
   sendTelegramMessage,
 } from "../_shared/telegram.ts";
+import { isNewUpdate } from "../_shared/telegram-updates.ts";
 
 // Límite para no mandar audios largos a Groq: un recordatorio o una pregunta caben de sobra.
 const MAX_VOICE_SECONDS = 120;
@@ -75,7 +77,8 @@ async function handleButton(db: SupabaseClient, callback: TelegramCallbackQuery)
   }
   const reminderButton = parseReminderButton(data);
   if (reminderButton) {
-    await editTelegramMessage(callback.message.message_id, await applyReminderButton(db, reminderButton, new Date()));
+    const messageId = callback.message.message_id;
+    await editTelegramMessage(messageId, await applyReminderButton(db, reminderButton, new Date(), messageId));
     await answerTelegramButton(callback.id, reminderButton.action === "done" ? "Hecho" : "Pospuesto");
     return;
   }
@@ -106,6 +109,7 @@ Deno.serve(async (request) => {
     return new Response("ok");
   }
   try {
+    if (!await isNewUpdate(db, update.update_id)) return new Response("ok");
     if (update.callback_query) await handleButton(db, update.callback_query);
     else await handleMessage(db, update.message);
   } catch (error) {

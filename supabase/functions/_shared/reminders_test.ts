@@ -141,7 +141,7 @@ Deno.test("posponer crea un recordatorio nuevo de una sola vez y el aviso lo dic
   const { db, queries } = fakeDb((query) =>
     query.includes("maybeSingle()") ? { data: { text: "llamar a Juan" }, error: null } : { error: null }
   );
-  const text = await applyReminderButton(db, { action: "1h", reminderId: 3 }, NOW);
+  const text = await applyReminderButton(db, { action: "1h", reminderId: 3 }, NOW, 55);
   assertStringIncludes(text, "Pospuesto al miércoles, 21 de octubre, 13:00");
   assertEquals(queries[1][0], 'from("reminders")');
   assertStringIncludes(queries[1][1], '"text":"llamar a Juan","remind_at":"2026-10-21T11:00:00.000Z"');
@@ -313,6 +313,6 @@ Deno.test("posponer conserva las indicaciones", async () => {
       ? { data: { text: "Cita médica", notes: MEDICAL_NOTES }, error: null }
       : { error: null }
   );
-  await applyReminderButton(db, { action: "1h", reminderId: 7 }, NOW);
+  await applyReminderButton(db, { action: "1h", reminderId: 7 }, NOW, 55);
   assertStringIncludes(queries[1][1], `"notes":${JSON.stringify(MEDICAL_NOTES)}`);
 });

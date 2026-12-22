@@ -27,6 +27,8 @@ import {
 import { type BusRequest, replyToBus } from "./emt.ts";
 import { type GmailRequest, replyToGmail } from "./gmail.ts";
 import {
+  answerHabitQuestion,
+  closeHabitQuestion,
   createHabit,
   deleteHabit,
   describeAnswer,
@@ -35,12 +37,13 @@ import {
   formatHabitsForRange,
   HABIT_QUESTION_HOUR,
   type HabitRequest,
+  isQuestionOpen,
   listHabits,
   loadChecks,
   parseHabitButton,
   recordHabit,
 } from "./habits.ts";
-import { madridClock } from "./madrid-time.ts";
+import { describeDate, madridClock } from "./madrid-time.ts";
 import { type MarketsRequest, replyToMarkets } from "./markets.ts";
 import { applyMemoryButton, parseMemoryButton } from "./memory.ts";
 import { type PricesRequest, replyToPrices } from "./prices.ts";
@@ -142,7 +145,9 @@ async function replyToHabit(db: SupabaseClient, request: HabitRequest, today: st
     await deleteHabit(db, habit.id);
     return `Ya no sigo «${habit.name}».`;
   }
-  return describeAnswer(habit, request.done, await recordHabit(db, habit, today, request.done));
+  const answer = describeAnswer(habit, request.done, await recordHabit(db, habit, today, request.done));
+  await closeHabitQuestion(db, habit, today, answer);
+  return answer;
 }
 
 async function describeEvents(db: SupabaseClient, dateFrom: string, dateTo: string): Promise<string> {
@@ -235,6 +240,24 @@ export interface ButtonResult {
   toast: string;
 }
 
+async function applyHabitButton(
+  db: SupabaseClient,
+  button: { habitId: number; date: string; done: boolean },
+  today: string,
+): Promise<ButtonResult> {
+  const habit = (await listHabits(db)).find((candidate) => candidate.id === button.habitId);
+  if (!habit) return { message: { text: "Ya no sigues este hábito." }, toast: "Hábito borrado" };
+  if (!isQuestionOpen(button.date, today)) {
+    const text = `La pregunta de «${habit.name}» del ${describeDate(button.date)} ha caducado. Apúntalo en Hábitos.`;
+    return { message: { text }, toast: "Pregunta caducada" };
+  }
+  const answer = await answerHabitQuestion(db, habit, button.date, button.done);
+  return {
+    message: { text: describeAnswer(habit, answer.done, answer.streak, button.date, today) },
+    toast: answer.isNew ? "Apuntado" : "Ya estaba apuntado",
+  };
+}
+
 /** Botones de la compra, los hábitos, la memoria y las conexiones. Devuelve null si no es de estas funciones. */
 export async function applyPersonalButton(
   db: SupabaseClient,
@@ -247,12 +270,7 @@ export async function applyPersonalButton(
     return { message: shoppingListReply(await listShoppingItems(db)), toast: "Tachado" };
   }
   const habitButton = parseHabitButton(data);
-  if (habitButton) {
-    const habit = (await listHabits(db)).find((candidate) => candidate.id === habitButton.habitId);
-    if (!habit) return { message: { text: "Ya no sigues este hábito." }, toast: "Hábito borrado" };
-    const streak = await recordHabit(db, habit, habitButton.date, habitButton.done);
-    return { message: { text: describeAnswer(habit, habitButton.done, streak) }, toast: "Apuntado" };
-  }
+  if (habitButton) return applyHabitButton(db, habitButton, madridClock(now).localDate);
   const memoryButton = parseMemoryButton(data);
   if (memoryButton) return applyMemoryButton(db, memoryButton);
   const connectionButton = parseConnectionButton(data);

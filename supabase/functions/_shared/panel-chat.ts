@@ -1,11 +1,12 @@
 // Chat del panel web: mismas respuestas que el bot de Telegram, con la conversación guardada en la base de datos.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.117.3";
 import { replyToText } from "./assistant.ts";
-import { answerPendingQuestion, updateMessagesWithButton } from "./chat-questions.ts";
+import { answerPendingQuestion } from "./chat-questions.ts";
 import { replyToCommand } from "./commands.ts";
 import { UserFacingError } from "./errors.ts";
 import type { ConversationTurn } from "./message-intent.ts";
 import { applyPersonalButton } from "./personal-replies.ts";
+import { updateMessagesWithButton } from "./question-messages.ts";
 import { isShortcut, replyToShortcut, type Shortcut, SHORTCUT_QUESTIONS } from "./planning.ts";
 import type { BotReply, TelegramButton } from "./telegram.ts";
 
@@ -24,6 +25,7 @@ export type ChatInput =
 /** Un mensaje guardado, con sus botones si aún se pueden pulsar. */
 export interface ChatMessage extends ConversationTurn {
   buttons?: TelegramButton[][];
+  created_at?: string;
 }
 
 /** Un mensaje escrito o la pulsación de un botón de una respuesta anterior (por ejemplo, tachar de la compra). */
@@ -42,11 +44,15 @@ export function parseChatInput(raw: Record<string, unknown>): ChatInput {
 
 /** Los últimos mensajes guardados, del más antiguo al más reciente. */
 export async function loadChatMessages(db: SupabaseClient, limit = MAX_SHOWN_MESSAGES): Promise<ChatMessage[]> {
-  const { data, error } = await db.from("chat_messages").select("role,text,buttons").order("id", { ascending: false })
+  const { data, error } = await db.from("chat_messages").select("role,text,buttons,created_at").order("id", {
+    ascending: false,
+  })
     .limit(limit);
   if (error) throw new Error(`No se pudo leer la conversación: ${error.message}`);
-  return (data as (ConversationTurn & { buttons: TelegramButton[][] | null })[]).reverse()
-    .map(({ role, text, buttons }) => buttons ? { role, text, buttons } : { role, text });
+  return (data as (ConversationTurn & { buttons: TelegramButton[][] | null; created_at: string })[]).reverse()
+    .map(({ role, text, buttons, created_at }) =>
+      buttons ? { role, text, buttons, created_at } : { role, text, created_at }
+    );
 }
 
 export async function clearChatMessages(db: SupabaseClient): Promise<void> {
@@ -60,8 +66,12 @@ async function saveTurns(db: SupabaseClient, turns: ChatMessage[]): Promise<void
   if (error) throw new Error(`No se pudo guardar la conversación: ${error.message}`);
 }
 
-async function replyToButton(db: SupabaseClient, input: Extract<ChatInput, { kind: "button" }>): Promise<BotReply> {
-  const result = await applyPersonalButton(db, input.data);
+async function replyToButton(
+  db: SupabaseClient,
+  input: Extract<ChatInput, { kind: "button" }>,
+  now: Date,
+): Promise<BotReply> {
+  const result = await applyPersonalButton(db, input.data, now);
   if (!result) return { text: "Este botón ya no funciona." };
   // Como Telegram al editar el mensaje: así, al recargar, no vuelve una pregunta ya contestada.
   await updateMessagesWithButton(db, input.data, result.message);
@@ -76,7 +86,7 @@ async function replyToMessage(db: SupabaseClient, message: string, now: Date): P
 }
 
 export async function replyToChat(db: SupabaseClient, input: ChatInput, now: Date): Promise<BotReply> {
-  if (input.kind === "button") return replyToButton(db, input);
+  if (input.kind === "button") return replyToButton(db, input, now);
   if (input.kind === "shortcut") {
     const text = await replyToShortcut(db, input.shortcut, now);
     await saveTurns(db, [{ role: "user", text: SHORTCUT_QUESTIONS[input.shortcut] }, { role: "assistant", text }]);

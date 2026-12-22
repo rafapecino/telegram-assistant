@@ -9,7 +9,7 @@ import { describeGoogleAccount, listBankAccess } from "../_shared/connected-acco
 import { deletePersonalData, exportPersonalData, parseCategories, summarizePersonalData } from "../_shared/personal-data.ts";
 import { loadBudgetStatuses, parseBudgetRequest, saveBudget, deleteBudget } from "../_shared/budgets.ts";
 import { parseReminderRequest, saveReminder } from "../_shared/reminders.ts";
-import { recordHabit } from "../_shared/habits.ts";
+import { closeHabitQuestion, describeAnswer, recordHabit } from "../_shared/habits.ts";
 import { EXPENSE_CATEGORIES } from "../_shared/expenses.ts";
 import { parseManualEntry, saveManualEntry } from "../_shared/manual-entries.ts";
 import { createBankLink, disconnectBank, hasBankConnections } from "../_shared/bank-connection.ts";
@@ -272,7 +272,8 @@ Deno.serve(async (request) => {
           throw new UserFacingError("Solo puedes marcar días de los últimos cuatro meses.");
         }
         const { data, error } = await db.from("habits").select("id,name,scheduled_days").eq("id", id).single(); if (error || !data) throw new UserFacingError("Hábito no encontrado.");
-        await recordHabit(db, data, date, input.done);
+        const streak = await recordHabit(db, data, date, input.done);
+        await closeHabitQuestion(db, data, date, describeAnswer(data, input.done, streak, date, today));
       } else if (resource === "reminders") {
         const reminder = parseReminderRequest({ text: input.text, notes: input.notes || null, local_datetime: input.local_datetime,
           repeat: input.repeat ?? null, repeat_weekdays: input.repeat_weekdays ?? null, advance_minutes: input.advance_minutes ?? null }, now);

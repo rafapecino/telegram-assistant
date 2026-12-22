@@ -1,6 +1,7 @@
 {
   "tasks": {
-    "test": "deno test --allow-env supabase/functions/_shared/"
+    "test": "deno test --allow-env supabase/functions/_shared/",
+    "test:db": "deno test --allow-env --allow-net=127.0.0.1 --allow-run --allow-read supabase/tests/"
   },
   "fmt": {
     "lineWidth": 120

@@ -1,8 +1,11 @@
 // Preguntas de sí o no guardadas en el chat del panel (como «¿Has hecho «Correr» hoy?»). Se contestan con su botón,
 // en el panel o en Telegram, o escribiendo «sí» o «no»; donde no se haya contestado, el mensaje se actualiza igual.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.117.3";
+import { isQuestionOpen, parseHabitButton } from "./habits.ts";
+import { madridClock } from "./madrid-time.ts";
 import { applyPersonalButton, type ButtonResult } from "./personal-replies.ts";
-import { type BotReply, editTelegramMessage, type TelegramButton } from "./telegram.ts";
+import { updateMessagesWithButton } from "./question-messages.ts";
+import type { TelegramButton } from "./telegram.ts";
 import { comparable } from "./text.ts";
 
 const YES_ANSWERS = new Set([
@@ -44,33 +47,11 @@ export async function findPendingButton(
   for (const row of data as { buttons: TelegramButton[][] }[]) {
     const match = row.buttons.flat().map((button) => button.callback_data)
       .find((callback) => pattern.test(callback) && (channel === "panel" || callback.startsWith("habit:")));
+    const habit = match ? parseHabitButton(match) : null;
+    if (habit && !isQuestionOpen(habit.date, madridClock(now).localDate)) continue;
     if (match) return match;
   }
   return null;
-}
-
-/**
- * Pone la respuesta en los mensajes del chat que tenían el botón pulsado, y en su copia de Telegram si la tienen.
- * `editedTelegramMessageId` es el mensaje que Telegram ya ha actualizado al pulsar allí.
- */
-export async function updateMessagesWithButton(
-  db: SupabaseClient,
-  callbackData: string,
-  reply: BotReply,
-  editedTelegramMessageId?: number,
-): Promise<void> {
-  const { data, error } = await db.from("chat_messages")
-    .update({ text: reply.text, buttons: reply.buttons ?? null })
-    .filter("buttons", "cs", JSON.stringify([[{ callback_data: callbackData }]]))
-    .select("telegram_message_id");
-  if (error) throw new Error(`No se pudo actualizar la conversación: ${error.message}`);
-  for (const { telegram_message_id: messageId } of data as { telegram_message_id: number | null }[]) {
-    if (messageId === null || messageId === editedTelegramMessageId) continue;
-    // La respuesta ya está apuntada: si Telegram no deja editar su copia (por ejemplo, porque se borró), solo se
-    // queda con los botones viejos.
-    await editTelegramMessage(messageId, reply.text, reply.buttons)
-      .catch((editError) => console.error("No se pudo actualizar la pregunta en Telegram:", editError));
-  }
 }
 
 /** Si el mensaje es un «sí» o un «no» y hay una pregunta pendiente, la contesta como si se pulsara su botón. */

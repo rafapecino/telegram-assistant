@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.117.3";
 import { addDaysToDate, formatMadridDateTime, madridClock, madridLocalToUtc, weekdayOf } from "./madrid-time.ts";
+import { isUncertain } from "./deliveries.ts";
 import { sendTelegramMessage, type TelegramButton } from "./telegram.ts";
 
 export type Repeat = "daily" | "weekdays" | "weekly" | "monthly";
@@ -224,11 +225,12 @@ export async function saveReminder(
   advanceMinutes?: AdvanceMinutes,
   notes: string | null = null,
   repeatWeekdays: number[] | null = null,
+  originKey: string | null = null,
 ): Promise<void> {
   const now = new Date();
   const minutes = advanceMinutes ?? suggestAdvanceMinutes(text, remindAt, now);
   const advanceAt = remindAt.getTime() - minutes * 60_000;
-  const { error } = await db.from("reminders").insert({
+  const row = {
     text,
     remind_at: remindAt.toISOString(),
     advance_minutes: minutes,
@@ -237,7 +239,14 @@ export async function saveReminder(
     repeat_day: repeat === "monthly" ? Number(madridClock(remindAt).localDate.slice(8)) : null,
     repeat_weekdays: repeat === "weekly" ? repeatWeekdays : null,
     notes,
-  });
+  };
+  // Con clave de origen, guardarlo dos veces deja uno solo.
+  const { error } = originKey
+    ? await db.from("reminders").upsert({ ...row, origin_key: originKey }, {
+      onConflict: "origin_key",
+      ignoreDuplicates: true,
+    })
+    : await db.from("reminders").insert(row);
   if (error) throw new Error(`No se pudo guardar el recordatorio: ${error.message}`);
 }
 
@@ -307,16 +316,23 @@ export function snoozeUntil(action: "1h" | "tomorrow", now: Date): Date {
 
 /**
  * Aplica el botón pulsado y devuelve el texto con el que queda el aviso. Posponer crea un recordatorio nuevo de una
- * sola vez: si el original se repite, sigue con su calendario.
+ * sola vez: si el original se repite, sigue con su calendario. `messageId` es el aviso pulsado: pulsar dos veces, aunque
+ * sean botones distintos, pospone una sola vez.
  */
-export async function applyReminderButton(db: SupabaseClient, button: ReminderButton, now: Date): Promise<string> {
+export async function applyReminderButton(
+  db: SupabaseClient,
+  button: ReminderButton,
+  now: Date,
+  messageId: number,
+): Promise<string> {
   const { data: reminder, error } = await db.from("reminders").select("text, notes").eq("id", button.reminderId)
     .maybeSingle();
   if (error) throw new Error(`No se pudo leer el recordatorio: ${error.message}`);
   if (!reminder) return "Este recordatorio ya no existe.";
   if (button.action === "done") return `⏰ ${reminder.text}\n\n✅ Hecho`;
   const until = snoozeUntil(button.action, now);
-  await saveReminder(db, reminder.text, until, null, undefined, reminder.notes ?? null);
+  const originKey = `snooze:${button.reminderId}:${messageId}`;
+  await saveReminder(db, reminder.text, until, null, undefined, reminder.notes ?? null, null, originKey);
   return `⏰ ${reminder.text}\n\nPospuesto al ${formatMadridDateTime(until)}.`;
 }
 
@@ -357,14 +373,11 @@ export async function sendDueReminders(db: SupabaseClient, now: Date): Promise<n
     .gt("remind_at", now.toISOString())
     .select("id, text, notes, remind_at");
   if (advanceError) throw new Error(`No se pudieron leer los avisos previos: ${advanceError.message}`);
+  const failures: unknown[] = [];
   for (const reminder of advance ?? []) {
-    try {
-      const when = formatMadridDateTime(new Date(reminder.remind_at));
-      await sendTelegramMessage(withNotes(`🔔 Aviso previo: ${reminder.text}\n📅 ${when}`, reminder.notes));
-    } catch (sendError) {
-      await db.from("reminders").update({ advance_notified_at: null }).eq("id", reminder.id);
-      throw sendError;
-    }
+    const when = formatMadridDateTime(new Date(reminder.remind_at));
+    const message = withNotes(`🔔 Aviso previo: ${reminder.text}\n📅 ${when}`, reminder.notes);
+    await sendOrRelease(db, reminder.id, "advance_notified_at", () => sendTelegramMessage(message), failures);
   }
   // Se marcan como enviados antes de enviarlos para que dos ejecuciones solapadas no los dupliquen.
   const { data: dueReminders, error } = await db.from("reminders")
@@ -375,14 +388,38 @@ export async function sendDueReminders(db: SupabaseClient, now: Date): Promise<n
   if (error) throw new Error(`No se pudieron leer los recordatorios pendientes: ${error.message}`);
 
   for (const reminder of dueReminders as DueReminder[]) {
-    try {
-      await sendTelegramMessage(withNotes(`⏰ ${reminder.text}`, reminder.notes), reminderButtons(reminder.id));
-    } catch (sendError) {
-      // Se desmarca para que el siguiente minuto lo reintente.
-      await db.from("reminders").update({ sent_at: null }).eq("id", reminder.id);
-      throw sendError;
-    }
+    const message = withNotes(`⏰ ${reminder.text}`, reminder.notes);
+    const send = () => sendTelegramMessage(message, reminderButtons(reminder.id));
+    if (!await sendOrRelease(db, reminder.id, "sent_at", send, failures)) continue;
     if (reminder.repeat) await reschedule(db, { ...reminder, repeat: reminder.repeat }, now);
   }
+  // Se han intentado todos: que falle uno no deja sin enviar los demás, ya marcados.
+  if (failures.length > 0) throw failures[0];
   return dueReminders.length;
+}
+
+/**
+ * Si el envío falla se desmarca, para que el siguiente minuto lo reintente. Si no hubo respuesta puede haber llegado:
+ * se deja marcado, porque repetirlo sería peor que un aviso dudoso que sigue en el panel. false: no se ha enviado.
+ */
+async function sendOrRelease(
+  db: SupabaseClient,
+  reminderId: number,
+  mark: "sent_at" | "advance_notified_at",
+  send: () => Promise<unknown>,
+  failures: unknown[],
+): Promise<boolean> {
+  try {
+    await send();
+  } catch (sendError) {
+    if (isUncertain(sendError)) {
+      console.error("Recordatorio sin confirmación de Telegram: no se repite.");
+      return true;
+    }
+    failures.push(sendError);
+    const { error } = await db.from("reminders").update({ [mark]: null }).eq("id", reminderId);
+    if (error) throw new Error(`No se pudo dejar el recordatorio para reintentarlo: ${error.message}`);
+    return false;
+  }
+  return true;
 }

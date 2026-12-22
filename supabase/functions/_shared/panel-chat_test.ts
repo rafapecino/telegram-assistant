@@ -1,5 +1,6 @@
 import { assertEquals, assertRejects, assertThrows } from "jsr:@std/assert@1.0.19";
 import {
+  type ChatMessage,
   clearChatMessages,
   loadChatMessages,
   MAX_HISTORY_TURNS,
@@ -83,11 +84,14 @@ Deno.test("los botones se guardan con la respuesta y vuelven al cargar la conver
   const saved = queries.at(-1)!;
   assertEquals(saved[1].includes(JSON.stringify(buttons)), true);
   const { db: stored } = fakeDb(() => ({
-    data: [{ role: "assistant", text: "Lista", buttons }, { role: "user", text: "compra", buttons: null }],
+    data: [
+      { role: "assistant", text: "Lista", buttons, created_at: "2026-10-22T10:01:00Z" },
+      { role: "user", text: "compra", buttons: null, created_at: "2026-10-22T10:00:00Z" },
+    ],
   }));
   assertEquals(await loadChatMessages(stored), [
-    { role: "user", text: "compra" },
-    { role: "assistant", text: "Lista", buttons },
+    { role: "user", text: "compra", created_at: "2026-10-22T10:00:00Z" },
+    { role: "assistant", text: "Lista", buttons, created_at: "2026-10-22T10:01:00Z" },
   ]);
 });
 
@@ -133,7 +137,7 @@ Deno.test("la conversación guardada da contexto al modelo y se guarda con la re
   );
   assertEquals(queries[0], [
     'from("chat_messages")',
-    'select("role,text,buttons")',
+    'select("role,text,buttons,created_at")',
     'order("id", {"ascending":false})',
     `limit(${MAX_HISTORY_TURNS})`,
   ]);
@@ -163,10 +167,10 @@ Deno.test("si la respuesta falla no se guarda nada en la conversación", async (
 });
 
 Deno.test("enseña los últimos mensajes en orden y «Nueva conversación» los borra todos", async () => {
-  const { db, queries } = fakeDb((query) =>
-    query[1].startsWith("select(") ? { data: [{ role: "assistant", text: "b" }, { role: "user", text: "a" }] } : {}
-  );
-  assertEquals(await loadChatMessages(db), [{ role: "user", text: "a" }, { role: "assistant", text: "b" }]);
+  const created_at = "2026-10-22T10:00:00Z";
+  const first = { role: "user", text: "a", created_at }, second = { role: "assistant", text: "b", created_at };
+  const { db, queries } = fakeDb((query) => query[1].startsWith("select(") ? { data: [second, first] } : {});
+  assertEquals(await loadChatMessages(db), [first, second] as ChatMessage[]);
   assertEquals(queries[0].at(-1), `limit(${MAX_SHOWN_MESSAGES})`);
   await clearChatMessages(db);
   assertEquals(queries[1], ['from("chat_messages")', "delete()", 'gt("id", 0)']);

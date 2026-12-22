@@ -42,3 +42,12 @@ export function isDraftCandidate(message:string){
   if(/^(si|no|ya|hecho|todavia no|vale|ok)[.!]?$/.test(text))return false;
   return /\b(tarea|me debe|debo|objetivo|limite semanal)\b/.test(text)||/\b(anad\w*|apunt\w*|guard\w*|crea\w*|registra\w*|recuerd\w*|avisa\w*|vigila\w*|gaste|pague)\b/.test(text)||/\b(he pagado|toma nota|peso \d)\b/.test(text)||/\b(quiero|necesito|pon|ponme)\b.*\b(recordatorio|nota|habito|gasto|ingreso|evento|presupuesto)\b/.test(text);
 }
+type DatedMessage={text:string;created_at?:string;buttons?:{callback_data:string}[][]};
+const madridDay=(value:string)=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Madrid'}).format(new Date(value));
+/** Lo de otros días se pliega; las preguntas que aún se pueden contestar se quedan a la vista. */
+export function splitChatHistory<T extends DatedMessage>(messages:T[],today:string){
+  const isRecent=(m:T)=>!m.created_at||madridDay(m.created_at)>=today||!!m.buttons?.flat().some(b=>b.callback_data.startsWith('habit:'));
+  const older=messages.filter(m=>!isRecent(m)),days:{date:string;messages:T[]}[]=[];
+  for(const message of older){const date=madridDay(message.created_at!);if(days.at(-1)?.date===date)days.at(-1)!.messages.push(message);else days.push({date,messages:[message]})}
+  return {days,olderCount:older.length,recent:messages.filter(isRecent)};
+}

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {financeSummary,dayFocus,isDraftCandidate} from '../src/experience.ts';
+import {financeSummary,dayFocus,isDraftCandidate,splitChatHistory} from '../src/experience.ts';
 test('compara el mismo tramo del mes y excluye días futuros',()=>{
  const result=financeSummary([{booking_date:'2026-10-01',amount:20,description:'A'},{booking_date:'2026-10-30',amount:500,description:'Futuro'},{booking_date:'2026-09-01',amount:40,description:'A'},{booking_date:'2026-09-30',amount:800,description:'Fuera de tramo'}],'2026-10-29');
  assert.equal(result.spent,20);assert.equal(result.before,40);assert.equal(result.percent,-50);
@@ -33,4 +33,14 @@ test('ordena lo próximo y cuenta los recordatorios vencidos',()=>{
 test('las consultas y confirmaciones no necesitan otra interpretación',()=>{
  for(const message of ['Sí','no','hecho','¿Qué tiempo hace?','¿Cuánto he gastado?','Hola'])assert.equal(isDraftCandidate(message),false);
  for(const message of ['añade un gasto','apunta tabaco 5,50','recuérdame llamar mañana','toma nota de esta idea','quiero un evento mañana'])assert.equal(isDraftCandidate(message),true);
+});
+
+test('el chat pliega lo de otros días y deja a la vista lo que aún se puede contestar',()=>{
+ const today='2026-12-22',at=(d,h='10:00')=>`${d}T${h}:00Z`;
+ const question={text:'¿Has hecho «Correr» hoy, lunes 21?',created_at:at('2026-12-21','20:00'),buttons:[[{callback_data:'habit:yes:1:2026-12-21'}]]};
+ const result=splitChatHistory([{text:'a',created_at:at('2026-12-20')},{text:'b',created_at:at('2026-12-20')},{text:'c',created_at:at('2026-12-20','23:30')},question,{text:'d',created_at:at(today)},{text:'recién escrito'}],today);
+ // Las 23:30 UTC del 20 ya son el 21 en Madrid.
+ assert.deepEqual(result.days.map(d=>[d.date,d.messages.length]),[['2026-12-20',2],['2026-12-21',1]]);
+ assert.equal(result.olderCount,3);
+ assert.deepEqual(result.recent.map(m=>m.text),[question.text,'d','recién escrito']);
 });

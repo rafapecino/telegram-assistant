@@ -5,7 +5,7 @@ import { LayoutDashboard, Wallet, Bell, ShoppingBasket, Cake, Flame, CalendarDay
 import { sectionFromSearch, sectionSearch, initialSection, readLastSection, rememberSection, type Section } from './navigation';
 import { madridNow, nextHourInMadrid, periodStart } from './form-time';
 import {DataFreshness,FinanceInsights,NotesPanel,ProposalConfirm,ProposalEditor,UndoTray,useUndoQueue} from './ExperiencePanels';
-import {dayFocus,isDraftCandidate,type Draft} from './experience';
+import {dayFocus,isDraftCandidate,splitChatHistory,type Draft} from './experience';
 import {contextualGreeting} from './greetings';
 import { selectHomeWeather } from './home-weather';
 import chatbotLogo from './assets/chatbot-logo.png';
@@ -155,7 +155,7 @@ function linkify(text:string):ReactNode[]{
 }
 
 // Los mensajes guardados vuelven sin botones: los de una respuesta antigua ya no valdrían.
-type ChatMessage = {role:'user'|'assistant'; text:string; buttons?:{text:string;callback_data:string}[][]};
+type ChatMessage = {role:'user'|'assistant'; text:string; buttons?:{text:string;callback_data:string}[][]; created_at?:string};
 // Igual que en el bot de Telegram, las notas de voz no pasan de 2 minutos.
 const MAX_RECORDING_MS = 120_000;
 
@@ -243,10 +243,13 @@ function AssistantChat({token,onChange}:{token:string;onChange:()=>Promise<void>
     try{await api('chat_messages',token,'DELETE');setMessages([]);setProposal(null);setIsExpanded(false)}
     catch(e){setChatError(e instanceof Error?e.message:'No se pudo borrar la conversación.')}
   }
+  const history=splitChatHistory(messages,todayInMadrid());
+  const chatRow=(m:ChatMessage,i:number)=><div key={i} className={`chat-row ${m.role}`}>{m.role==='assistant'&&<img className="chat-avatar" src={chatbotLogo} alt=""/>}<div className={`chat-message ${m.role}`}><p>{linkify(m.text)}</p>{m.buttons&&<div className="chat-buttons">{m.buttons.flat().map(b=><button key={b.callback_data} className="secondary" onClick={()=>void press(b.callback_data)} disabled={busy}>{b.text}</button>)}</div>}</div></div>;
   return <><Card title="Pregúntale a tu asistente" aside={messages.length?<button className="text-link" onClick={()=>void clear()} disabled={busy}>Nueva conversación</button>:undefined} className="chat-card">
     <div ref={chatLog} className={`chat-log ${isExpanded?'is-expanded':''}`} aria-live="polite">
-      {!messages.length&&<div className="chat-welcome"><img className="chat-avatar large" src={chatbotLogo} alt=""/><p>Dime, que para eso estoy.</p></div>}
-      {messages.map((m,i)=><div key={i} className={`chat-row ${m.role}`}>{m.role==='assistant'&&<img className="chat-avatar" src={chatbotLogo} alt=""/>}<div className={`chat-message ${m.role}`}><p>{linkify(m.text)}</p>{m.buttons&&<div className="chat-buttons">{m.buttons.flat().map(b=><button key={b.callback_data} className="secondary" onClick={()=>void press(b.callback_data)} disabled={busy}>{b.text}</button>)}</div>}</div></div>)}
+      {!history.recent.length&&!proposal&&<div className="chat-welcome"><img className="chat-avatar large" src={chatbotLogo} alt=""/><p>Dime, que para eso estoy.</p></div>}
+      {history.olderCount>0&&<details className="chat-older"><summary>Días anteriores · {history.olderCount} {history.olderCount===1?'mensaje':'mensajes'}</summary>{history.days.map(day=><div key={day.date} role="group" aria-label={longDay(day.date)}><p className="chat-day">{longDay(day.date)}</p>{day.messages.map(chatRow)}</div>)}</details>}
+      {history.recent.map(chatRow)}
       {proposal&&<><div className="chat-row user"><div className="chat-message user"><p>{proposal.message}</p></div></div><div className="chat-row assistant"><img className="chat-avatar" src={chatbotLogo} alt=""/><div className="chat-message assistant"><ProposalConfirm draft={proposal.draft} api={(r,m,d,p)=>api(r,token,m,d,p)} onEdit={()=>setIsEditingProposal(true)} onSaved={proposalSaved} onDismiss={()=>{setProposal(null);setProposalNotice('Vale, no guardo nada.')}}/></div></div></>}
       {busy&&<div className="chat-row assistant"><img className="chat-avatar" src={chatbotLogo} alt=""/><div className="chat-message assistant typing"><p>Pensando…</p></div></div>}
     </div>

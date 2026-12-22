@@ -1,14 +1,32 @@
 import { requireEnv } from "./env.ts";
 
+// Sin límite, un envío colgado agotaba el tiempo de toda la tarea y no se sabía cuál era.
+const TELEGRAM_TIMEOUT_MS = 15_000;
+
+/** Telegram ha contestado que no: el mensaje no se ha enviado. */
+export class TelegramError extends Error {
+  override name = "TelegramError";
+  constructor(message: string, readonly status: number, readonly retryAfterSeconds?: number) {
+    super(message);
+  }
+}
+
 async function callTelegram<T = unknown>(method: string, payload: Record<string, unknown>): Promise<T> {
   const url = `https://api.telegram.org/bot${requireEnv("TELEGRAM_BOT_TOKEN")}/${method}`;
   const response = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS),
   });
   const result = await response.json();
-  if (!result.ok) throw new Error(`Telegram rechazó ${method}: ${result.description}`);
+  if (!result.ok) {
+    throw new TelegramError(
+      `Telegram rechazó ${method}: ${result.description}`,
+      Number(result.error_code ?? response.status),
+      result.parameters?.retry_after,
+    );
+  }
   return result.result as T;
 }
 
