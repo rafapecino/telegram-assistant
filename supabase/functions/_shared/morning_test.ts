@@ -83,3 +83,24 @@ Deno.test("el resumen va de lo de hoy al tiempo y, si el tiempo falla, lo dice y
     );
   });
 });
+
+Deno.test("el resumen abre con la frase de Groq, que no recibe nada de la agenda", async () => {
+  const { db } = fakeDb((query) => {
+    if (query[0] === 'from("memory")') return { data: { content: "Está con la tesis." } };
+    if (query[0] === 'from("reminders")') return { data: [{ text: "Llamar", remind_at: "2026-10-22T16:00:00Z" }] };
+    if (query[0] === 'from("google_connections")') return { data: null };
+    return { data: [] };
+  });
+  const respond = (request: Request) =>
+    request.url.includes("groq")
+      ? Response.json({
+        choices: [{ message: { content: '{"line":"Arriba, doctorando, que la tesis no madruga."}' } }],
+      })
+      : new Response("", { status: 404 });
+  await withFakeFetch({ GROQ_API_KEY: "g" }, respond, async (requests) => {
+    const summary = await buildMorningSummary(db, NOW);
+    assertEquals(summary.startsWith("Arriba, doctorando, que la tesis no madruga.\n\n⏰ Te recordaré"), true);
+    const toGroq = await requests.find((request) => request.url.includes("groq"))!.text();
+    assertEquals(toGroq.includes("Llamar"), false);
+  });
+});

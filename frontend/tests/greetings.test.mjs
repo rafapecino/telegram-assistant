@@ -7,6 +7,10 @@ test('fechas especiales y cumpleaños tienen prioridad',()=>{
  assert.match(contextualGreeting([],at('2026-12-25')),/Navidad/);
  assert.match(contextualGreeting([{name:'Persona de prueba',day:31,month:10}],at('2026-10-31')),/recuerda felicitar a Persona de prueba/);
 });
+test('la frase del asistente sustituye al saludo fijo, pero no al aviso de cumpleaños',()=>{
+ assert.equal(contextualGreeting([],at('2026-12-25'),'Frase de prueba'),'Frase de prueba');
+ assert.match(contextualGreeting([{name:'Persona de prueba',day:25,month:12}],at('2026-12-25'),'Frase de prueba'),/felicitar a Persona de prueba/);
+});
 test('usa Madrid incluso antes de medianoche UTC y omite otros cumpleaños',()=>{
  assert.match(contextualGreeting([{name:'Ejemplo',day:1,month:11}],new Date('2026-10-31T23:30:00Z')),/felicitar a Ejemplo/);
  assert.doesNotMatch(contextualGreeting([{name:'Ejemplo',day:2,month:11}],at('2026-11-01')),/Ejemplo/);

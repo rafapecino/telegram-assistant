@@ -4,6 +4,7 @@ import { type Birthday, birthdaysOn, listBirthdays, nameWithAge } from "./birthd
 import { type CalendarEvent, CalendarNotConnectedError } from "./calendar.ts";
 import { describeError } from "./errors.ts";
 import { addDaysToDate, madridClock, madridLocalToUtc } from "./madrid-time.ts";
+import { inventFunnyLine, MORNING_LINE_WORDS } from "./memory.ts";
 import { listAllEvents } from "./outlook.ts";
 import { sendTelegramMessage } from "./telegram.ts";
 import { describeWeather, fetchTodayWeather, mainPlace } from "./weather.ts";
@@ -81,11 +82,21 @@ async function todayEvents(db: SupabaseClient, today: string): Promise<CalendarE
   }
 }
 
+/** La frase con gracia es un extra: si Groq falla, el resumen empieza como siempre y no dice nada del fallo. */
+async function openingLine(db: SupabaseClient, now: Date): Promise<string> {
+  try {
+    return await inventFunnyLine(db, now, MORNING_LINE_WORDS);
+  } catch (error) {
+    console.error("Resumen de la mañana: no se pudo inventar la frase", error);
+    return "Resumen de hoy";
+  }
+}
+
 // Primero lo que toca hacer hoy y después el tiempo, una línea por tema: se lee de un vistazo en la notificación.
 export async function buildMorningSummary(db: SupabaseClient, now: Date): Promise<string> {
   const today = madridClock(now).localDate;
   return composeSummary([
-    ["Resumen de hoy"],
+    [await openingLine(db, now)],
     [
       ...await section("los cumpleaños", async () => birthdayLines(await listBirthdays(db), today)),
       ...await section("el calendario", async () => eventLines(await todayEvents(db, today))),

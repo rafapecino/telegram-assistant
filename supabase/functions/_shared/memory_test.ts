@@ -2,6 +2,7 @@ import { assertEquals, assertRejects, assertStringIncludes } from "jsr:@std/asse
 import {
   appendToMemory,
   applyMemoryButton,
+  dayContext,
   inventFunnyLine,
   memoryContext,
   NICKNAMES,
@@ -18,11 +19,21 @@ const groqLine = (line: string) => () =>
 Deno.test("la frase graciosa se inventa con lo que hay en la memoria", async () => {
   const { db } = fakeDb(() => ({ data: { content: "Es ingeniero y está con la tesis." } }));
   await withFakeFetch({ GROQ_API_KEY: "g" }, groqLine("¿Qué tal la tesis, Petzi?"), async (requests) => {
-    assertEquals(await inventFunnyLine(db), "¿Qué tal la tesis, Petzi?");
+    assertEquals(await inventFunnyLine(db, new Date("2026-12-22T07:00:00Z"), 14), "¿Qué tal la tesis, Petzi?");
     const body = JSON.parse(await requests[0].text());
     assertStringIncludes(body.messages[1].content, "está con la tesis");
+    assertStringIncludes(body.messages[1].content, "Nochebuena: jueves, 24 de diciembre");
+    assertStringIncludes(body.messages[0].content, "máximo 14 palabras");
     assertEquals(body.temperature, 1);
   });
+});
+
+Deno.test("la frase sabe qué día es en Madrid y qué días señalados hay cerca", () => {
+  // En UTC sigue siendo día 24.
+  const christmas = dayContext(new Date("2026-12-24T23:30:00Z"));
+  assertStringIncludes(christmas, "viernes, 25 de diciembre de 2026");
+  assertStringIncludes(christmas, "Navidad (festivo): hoy; Santos Inocentes: lunes, 28 de diciembre");
+  assertEquals(dayContext(new Date("2026-11-18T09:00:00Z")).includes("señalados"), false);
 });
 
 Deno.test("la memoria vacía no añade nada al chat y una demasiado larga no se guarda", async () => {

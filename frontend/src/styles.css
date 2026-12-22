@@ -39,7 +39,6 @@ a.nav-item{text-decoration:none}
 
 
 @media(max-width:850px){
- .overview-subtitle{display:none}
  .overview-content>.page-heading{margin-bottom:16px;align-items:flex-start;gap:10px}
  .overview-content .page-heading h1{font-size:25px;margin-bottom:0}
  .overview-content .page-heading .eyebrow{display:none}
@@ -64,7 +63,6 @@ a.nav-item{text-decoration:none}
 .overview-metrics,.overview-upcoming{flex-shrink:0}
 
 /* Inicio: conversación, hoy y cuatro accesos; el resto queda plegado. */
-.overview-content .overview-subtitle{display:none}
 .overview-layout>.chat-card{padding:18px 20px}
 .overview-layout .chat-log{height:190px;max-height:190px;overscroll-behavior-y:contain;padding-bottom:8px}
 .overview-layout .chat-card .card-heading{margin-bottom:12px}

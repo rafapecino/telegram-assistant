@@ -36,8 +36,11 @@ const WEEKLY=[
  ['Rafa, viernes: remata lo importante y haz sitio para disfrutar 🎉','Petzi, el viernes no se organiza solo. ¿Qué plan tenemos? 😎'],
  ['Rafa, sábado: hoy también hay que hacer hueco para vivir ☀️','Petzi, que la lista no te quite un buen sábado 🥐'],
 ];
-/** Solo usa cumpleaños guardados y la fecha de Madrid; no inventa compromisos ni festivos. */
-export function contextualGreeting(birthdays:Birthday[]=[],now=new Date()):string{
+/**
+ * El título del Inicio: primero los cumpleaños de hoy, después la frase que inventa el asistente y, mientras llega o si
+ * falla, un saludo fijo según la fecha de Madrid.
+ */
+export function contextualGreeting(birthdays:Birthday[]=[],now=new Date(),funnyLine=''):string{
  const date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Madrid',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
  const [,month,day]=date.split('-').map(Number);
  const index=Math.floor(Date.parse(date+'T00:00:00Z')/86400000);
@@ -47,6 +50,7 @@ export function contextualGreeting(birthdays:Birthday[]=[],now=new Date()):strin
   const people=names.length>2?shown.join(', ')+` y ${names.length-2} persona${names.length===3?'':'s'} más`:shown.join(' y ');
   return `Rafa, recuerda felicitar a ${people}. ¡Hoy es su cumpleaños! 🎂`;
  }
+ if(funnyLine)return funnyLine;
  const special=SPECIAL[date.slice(5)];
  if(special)return special[index%special.length];
  // Una semana de cada tres conserva el saludo de siempre; el resto varía con el día y la estación.

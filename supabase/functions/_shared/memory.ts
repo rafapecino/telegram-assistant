@@ -2,7 +2,9 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.117.3";
 import { UserFacingError } from "./errors.ts";
 import { askGroqForJson } from "./groq.ts";
+import { addDaysToDate, madridClock } from "./madrid-time.ts";
 import type { ButtonResult } from "./personal-replies.ts";
+import { specialDayEvents } from "./special-days.ts";
 import type { BotReply } from "./telegram.ts";
 import { comparable } from "./text.ts";
 
@@ -10,6 +12,17 @@ export const MAX_MEMORY_LENGTH = 4000;
 const MAX_SUGGESTION_LENGTH = 300;
 // Alta para que cada frase salga distinta aunque la memoria sea la misma.
 const FUNNY_LINE_TEMPERATURE = 1;
+// En el Inicio la frase es el título: en el móvil, más larga empujaría el chat hacia abajo.
+export const HOME_LINE_WORDS = 14;
+export const MORNING_LINE_WORDS = 25;
+const SPECIAL_DAYS_AHEAD = 7;
+
+const momentFormat = new Intl.DateTimeFormat("es-ES", {
+  dateStyle: "full",
+  timeStyle: "short",
+  timeZone: "Europe/Madrid",
+});
+const dayFormat = new Intl.DateTimeFormat("es-ES", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 
 /** Motes cariñosos para vacilar a Rafa. Nunca «Rafita»: no le gusta. */
 export const NICKNAMES = [
@@ -101,18 +114,35 @@ export function parseFunnyLine(raw: unknown): string {
   return line.trim();
 }
 
-/** Una frase corta con guasa sobre Rafa, inventada por Groq a partir de la memoria. */
-export async function inventFunnyLine(db: SupabaseClient): Promise<string> {
+/** El día, la hora y los días señalados cercanos, para que la frase venga a cuento. No lleva nada de la agenda. */
+export function dayContext(now: Date): string {
+  const today = madridClock(now).localDate;
+  const specialDays = specialDayEvents(today, addDaysToDate(today, SPECIAL_DAYS_AHEAD))
+    .map(({ title, date }) => `${title}: ${date === today ? "hoy" : dayFormat.format(new Date(`${date}T12:00:00Z`))}`);
+  return [
+    `Ahora es ${momentFormat.format(now)}.`,
+    specialDays.length ? `Días señalados cercanos: ${specialDays.join("; ")}.` : "",
+  ].filter(Boolean).join("\n");
+}
+
+/** Una frase corta con guasa sobre Rafa y el día que es, inventada por Groq a partir de la memoria. */
+export async function inventFunnyLine(db: SupabaseClient, now: Date, maxWords: number): Promise<string> {
   const memory = await loadMemory(db);
   const raw = await askGroqForJson(
     [
       "Eres el asistente personal de Rafa, un colega pícaro y vacilón.",
       nicknameGuide(),
-      "Escribe UNA frase corta (máximo 25 palabras) en español de España para saludarle con gracia, metiéndote con " +
-      "algo concreto de lo que sabes de él. Sorpréndele: cada vez un tema distinto. Nada ofensivo de verdad.",
+      `Escribe UNA frase corta (máximo ${maxWords} palabras) en español de España para saludarle con gracia, ` +
+      "metiéndote con algo concreto de lo que sabes de él. Sorpréndele: cada vez un tema distinto. Nada ofensivo de " +
+      "verdad.",
+      "Si hoy es un día señalado, la frase va de eso; si el momento del día o de la semana da juego, úsalo. No te " +
+      "inventes planes, citas ni el tiempo que hace, y no recites la fecha ni la hora.",
       'Responde solo con JSON {"line": "<la frase>"}.',
     ].join("\n"),
-    memory ? `Lo que sabes de Rafa:\n${memory}` : "Aún no sabes nada de Rafa: vacílale por no contarte nada.",
+    [
+      dayContext(now),
+      memory ? `Lo que sabes de Rafa:\n${memory}` : "Aún no sabes nada de Rafa: vacílale por no contarte nada.",
+    ].join("\n\n"),
     FUNNY_LINE_TEMPERATURE,
   );
   return parseFunnyLine(raw);
