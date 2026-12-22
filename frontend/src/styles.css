@@ -107,11 +107,6 @@ a.nav-item{text-decoration:none}
 .overview-content .overview-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
 @media(min-width:1151px){.overview-content .overview-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}}
 
-.today-editorial:not(:empty){border-top:1px solid #e5ebf4;margin-top:16px;padding-top:16px}
-.today-editorial .curiosity-card{padding:0;margin:0;box-shadow:none;border:0;border-radius:0}
-.today-editorial .curiosity-card .card-heading{margin-bottom:8px}
-.today-editorial .curiosity-card h2{font-size:14px}
-.today-editorial .curiosity-card p{font-size:13px;margin-bottom:6px}
 .today-grid{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}.topbar .breadcrumbs{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 @media(max-width:850px){.topbar .search-button,.topbar .add-button{display:none}.topbar .add-button+.refresh{margin-left:auto}}
 /* Mejoras de uso: información discreta, formularios revisables y acciones recuperables. */
@@ -198,3 +193,5 @@ a.nav-item{text-decoration:none}
 .top-story p{font-size:14px;line-height:1.55;color:#4d5d73;margin:8px 0 0}
 .top-story-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;margin-top:8px}
 .top-story-foot small{color:#5b6b82}
+.overview-layout>.curiosity-card{padding:18px 20px;margin-bottom:16px}
+.curiosity-card h2{font-size:14px}

@@ -143,6 +143,17 @@ await check('el título del Inicio es la frase del asistente y, si falla, el sal
   await failing.close();
 });
 
+await check('en el Inicio, la noticia de IA va antes que la curiosidad del día', async () => {
+  const page = await openPanel('/', async () => DATA, {
+    top_story: {title: 'Acme presenta Zafiro 5', url: 'https://noticias.example/1', source: 'Medio', publishedAt: `${TODAY}T07:00:00Z`, summary: ''},
+    curiosity: {year: 1900, text: 'Hecho inventado.', url: 'https://es.wikipedia.org'},
+  });
+  const story = await page.locator('.top-story').boundingBox();
+  const curiosity = await page.locator('.curiosity-card').boundingBox();
+  assert.ok(story.y < curiosity.y);
+  await page.close();
+});
+
 await check('«Añadir…» ya no tiene la pestaña Nota', async () => {
   const page = await openPanel('/?section=recordatorios');
   await page.getByRole('button', {name: /Añadir/}).first().click();

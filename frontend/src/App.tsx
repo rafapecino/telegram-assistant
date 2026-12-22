@@ -871,7 +871,7 @@ function AddDialog({type,setType,token,isCalendarConnected,onClose,onSaved,goToS
 }
 
 /** Lo de hoy, primero: recordatorios y eventos del día, hábitos sin contestar y atajos para añadir. */
-function TodaySummary({data,isLoading,onAdd,answerHabit,goTo,token}:{data:Record<string,any>;token:string;isLoading:boolean;onAdd:(type:AddType)=>void;goTo:(section:Section)=>void;answerHabit:(habitId:number,done:boolean)=>void}) {
+function TodaySummary({data,isLoading,onAdd,answerHabit,goTo}:{data:Record<string,any>;isLoading:boolean;onAdd:(type:AddType)=>void;goTo:(section:Section)=>void;answerHabit:(habitId:number,done:boolean)=>void}) {
   const [clock,setClock]=useState(()=>new Date());
   useEffect(()=>{const timer=setInterval(()=>setClock(new Date()),60000);return ()=>clearInterval(timer)},[]);
   const focus=dayFocus(data,clock),today=focus.date, list=(key:string):Row[]=>Array.isArray(data[key])?data[key]:[];
@@ -894,7 +894,6 @@ function TodaySummary({data,isLoading,onAdd,answerHabit,goTo,token}:{data:Record
       {habits.length>0&&<div><h3><SectionLink target="habits" goTo={goTo}><Flame size={15} aria-hidden="true"/> Hábitos pendientes <ArrowUpRight size={14} aria-hidden="true"/></SectionLink></h3>{habits.slice(0,3).map(h=><div key={h.id} className="today-habit"><span>{h.name}</span><button className="habit-answer done" onClick={()=>answerHabit(h.id,true)} aria-label={`Hecho: ${h.name}`}>Hecho</button><button className="habit-answer" onClick={()=>answerHabit(h.id,false)} aria-label={`Hoy no: ${h.name}`}>Hoy no</button></div>)}</div>}
       {birthdays.length>0&&<div><h3><SectionLink target="birthdays" goTo={goTo}><Cake size={15} aria-hidden="true"/> Cumpleaños <ArrowUpRight size={14} aria-hidden="true"/></SectionLink></h3>{birthdays.map(b=><p className="today-item" key={b.id}>{b.name}</p>)}</div>}
     </div>}
-    <div className="today-editorial"><CuriosityCard token={token}/></div>
   </section>;
 }
 
@@ -995,7 +994,7 @@ export function App(){
   {error&&<div className="alert" role="alert"><AlertCircle size={18}/><span>{error}</span>{retry&&<button className="retry" onClick={retry}>Reintentar</button>}<button onClick={()=>{setError('');setRetry(null)}} aria-label="Cerrar error"><X size={16}/></button></div>}{notice&&<div className="notice" role="status"><Check size={17}/>{notice}</div>}
   <DataFreshness updatedAt={updatedAt} loading={loading} problem={refreshProblem} onRefresh={()=>void refresh()}/>
   {section==='overview'&&<div className="overview-layout"><AssistantChat token={token} onChange={()=>refresh()}/>
-    <TodaySummary token={token} data={data} goTo={setSection} isLoading={loading} onAdd={setAddType} answerHabit={(habitId,done)=>void action('habit_checks','POST',{habit_id:habitId,done},undefined,done?'Hábito apuntado. ¡Bien!':'Apuntado como no hecho hoy.')}/>
+    <TodaySummary data={data} goTo={setSection} isLoading={loading} onAdd={setAddType} answerHabit={(habitId,done)=>void action('habit_checks','POST',{habit_id:habitId,done},undefined,done?'Hábito apuntado. ¡Bien!':'Apuntado como no hecho hoy.')}/>
     <TopStory token={token} onMore={()=>setSection('news')}/>
     <div className="summary-grid overview-metrics" aria-label="Tus secciones">
       <SectionLink target="finances" goTo={setSection} className="metric metric-link"><div className="metric-icon warm"><Wallet size={21}/></div><span>Finanzas</span>{accountBalance(data.bank_balance)!==null?<><strong className={accountBalance(data.bank_balance)!>=0?'positive':'negative'}>{euro(accountBalance(data.bank_balance)!)}</strong><small>{balanceLabel(data.bank_balance)}</small></>:<><strong className={totals.earned-totals.spent>=0?'positive':'negative'}>{euro(totals.earned-totals.spent)}</strong><small>Balance de caja · últimos {period} días</small></>}</SectionLink>
@@ -1003,6 +1002,7 @@ export function App(){
       <SectionLink target="markets" goTo={setSection} className="metric metric-link"><div className="metric-icon lilac"><TrendingUp size={21}/></div><span>Mercados</span><strong>Tu seguimiento</strong><small>Empresas, cripto y divisas</small></SectionLink>
       <SectionLink target="prices" goTo={setSection} className="metric metric-link"><div className="metric-icon peach"><Tag size={21}/></div><span>Precios</span><strong>Comparar y vigilar</strong><small>Productos y ofertas</small></SectionLink>
     </div>
+    <CuriosityCard token={token}/>
     <details className="home-more"><summary>Próximos planes</summary><div className="home-more-content"><div className="two-cols overview-upcoming"><Card className="section-card" title={<SectionLink target="reminders" goTo={setSection} className="card-section-link">Próximos recordatorios <ArrowUpRight size={16} aria-hidden="true"/></SectionLink>}>{rows('reminders').length?rows('reminders').slice(0,4).map(r=><div className="list-row" key={r.id}><span className="row-symbol lilac"><Bell size={17}/></span><span className="row-main"><strong>{r.text}</strong><small>{dateTime(r.remind_at)}</small></span></div>):<Empty>No tienes recordatorios pendientes.</Empty>}</Card><Card className="section-card" title={<SectionLink target="calendar" goTo={setSection} className="card-section-link">En tu calendario <ArrowUpRight size={16} aria-hidden="true"/></SectionLink>}>{data.calendar?.problem?<Empty>{data.calendar.problem}</Empty>:data.calendar?.connected?upcomingEvents.length?upcomingEvents.slice(0,4).map((e:Row,i:number)=><div className="list-row" key={i}><span className="row-symbol mint"><CalendarDays size={17}/></span><span className="row-main"><strong>{e.title}</strong><small>{e.start?dateTime(e.start):e.date}</small></span></div>):<Empty>No hay eventos en los próximos días.</Empty>:<Empty>Conecta Google Calendar para ver tus eventos.</Empty>}</Card></div></div></details>
   </div>}
   {section==='finances'&&<>
