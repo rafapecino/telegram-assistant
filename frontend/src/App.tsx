@@ -101,7 +101,17 @@ const balanceLabel=(balance:BankBalance)=>balance.available===null?'Saldo sin re
 function BankBalanceTile({balance}:{balance?:BankBalance|null}) {
   const amount=accountBalance(balance);
   if(!balance||amount===null)return null;
-  return <div className="finance-metrics account-balance"><div className="metric balance-tile"><span>{balanceLabel(balance)}</span><strong className={amount>=0?'positive':'negative'}>{euro(amount)}</strong><small>{balance.available!==null&&balance.booked!==null&&`Sin retenciones: ${euro(balance.booked)} · `}Consultado el {dateTime(balance.fetchedAt)}</small></div></div>;
+  return <div className="finance-metrics account-balance"><div className="metric balance-tile"><span>{balanceLabel(balance)}</span><strong className={amount>=0?'positive':'negative'}>{euro(amount)}</strong><small>Lo que hay ahora en la cuenta. {balance.available!==null&&balance.booked!==null&&`Sin retenciones: ${euro(balance.booked)} · `}Consultado el {dateTime(balance.fetchedAt)}</small></div></div>;
+}
+/** En el móvil, Finanzas era muy larga: lo secundario empieza plegado. En pantallas anchas se enseña abierto y sin envoltorio, como siempre. */
+function MobileFold({summary,children}:{summary:string;children:ReactNode}) {
+  const [isNarrow,setIsNarrow]=useState(()=>matches('(max-width: 850px)'));
+  useEffect(()=>{
+    const query=window.matchMedia?.('(max-width: 850px)');if(!query)return;
+    const update=()=>setIsNarrow(query.matches);
+    query.addEventListener('change',update);return ()=>query.removeEventListener('change',update);
+  },[]);
+  return isNarrow?<details className="finance-detail"><summary>{summary}</summary>{children}</details>:<>{children}</>;
 }
 function InlineForm({label,placeholder,onSubmit,type='text'}:{label:string;placeholder:string;onSubmit:(text:string)=>Promise<boolean>;type?:string}) {
   const [value,setValue]=useState(''),[busy,setBusy]=useState(false);
@@ -1102,11 +1112,11 @@ export function App(){
   {section==='finances'&&<>
     <BankBalanceTile balance={data.bank_balance}/>
     <MoneyPlanPanel api={panelApi}/>
-    <div className="section-toolbar"><div className="segmented" role="group" aria-label="Periodo de finanzas">{[7,30,90].map(p=><button key={p} className={period===p?'selected':''} aria-pressed={period===p} onClick={()=>setPeriod(p)}>{p} días</button>)}</div></div><div className="summary-grid finance-metrics"><div className="metric income-tile"><span>Ingresos sin reembolsos</span><strong className="positive">{euro(totals.earned-totals.reimbursements)}</strong><small><ArrowUpRight size={14}/> En el periodo</small></div><div className="metric expense-tile"><span>Gastos</span><strong>{euro(totals.spent)}</strong><small><ArrowDownRight size={14}/> En el periodo</small></div><div className="metric balance-tile"><span>Balance de caja</span><strong className={totals.earned-totals.spent>=0?'positive':'negative'}>{euro(totals.earned-totals.spent)}</strong><small>Entradas − salidas</small></div></div>
+    <div className="section-toolbar"><div className="segmented" role="group" aria-label="Periodo de finanzas">{[7,30,90].map(p=><button key={p} className={period===p?'selected':''} aria-pressed={period===p} onClick={()=>setPeriod(p)}>{p} días</button>)}</div></div><div className="summary-grid finance-metrics"><div className="metric income-tile"><span>Ingresos sin reembolsos</span><strong className="positive">{euro(totals.earned-totals.reimbursements)}</strong><small><ArrowUpRight size={14}/> En el periodo</small></div><div className="metric expense-tile"><span>Gastos</span><strong>{euro(totals.spent)}</strong><small><ArrowDownRight size={14}/> En el periodo</small></div><div className="metric balance-tile"><span>Balance de caja</span><strong className={totals.earned-totals.spent>=0?'positive':'negative'}>{euro(totals.earned-totals.spent)}</strong><small>Ingresos − gastos de los últimos {period} días; no es el saldo de la cuenta</small></div></div>
     {totals.reimbursements>0&&<p className="form-hint">Reembolsos conciliados: {euro(totals.reimbursements)}. Separados de los ingresos y conservados en el balance de caja.</p>}
     <Card title="Análisis de gastos"><SpendingChart expenses={expenses} period={period}/></Card>
-    <div className="two-cols"><TobaccoCard expenses={expenses} period={period}/><EnergyDrinkCard expenses={expenses} period={period}/></div>
-    <MovementSearch token={token}/>
+    <MobileFold summary="Tabaco y energéticas"><div className="two-cols"><TobaccoCard expenses={expenses} period={period}/><EnergyDrinkCard expenses={expenses} period={period}/></div></MobileFold>
+    <MobileFold summary="Buscar movimientos"><MovementSearch token={token}/></MobileFold>
     <details className="finance-detail"><summary>Comparativa y tendencias</summary><FinanceInsights api={panelApi}/></details>
     <details className="finance-detail"><summary>Suscripciones</summary><SubscriptionsPanel api={panelApi}/></details>
     <details className="finance-detail"><summary>Presupuestos mensuales</summary>
