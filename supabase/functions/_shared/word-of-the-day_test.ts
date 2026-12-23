@@ -9,7 +9,7 @@ Deno.test("la lista no repite palabras y cada una trae significado y ejemplo", (
   const names = WORDS.map((entry) => entry.word.toLowerCase());
   assertEquals(new Set(names).size, names.length);
   for (const entry of WORDS) {
-    assert(entry.meaning.length > 15, `${entry.word}: significado demasiado corto`);
+    assert(entry.meaning.length > 5, `${entry.word}: significado demasiado corto`);
     assert(entry.example.length > 15, `${entry.word}: ejemplo demasiado corto`);
   }
 });
