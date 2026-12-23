@@ -145,6 +145,13 @@ npm run build       # tsc --noEmit + vite build
 Si `deno` no está instalado, descarga el binario oficial de GitHub (`denoland/deno`, `deno-x86_64-unknown-linux-gnu.zip`).
 Algunos ficheros ya no cumplen `deno fmt` (`calendar.ts`); no los reformatees enteros si no los estás cambiando.
 
+**Integración continua:** `.github/workflows/tests.yml` lanza en cada PR y en cada fusión en `main` `deno task test` y, en
+`frontend/`, `build`, `test`, `test:ui`, `test:life` y `test:visual` (Actions es gratis en repositorios públicos). No ejecuta
+`test:db` (falta PostgREST en el runner), `deno lint` (319 avisos previos) ni `deno fmt`. Es un repositorio público: el
+workflow usa `pull_request` (nunca `pull_request_target`), `contents: read`, ningún secreto y acciones fijadas por commit;
+si lo tocas, no rompas nada de eso. Playwright se instala allí aparte (`npm install --no-save`) porque no es dependencia del
+panel; si cambias su versión en local, cambia también la del workflow.
+
 ## Despliegue
 
 - **Web:** fusionar en `main` despliega Vercel solo. Para comprobarlo, compila `main` en local y compara el nombre de

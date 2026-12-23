@@ -1,0 +1,60 @@
+# Las pruebas de CLAUDE.md («Comandos») en cada PR y en cada fusión en main.
+# Repositorio público: sin secretos (las pruebas usan datos y servicios simulados), token de solo lectura y
+# acciones fijadas por commit. Se usa `pull_request`, nunca `pull_request_target`: el código de un PR ajeno
+# corre sin acceso a nada que no sea leer el repositorio.
+name: Pruebas
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Una ejecución nueva sobre el mismo PR cancela la anterior; en main se dejan terminar todas.
+concurrency:
+  group: pruebas-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  backend:
+    name: Funciones (Deno)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with:
+          deno-version: v2.x
+      - run: deno task test
+
+  frontend:
+    name: Panel (Node y Chromium)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - run: npm run test:ui
+      - run: npm run test:life
+      # Playwright no es dependencia del panel (en local lo trae el entorno): aquí se instala sin tocar package.json.
+      - name: Instalar Chromium
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1.63.0
+          npx playwright install --with-deps chromium
+      - run: npm run test:visual
