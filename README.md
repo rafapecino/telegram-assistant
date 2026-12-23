@@ -202,6 +202,12 @@ desde Authentication → Users en Supabase, desactiva «Allow new users to sign 
 insert into public.panel_users (user_id) select id from auth.users where email = 'tu@correo.com';
 ```
 
+**Verificación en dos pasos (opcional).** En Ajustes → Seguridad se activa con una aplicación de códigos (TOTP de Supabase
+Auth, sin coste; Authentication → Multi-Factor debe tener TOTP activado). Desde que hay un factor verificado, `panel-api`
+rechaza con 401 las sesiones que solo pasaron la contraseña (`second-step.ts`). Si se pierde el móvil, se quita el factor
+desde Authentication → Users en Supabase. «Cerrar las demás sesiones» usa `signOut({scope: 'others'})`; Supabase no deja
+listar las sesiones abiertas desde el cliente, así que no se pueden ver una a una.
+
 1. Aplica las migraciones con `supabase db push` y despliega la función con `supabase functions deploy panel-api`.
 2. Desde `frontend/`, ejecuta `npm ci` y `npm run dev`. Sin `frontend/.env`, el panel usa el proyecto de producción;
    para otro proyecto, copia `frontend/.env.example` a `frontend/.env` y rellénalo.

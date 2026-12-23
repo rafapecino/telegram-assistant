@@ -11,6 +11,7 @@ import { loadFinanceInsightExpenses, loadMovementsSince } from '../_shared/finan
 import { preparePanelDraft } from '../_shared/panel-drafts.ts';
 import { hasOpenOperation } from "../_shared/operations.ts";
 import { createAdminClient } from "../_shared/database.ts";
+import { isSecondStepMissing } from "../_shared/second-step.ts";
 import { addDaysToDate, madridClock, madridMonthStart } from "../_shared/madrid-time.ts";
 import { createEvent, createCalendarLink, disconnectCalendar, isCalendarConnected, parseCalendarRequest } from "../_shared/calendar.ts";
 import { listAllEvents } from "../_shared/outlook.ts";
@@ -243,6 +244,9 @@ Deno.serve(async (request) => {
   if (!received) return deny("sin sesión", "Inicia sesión para acceder.", 401);
   const { data: { user }, error: authError } = await db.auth.getUser(received);
   if (authError || !user) return deny("sesión no válida", "Sesión caducada. Inicia sesión de nuevo.", 401);
+  // Con la verificación en dos pasos activada, la contraseña sola no basta. No se apunta como acceso denegado:
+  // es una sesión antigua legítima, y la interfaz la cierra para que el usuario entre con el código.
+  if (isSecondStepMissing(user, received)) return json({ error: "Falta el código de verificación en dos pasos. Entra de nuevo." }, 401, cors);
   const { data: panelUsers, error: accessError } = await db.from("panel_users")
     .select("user_id").limit(2);
   if (accessError) { console.error("Error de acceso al panel:", accessError); return json({ error: "No se pudo comprobar el acceso." }, 503, cors); }

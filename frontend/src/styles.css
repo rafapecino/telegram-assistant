@@ -379,6 +379,7 @@ button:active:not(:disabled),.metric-link:active,.nav-item:active,.today-weather
  .festive-bulb,.is-snowy .card::before{animation:none}
 }
 
+.security-card h3{font-size:14px;margin:20px 0 6px}.security-card h3:first-of-type{margin-top:4px}.security-card .stack-form img{justify-self:start}
 /* Barras de desplazamiento finas y con los colores del panel: en escritorio la de serie es gris y con flechas, y en el
    menú oscuro desentona. Solo propiedades estándar; si el navegador no las entiende, se queda la suya. */
 *{scrollbar-width:thin;scrollbar-color:#9db3d3 transparent}

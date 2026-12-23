@@ -101,6 +101,7 @@ El detalle, los supuestos y cómo volver atrás de cada función están en `docs
   errores 429 de Supabase.
 - Escritura: `POST` y `DELETE` con el cuerpo validado en el servidor. Borrar datos personales exige `confirm=BORRAR`.
 - Para cada petición: CORS limitado a producción, previsualizaciones de Vercel y `localhost` → sesión de Supabase Auth
+  → si tiene un factor TOTP verificado, el token debe ser `aal2` (`second-step.ts`; si no, 401 y la interfaz cierra la sesión)
   → el usuario debe estar en `panel_users` y ser la única fila (si hubiera más, responde 409) → límite de peticiones.
 - Límites: 300 peticiones por minuto en general y 10 por minuto en las que gastan cuota externa (chat, transcripción,
   saludo, precios). Se cuentan con la RPC `count_panel_request`.
@@ -301,6 +302,6 @@ Ajustes de Supabase que debe hacer el usuario a mano:
 
 Hallazgos de la auditoría de UX, accesibilidad y seguridad del 29 de octubre de 2026 que siguen abiertos, por
 prioridad:
-1. No hay verificación en dos pasos ni forma de ver o cerrar las sesiones abiertas.
+1. Las sesiones abiertas no se pueden listar (Supabase no lo permite desde el cliente): solo se cierran las demás. La verificación en dos pasos está hecha (Ajustes → Seguridad); falta activarla en la cuenta y comprobar que TOTP está activado en Supabase.
 2. En el móvil no se puede buscar (la lupa se quitó de la cabecera a petición del usuario).
 3. Finanzas en el móvil es muy larga y tiene dos «balances» sin explicar.
