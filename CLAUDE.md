@@ -177,7 +177,7 @@ Algunos ficheros ya no cumplen `deno fmt` (`calendar.ts`); no los reformatees en
 - Si el panel empieza a usar otro dominio (API, fuente, imagen), añádelo a la CSP de `frontend/vercel.json`.
 - Groq recibe mensajes, notas de voz, descripciones de gastos y la memoria; si cae, lo mismo (menos la voz) va a OpenRouter. A Google solo se le piden metadatos de
   correo (remitente, asunto y fecha), nunca el cuerpo. Antes de enviar datos nuevos a un tercero, pregunta y
-  documéntalo en «Datos que salen de Supabase» del README.
+  documéntalo en «Datos que salen de Supabase» del README y en la tarjeta «Qué datos salen a servicios externos» de Ajustes (`SettingsSection`).
 - Nunca envíes el correo del usuario a servicios ajenos.
 
 ## Convenciones de código
@@ -297,10 +297,9 @@ Ajustes de Supabase que debe hacer el usuario a mano:
 Hallazgos de la auditoría de UX, accesibilidad y seguridad del 29 de octubre de 2026 que siguen abiertos, por
 prioridad:
 1. No hay verificación en dos pasos ni forma de ver o cerrar las sesiones abiertas.
-2. Ajustes no explica qué datos van a Groq y a SerpApi.
-3. En el móvil no se puede buscar (la lupa se quitó de la cabecera a petición del usuario).
-4. El menú «Más» del móvil no lleva el foco dentro ni lo retiene.
-5. Contraste insuficiente en `.negative` (Finanzas) y en la fecha de las notas.
-6. El selector «Hoy / Esta semana» no muestra cuál está activo.
-7. La repetición «weekly» aparece en inglés.
-8. Finanzas en el móvil es muy larga y tiene dos «balances» sin explicar.
+2. En el móvil no se puede buscar (la lupa se quitó de la cabecera a petición del usuario).
+3. El menú «Más» del móvil no lleva el foco dentro ni lo retiene.
+4. Contraste insuficiente en `.negative` (Finanzas) y en la fecha de las notas.
+5. El selector «Hoy / Esta semana» no muestra cuál está activo.
+6. La repetición «weekly» aparece en inglés.
+7. Finanzas en el móvil es muy larga y tiene dos «balances» sin explicar.
