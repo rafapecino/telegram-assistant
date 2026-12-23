@@ -296,12 +296,11 @@ Ajustes de Supabase que debe hacer el usuario a mano:
 
 Hallazgos de la auditoría de UX, accesibilidad y seguridad del 29 de octubre de 2026 que siguen abiertos, por
 prioridad:
-1. El Inicio no enseña las tareas de hoy y los recordatorios están plegados en «Próximos planes».
-2. No hay verificación en dos pasos ni forma de ver o cerrar las sesiones abiertas.
-3. Ajustes no explica qué datos van a Groq y a SerpApi.
-4. En el móvil no se puede buscar (la lupa se quitó de la cabecera a petición del usuario).
-5. El menú «Más» del móvil no lleva el foco dentro ni lo retiene.
-6. Contraste insuficiente en `.negative` (Finanzas) y en la fecha de las notas.
-7. El selector «Hoy / Esta semana» no muestra cuál está activo.
-8. La repetición «weekly» aparece en inglés.
-9. Finanzas en el móvil es muy larga y tiene dos «balances» sin explicar.
+1. No hay verificación en dos pasos ni forma de ver o cerrar las sesiones abiertas.
+2. Ajustes no explica qué datos van a Groq y a SerpApi.
+3. En el móvil no se puede buscar (la lupa se quitó de la cabecera a petición del usuario).
+4. El menú «Más» del móvil no lleva el foco dentro ni lo retiene.
+5. Contraste insuficiente en `.negative` (Finanzas) y en la fecha de las notas.
+6. El selector «Hoy / Esta semana» no muestra cuál está activo.
+7. La repetición «weekly» aparece en inglés.
+8. Finanzas en el móvil es muy larga y tiene dos «balances» sin explicar.
