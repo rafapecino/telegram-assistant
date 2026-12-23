@@ -274,10 +274,11 @@ Algunos ficheros ya no cumplen `deno fmt` (`calendar.ts`); no los reformatees en
 - Avatar del asistente (`ChatAvatar`, `FestiveDecor.tsx`): sin recorte circular, porque el pico del bocadillo (abajo a la izquierda) quedaba cortado. En Navidad
   (gorro `santa`) usa `chatbot-logo-navidad.png`, la mascota con el gorro ya dibujado; el resto de gorros siguen siendo SVG encima de la imagen normal.
 - Finanzas en el móvil: `MobileFold` (`App.tsx`) pliega «Tabaco y energéticas» y «Buscar movimientos» hasta 850 px; en escritorio no añade envoltorio. «Saldo en cuenta» es lo que dice el banco ahora; «Balance de caja» es ingresos − gastos del periodo elegido.
-- Menú lateral: seis secciones fijas (`MAIN_SECTIONS`) y el resto en `NAV_GROUPS`, plegados y de uno en uno: Personal
-  (cumpleaños, peso, objetivos, notas, documentos y coche, pedidos), Información (tiempo, transporte, noticias, mercados,
-  precios) y Asistente (memoria, automatizaciones, compartido, ajustes). Con tres grupos el menú cabe sin desplazarse en un
-  portátil de 720 px de alto; con cuatro, no. Una sección nueva va en un grupo.
+- Menú lateral: tres secciones fijas (`MAIN_SECTIONS`: Inicio, Agenda y Finanzas; el usuario lo quiere así de corto) y el
+  resto en `NAV_GROUPS`, plegados y de uno en uno: Personal (recordatorios, hábitos, cumpleaños, peso, notas, objetivos,
+  documentos y coche), Compras (lista de la compra, que apenas usa, pedidos, precios), Información (tiempo, transporte,
+  noticias, mercados) y Asistente (memoria, automatizaciones, compartido, ajustes). Cerrado, el menú cabe sin desplazarse en
+  un móvil de 667 px de alto y en un portátil de 720. Una sección nueva va en un grupo.
 - Animaciones: solo CSS, al final de `styles.css`, con `transform` y `opacity`. El desplazamiento sale de `--rise` y el
   hundido al pulsar de `--press`: «reducir movimiento» los anula y quedan los fundidos. No animes `.chat-row`: el chat
   mide la fila para colocarse. En el móvil la barra superior es transparente y `is-scrolled` la oscurece y enseña el
