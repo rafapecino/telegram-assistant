@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {FESTIVE_THEMES, festiveTheme} from '../src/festive.ts';
+import {SCENES} from '../src/festive-scene.ts';
 
 const idOf = (date, birthdays) => festiveTheme(date, birthdays)?.id ?? null;
 
@@ -31,4 +32,34 @@ test('un cumpleaños se celebra salvo que ese día ya sea fiesta', () => {
   assert.equal(idOf('2027-02-10', birthdays), null);
   assert.equal(idOf('2026-12-25', birthdays), 'navidad');
   assert.equal(new Set(FESTIVE_THEMES.map(({id}) => id)).size, FESTIVE_THEMES.length);
+});
+
+/** Un lienzo de mentira que falla si le llega una coordenada que no es un número y cuenta lo que se pinta. */
+function fakeContext() {
+  const calls = {count: 0};
+  const context = new Proxy({}, {
+    get: (target, name) => target[name] ?? ((...values) => {
+      calls.count++;
+      for (const value of values) if (typeof value === 'number') assert.ok(Number.isFinite(value), `${String(name)}(${values})`);
+      return {addColorStop: () => {}};
+    }),
+    set: (target, name, value) => { target[name] = value; return true; },
+  });
+  return {context, calls};
+}
+
+test('todas las escenas se usan y pintan dos minutos sin romperse ni acumular cosas', () => {
+  assert.deepEqual(new Set(FESTIVE_THEMES.map(({scene}) => scene)), new Set(Object.keys(SCENES)));
+  for (const [name, create] of Object.entries(SCENES)) {
+    const painters = create();
+    let most = 0;
+    for (let frame = 0; frame < 1200; frame++) {
+      const {context, calls} = fakeContext();
+      // A mitad se baja por la página: la primera tarjeta deja de verse.
+      const stage = {width: 390, height: 844, ground: frame < 700 ? 135 : null, ceiling: 0, scale: .85, isNight: frame % 2 === 0};
+      for (const painter of painters) painter(context, stage, .1, frame * .1);
+      most = Math.max(most, calls.count);
+    }
+    assert.ok(most > 0 && most < 6000, `${name}: ${most} trazos en un fotograma`);
+  }
 });

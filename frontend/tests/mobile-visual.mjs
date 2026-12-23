@@ -121,14 +121,20 @@ async function openMobileOn(date, path = '/') {
   return page;
 }
 
-await check('un día normal no lleva adornos; en Navidad hay gorro, adornos y renos', async () => {
+/** Cuántos puntos del lienzo tienen algo pintado. */
+const paintedPixels = (page) => page.locator('.festive-sky').evaluate((canvas) =>
+  canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.filter((value, i) => i % 4 === 3 && value > 0).length);
+
+await check('un día normal no lleva detalles; en Navidad hay gorro, luces y nieve', async () => {
   const page = await openMobile('/');
-  assert.equal(await page.locator('.festive-corner, .festive-hat, .festive-sky').count(), 0);
+  assert.equal(await page.locator('.festive-corner, .festive-hat, .festive-sky, .is-snowy').count(), 0);
   await page.close();
   const christmas = await openMobileOn('2026-12-25');
   await christmas.locator('.festive-corner .festive-hat svg').waitFor();
-  assert.equal(await christmas.locator('.festive-ornaments .emoji').count(), 2);
-  assert.equal(await christmas.locator('.festive-passer').count(), 4);
+  assert.equal(await christmas.locator('.is-snowy').count(), 1);
+  assert.ok(await christmas.locator('.festive-bulb').count() > 5);
+  await christmas.waitForTimeout(600);
+  assert.ok(await paintedPixels(christmas) > 300);
   const {hat, log} = await christmas.locator('.chat-log').evaluate((element) => ({
     log: element.getBoundingClientRect().top, hat: element.querySelector('.festive-hat').getBoundingClientRect().top,
   }));
@@ -136,33 +142,16 @@ await check('un día normal no lleva adornos; en Navidad hay gorro, adornos y re
   await christmas.close();
 });
 
-await check('lo que cruza el cielo no roba toques, no ensancha la página y solo sale en el Inicio', async () => {
-  const page = await openMobileOn('2026-12-25');
-  await page.locator('.festive-passers').waitFor();
-  const menu = await page.getByRole('button', {name: 'Abrir menú'}).boundingBox();
-  // Se paran los renos justo encima del botón del menú.
-  await page.evaluate((target) => {
-    const passers = document.querySelector('.festive-passers');
-    passers.style.animation = 'none';
-    passers.style.left = `${target.x - 10}px`;
-    passers.style.top = `${target.y}px`;
-  }, menu);
+await check('la escena no tapa nada, no ensancha la página y se quita al acabar la fiesta', async () => {
+  const page = await openMobileOn('2026-12-30');
+  await page.locator('.festive-sky').waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  assert.equal(await page.locator('.sky-background').evaluate((element) => getComputedStyle(element).pointerEvents), 'none');
   await page.getByRole('button', {name: 'Abrir menú'}).click();
   await page.locator('.sidebar.open').waitFor();
-  await page.close();
-  const habits = await openMobileOn('2026-12-25', '/?section=habitos');
-  assert.equal(await habits.locator('.festive-sky').count(), 0);
-  await habits.close();
-});
-
-await check('con movimiento reducido los renos salen quietos', async () => {
-  const page = await openMobileOn('2026-12-25');
-  await page.emulateMedia({reducedMotion: 'reduce'});
-  const passers = page.locator('.festive-passers');
-  assert.equal(await passers.evaluate((element) => getComputedStyle(element).animationName), 'none');
-  const {x, width} = await passers.boundingBox();
-  assert.ok(x >= 0 && x + width <= 390, `${x} + ${width}`);
+  await page.clock.setFixedTime(new Date('2027-01-08T11:00:00Z'));
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await page.locator('.festive-sky').waitFor({state: 'detached'});
   await page.close();
 });
 

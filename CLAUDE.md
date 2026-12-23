@@ -48,7 +48,7 @@ frontend/              React 19 + Vite + TypeScript; casi toda la interfaz está
   src/LifePanels.tsx   tareas sin hora, deudas, objetivos, repaso semanal, pedidos
   src/ExperiencePanels.tsx  notas, deshacer borrados, frescura de datos, propuestas editables del chat
   src/CloudSky.tsx     cielo animado de fondo (WebGL), componente de OriginKit con cambios propios
-  src/festive.ts       detalles de Navidad, Reyes, Halloween… por fecha (los pinta FestiveDecor.tsx)
+  src/festive.ts       qué lleva cada día señalado; festive-scene.ts dibuja la escena y FestiveDecor.tsx la monta
   src/sky.ts           franja del cielo (día, tarde o noche) según la hora de Madrid y sus colores
   vercel.json          CSP y cabeceras de seguridad
   tests/               pruebas Node (node --test) y de interfaz con jsdom
@@ -258,10 +258,11 @@ Algunos ficheros ya no cumplen `deno fmt` (`calendar.ts`); no los reformatees en
   (Fluent Emoji, licencia MIT) de `frontend/public/emoji/`. Un emoji nuevo en el panel necesita su imagen ahí (paquete
   `@lobehub/fluent-emoji-3d`, a 96 px): `emoji.test.mjs` avisa si falta. No subas los de Apple: tienen derechos de autor.
   El menú lateral y los botones de acción llevan iconos de línea; en el menú, el usuario no quiere emojis.
-- Detalles de los días señalados: `festive.ts` dice qué lleva cada fecha (gorro, adornos del chat y lo que cruza el cielo) y
-  `FestiveDecor.tsx` lo pinta, solo en el Inicio. Las fechas van aparte de `special-days.ts`, porque aquí hay temporadas
-  (Navidad, del 20 al 30 de diciembre) y Semana Santa se calcula. Los gorros son SVG propios. Las siluetas usan siempre la
-  imagen de Fluent, también en iPhone. Nada recibe toques, y con «reducir movimiento» lo que cruza se queda quieto.
+- Días señalados en el panel: `festive.ts` dice qué lleva cada fecha y `festive-scene.ts` dibuja la escena en un lienzo entre
+  el cielo y las tarjetas (nieve y trineo, Reyes, bruja, perfil de Madrid…), con dibujos propios y sin librerías. Las fechas
+  van aparte de `special-days.ts`, porque aquí hay temporadas (Navidad, del 20 al 30 de diciembre) y Semana Santa se calcula. El usuario no
+  quiere emoticonos aquí. Las figuras andan por el borde de la primera tarjeta (`stage.ground`). Como el cielo, la escena
+  se mueve también con «reducir movimiento»; las luces y la nieve de las tarjetas no. Para añadir una: `SCENES` y `FIXED`.
 - Menú lateral: seis secciones fijas (`MAIN_SECTIONS`) y el resto en `NAV_GROUPS`, plegados y de uno en uno. Una sección
   nueva va en un grupo.
 - Animaciones: solo CSS, al final de `styles.css`, con `transform` y `opacity`. El desplazamiento sale de `--rise` y el
