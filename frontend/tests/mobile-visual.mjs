@@ -24,6 +24,8 @@ await check('la barra del móvil enseña el título solo cuando el grande ya no 
 
 await check('el menú cerrado no se puede alcanzar con el teclado y abierto no deja mover la página', async () => {
   const page = await openMobile('/');
+  // La página nace con ancho de escritorio: al encogerla, el menú tarda una animación en ocultarse.
+  await page.waitForTimeout(500);
   assert.equal(await page.locator('.sidebar').isVisible(), false);
   await page.getByRole('button', {name: 'Abrir menú'}).click();
   await page.waitForTimeout(500);
