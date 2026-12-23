@@ -90,7 +90,9 @@ await check('Finanzas explica los dos balances y en el móvil pliega lo secundar
     const page = await openPanel('/?section=finanzas', async () => ({...DATA, bank_balance: bank}), {money_plan: MONEY});
     await page.setViewportSize({width, height: 900});
     await page.reload();
+    // «Balance de caja» sale ya con los datos vacíos; el saldo del banco llega con la carga inicial: se espera a lo que depende de ella.
     await page.getByText('Balance de caja').waitFor();
+    await page.getByText('Lo que hay ahora en la cuenta').waitFor();
     return page;
   };
   const mobile = await open(390);
