@@ -385,3 +385,6 @@ button:active:not(:disabled),.metric-link:active,.nav-item:active,.today-weather
 *{scrollbar-width:thin;scrollbar-color:#9db3d3 transparent}
 .sidebar nav{scrollbar-color:#3d5282 transparent}
 .segmented button[aria-pressed=true]{background:#fff;box-shadow:0 2px 7px #17282116;color:#145db9;font-weight:700}
+
+/* Aviso de una sección que ha fallado al pintarse: no flota como el resto de avisos, porque sustituye a la sección. */
+.alert.section-error{position:static;box-shadow:none}

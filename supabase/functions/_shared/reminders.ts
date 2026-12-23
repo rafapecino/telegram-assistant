@@ -23,10 +23,10 @@ export const REMINDER_INTENT_FORMAT =
   '{"intent": "reminder", "text": "<qué hay que recordar, breve>", "notes": null, ' +
   '"local_datetime": "YYYY-MM-DDTHH:mm", "repeat": null, "advance_minutes": null}. notes son las indicaciones o ' +
   'detalles que debe tener presentes (preparación, qué llevar, cómo ir), una por línea, sin quitar ninguna; ' +
-  'si no hay, null. local_datetime es la hora local de Madrid de la primera vez; si no se repite y no dice qué día, ' +
-  'local_datetime es null: no lo inventes. Con día pero sin hora, usa las 09:00. ' +
-  'Si se repite, repeat es "daily" (cada día), "weekdays" (de lunes a viernes), ' +
-  '"weekly" (cada semana) o "monthly" (cada mes); si no, null. advance_minutes es 0 si pide que no haya aviso previo, 30 o 1440 solo si pide expresamente ese aviso previo; si no, null.';
+  'si no hay, null. local_datetime es la hora de Madrid de la primera vez; si no se repite y no dice qué día, ' +
+  'null: no lo inventes. Con día pero sin hora, 09:00. ' +
+  'repeat es "daily", "weekdays" (de lunes a viernes), "weekly" o "monthly"; si no se repite, null. ' +
+  'advance_minutes es 0 si pide que no haya aviso previo, 30 o 1440 solo si lo pide expresamente; si no, null.';
 
 // Lo bastante para unas indicaciones de una cita, no para pegar un documento entero.
 const MAX_NOTES_LENGTH = 1000;

@@ -263,6 +263,10 @@ proveedor, vacaciones, dos cuentas), `weekly-review_test.ts`, `preferences_test.
 **Sin comprobar fuera de local:** cómo clasifica el modelo real las frases nuevas, el correo real, el banco, los envíos reales de
 Telegram y un lector de fotos. Las instrucciones que van a Groq en cada mensaje han pasado de unos 8.900 a 14.300
 caracteres: con la cuota gratuita se llegará antes al límite por minuto y se usará más el respaldo, que es de pago.
+Para suavizarlo, `buildIntentPrompt` pone la hora de Madrid en la última línea (antes iba en la segunda): Groq reutiliza
+el principio idéntico de las peticiones recientes (prompt caching, `openai/gpt-oss-120b`, caché de unas 2 horas) y esos tokens no
+cuentan para el límite por minuto. Las categorías de gasto se dicen una vez en lugar de cuatro. No hay forma de comprobar
+los aciertos de la caché desde el código; se ve en el campo `usage.prompt_tokens_details.cached_tokens` de las respuestas de Groq.
 
 **Publicación:** la integración de Supabase con GitHub no aplicó nada en las dos horas siguientes a la fusión, así que las
 migraciones `20261222170000` a `20261222260000` y las funciones se pusieron a mano, desde el commit fusionado. Falta encender
