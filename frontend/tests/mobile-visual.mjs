@@ -24,6 +24,8 @@ await check('la barra del móvil enseña el título solo cuando el grande ya no 
 
 await check('el menú cerrado no se puede alcanzar con el teclado y abierto no deja mover la página', async () => {
   const page = await openMobile('/');
+  // La página nace con ancho de escritorio: al encogerla, el menú tarda una animación en ocultarse.
+  await page.waitForTimeout(500);
   assert.equal(await page.locator('.sidebar').isVisible(), false);
   await page.getByRole('button', {name: 'Abrir menú'}).click();
   await page.waitForTimeout(500);
@@ -55,6 +57,22 @@ await check('el menú abierto lleva el foco dentro, lo retiene y lo devuelve al 
   await page.waitForTimeout(500);
   assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Abrir menú');
   assert.equal(await page.locator('.workspace').evaluate((element) => element.inert), false);
+  await page.close();
+});
+
+await check('en el móvil se busca desde el menú, no desde la cabecera', async () => {
+  const page = await openMobile('/');
+  assert.equal(await page.locator('.topbar .search-button').isVisible(), false);
+  await page.getByRole('button', {name: 'Abrir menú'}).click();
+  await page.waitForTimeout(500);
+  await page.locator('.sidebar').getByRole('button', {name: 'Buscar', exact: true}).click();
+  await page.getByRole('dialog', {name: 'Buscar'}).waitFor();
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator('.sidebar').isVisible(), false);
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'global-search');
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog', {name: 'Buscar'}).waitFor({state: 'detached'});
+  assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Abrir menú');
   await page.close();
 });
 

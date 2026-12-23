@@ -270,7 +270,7 @@ Algunos ficheros ya no cumplen `deno fmt` (`calendar.ts`); no los reformatees en
   la escena del día. En un día normal el cielo sigue el tiempo de Madrid (`current_weather`, que `App.tsx` pide cada cuarto de
   hora; si falla, queda el cielo de siempre). Una fiesta manda sobre el tiempo; con el cielo cubierto no se ven la luna llena ni
   las estrellas fugaces. Los relámpagos son un solo destello suave: no los hagas parpadear, por la epilepsia fotosensible.
-- Menú lateral en el móvil: se abre como un diálogo. `trapFocus` (`focus-trap.ts`) mete el foco, lo retiene y lo devuelve al botón; el resto de la página queda `inert`. Un elemento nuevo dentro del menú entra solo en el ciclo del tabulador.
+- Menú lateral en el móvil: se abre como un diálogo. `trapFocus` (`focus-trap.ts`) mete el foco, lo retiene y lo devuelve al botón; el resto de la página queda `inert`. Un elemento nuevo dentro del menú entra solo en el ciclo del tabulador. La lupa del móvil está ahí, junto a la X: el usuario no la quiere en la cabecera.
 - Avatar del asistente (`ChatAvatar`, `FestiveDecor.tsx`): sin recorte circular, porque el pico del bocadillo (abajo a la izquierda) quedaba cortado. En Navidad
   (gorro `santa`) usa `chatbot-logo-navidad.png`, la mascota con el gorro ya dibujado; el resto de gorros siguen siendo SVG encima de la imagen normal.
 - Finanzas en el móvil: `MobileFold` (`App.tsx`) pliega «Tabaco y energéticas» y «Buscar movimientos» hasta 850 px; en escritorio no añade envoltorio. «Saldo en cuenta» es lo que dice el banco ahora; «Balance de caja» es ingresos − gastos del periodo elegido.
@@ -304,4 +304,3 @@ Ajustes de Supabase que debe hacer el usuario a mano:
 Hallazgos de la auditoría de UX, accesibilidad y seguridad del 29 de octubre de 2026 que siguen abiertos, por
 prioridad:
 1. Las sesiones abiertas no se pueden listar (Supabase no lo permite desde el cliente): solo se cierran las demás. La verificación en dos pasos está hecha (Ajustes → Seguridad); falta activarla en la cuenta y comprobar que TOTP está activado en Supabase.
-2. En el móvil no se puede buscar (la lupa se quitó de la cabecera a petición del usuario).
