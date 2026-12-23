@@ -230,8 +230,11 @@ Algunos ficheros ya no cumplen `deno fmt` (`calendar.ts`); no los reformatees en
 - Un evento creado por chat a las 00:00 se guarda como «todo el día» (el modelo pone medianoche cuando no se dijo hora).
 - El tiempo del Inicio busca los nombres «Stratesys» y «Villanueva de la Cañada» escritos en `home-weather.ts`: si
   cambia `WEATHER_CITY`, mostrará «Previsión no disponible».
-- La interfaz no tiene protección ante errores de renderizado: un dato con forma inesperada deja la sección entera en
-  blanco.
+- Errores de renderizado: `SectionErrorBoundary` (`SectionErrorBoundary.tsx`) envuelve el contenido de la sección en `App.tsx`. Si un
+  dato con forma inesperada lanza al pintar, sale un aviso con «Reintentar» (que vuelve a pedir los datos) y el menú y el resto siguen
+  vivos; el error queda en la consola. Recibe una función como hijo (`{()=><>…</>}`) y no JSX suelto: el JSX se calcula en el render de
+  `App`, antes de que exista la barrera, y un dato roto la saltaría. Quedan fuera la cabecera, el menú y los diálogos (`SearchDialog`,
+  `AddDialog`): un fallo ahí sigue dejando la página en blanco.
 - En un recurso nuevo del panel, piensa si debe ir en `dashboard` o pedirse al abrir su sección (Ajustes consulta a
   Google, por eso va aparte).
 - Precios: Google Shopping mezcla alquileres (Rentik, Grover) cuyo precio es la cuota de un mes. Se descartan con
