@@ -1,6 +1,6 @@
 // Espacios compartidos en Chromium: quien los crea, a quien se invita y con la función desactivada. Datos inventados.
 import assert from 'node:assert/strict';
-import {API_HOST, DATA, check, closeBrowser, openPanel} from './panel-browser.mjs';
+import {DATA, RejectedDashboard, check, closeBrowser, openPanel} from './panel-browser.mjs';
 
 const SPACE = {
   id: 'espacio-1', name: 'Piso inventado', role: 'owner', me: 1, seesFrom: null,
@@ -44,15 +44,16 @@ await check('quien crea el espacio apunta, marca, invita y expulsa', async () =>
 });
 
 await check('una cuenta sin panel acepta la invitación y solo ve el espacio', async () => {
-  const page = await openPanel('/', undefined, {spaces: {canCreate: false, spaces: []}});
-  await page.route((url) => url.origin === API_HOST && url.searchParams.get('resource') === 'dashboard', (route) => route.fulfill({status: 403, json: {error: 'Esta cuenta no tiene acceso al panel.'}}));
-  await page.goto(`${page.url().split('?')[0]}#invitacion=abc`);
-  await page.reload();
+  // La invitación va en la URL de entrada y el panel rechaza la cuenta desde la primera petición: sin recargar después,
+  // que competía con la carga inicial (y con la recarga de Vite al optimizar dependencias) cuando la máquina iba justa.
+  const page = await openPanel('/#invitacion=abc', async () => new RejectedDashboard(403, 'Esta cuenta no tiene acceso al panel.'), {spaces: {canCreate: false, spaces: []}});
   const posts = listen(page);
   await page.getByLabel('Tu nombre').fill('Berto');
   assert.equal(await page.getByRole('navigation').count(), 0);
   await page.getByRole('button', {name: 'Entrar en el espacio'}).click();
   await page.getByText('Ya estás dentro.').waitFor();
+  // El aviso sale antes de que la invitación se cierre (el panel recarga los espacios primero): se espera al final.
+  await page.getByRole('button', {name: 'Entrar en el espacio'}).waitFor({state: 'detached'});
   assert.deepEqual(posts, [{action: 'accept', token: 'abc', member: 'Berto'}]);
   assert.equal(new URL(page.url()).hash, '');
   assert.equal(await page.getByRole('button', {name: 'Crear espacio'}).count(), 0);

@@ -9,6 +9,7 @@ import { sectionFromSearch, sectionSearch, initialSection, readLastSection, reme
 import { madridNow, nextHourInMadrid, periodStart } from './form-time';
 import {DataFreshness,FinanceInsights,NotesPanel,ProposalConfirm,ProposalEditor,UndoTray,useUndoQueue} from './ExperiencePanels';
 import {DayPlanPanel} from './DayPlanPanel';
+import {SectionErrorBoundary} from './SectionErrorBoundary';
 import {SpacesSection,invitationInUrl} from './SpacesSection';
 import {DocumentsSection} from './DocumentsSection';
 import {OrdersPanel} from './OrdersPanel';
@@ -1108,6 +1109,7 @@ export function App(){
   <main id="main-content" ref={contentRef} tabIndex={-1} className={`content ${section==='overview'?'overview-content':''} ${theme?.hasSnow?'is-snowy':''}`}><div className="page-heading"><div><div className="eyebrow">PANEL PERSONAL</div><h1 key={section} ref={headingRef}>{section==='overview'?contextualGreeting(rows('birthdays'),greetingNow,funnyLine):<>{current.label} <Emoji>{current.emoji}</Emoji></>}</h1>{section!=='overview'&&<p>{section==='spaces'?'Compras, tareas y gastos con otras personas.':section==='documents'?'Lo que caduca y lo que te cuesta el coche.':section==='deliveries'?'Lo que has pedido y los avisos de envío de tus correos.':section==='notes'?'Ideas, enlaces y detalles para tener a mano.':section==='memory'?'Lo que tu asistente sabe de ti. Lo usa para hablarte con gracia.':section==='finances'?'Tus ingresos, gastos y límites en un mismo lugar.':section==='weather'?'Previsión de los próximos 7 días y avisos de AEMET.':section==='goals'?'Ahorro, peso y hábitos, con su progreso y su plazo.':section==='automations'?'De qué te aviso, cuándo y por dónde. Tú decides cada cosa.':section==='settings'?'Cuentas conectadas, permisos y tus datos.':section==='news'?'La IA y la tecnología primero, y el resto de temas a un toque.':section==='markets'?'Nasdaq, criptomonedas y divisas. Tú eliges qué seguir.':section==='prices'?'Compara precios en tiendas españolas y vigila los que quieras.':section==='transit'?'El 627 y el N907 en tus paradas: próximos buses y horarios.':section==='word'?'Una palabra curiosa o rara para aprender. Cambia cada día.':'Organiza y consulta tus cosas sin salir del panel.'}</p>}</div><span className="today">{capitalizeFirst(new Intl.DateTimeFormat('es-ES',{dateStyle:'full',timeZone:'Europe/Madrid'}).format(new Date()))}</span></div>
   {error&&<div className="alert" role="alert"><AlertCircle size={18}/><span>{error}</span>{retry&&<button className="retry" onClick={retry}>Reintentar</button>}<button onClick={()=>{setError('');setRetry(null)}} aria-label="Cerrar error"><X size={16}/></button></div>}{notice&&<div className="notice is-toast" role="status"><Check size={17}/>{notice}</div>}
   <DataFreshness updatedAt={updatedAt} loading={loading} problem={refreshProblem} onRefresh={()=>void refresh()}/>
+  <SectionErrorBoundary key={section} label={current.label} onRetry={()=>refresh()}>{()=><>
   {section==='overview'&&<div className="overview-layout"><AttentionCard home={data.home} resolve={resolveAttention} goTo={setSection}/><AssistantChat token={token} onChange={()=>refresh()} theme={theme}/>
     <TodaySummary data={data} goTo={setSection} isLoading={loading} onAdd={setAddType} answerHabit={(habitId,done)=>void action('habit_checks','POST',{habit_id:habitId,done},undefined,done?'Hábito apuntado. ¡Bien!':'Apuntado como no hecho hoy.')}/>
     <TopStory token={token} onMore={()=>setSection('news')}/>
@@ -1163,6 +1165,7 @@ export function App(){
   {section==='documents'&&<DocumentsSection api={panelApi} today={todayInMadrid()}/>}
   {section==='memory'&&<MemorySection content={String(data.memory?.content??'')} save={content=>action('memory','POST',{content},undefined,'Memoria guardada.')}/>}
   {section==='memory'&&<PatternsPanel api={panelApi}/>}
+  </>}</SectionErrorBoundary>
   <footer>Tu asistente personal · Datos desde Supabase</footer></main></div>
   <UndoTray queue={removalQueue}/>
   {isSearching&&<SearchDialog token={token} onClose={()=>setIsSearching(false)} goTo={target=>{setIsSearching(false);setSection(target);window.scrollTo({top:0})}}/>}

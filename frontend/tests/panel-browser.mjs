@@ -42,7 +42,15 @@ const {port} = server.httpServer.address();
 const browser = await chromium.launch({args: ['--disable-3d-apis']});
 let failed = false;
 
-/** El panel con sesión iniciada; `dashboard` decide cuándo y qué responde la carga inicial. */
+/** Para que `dashboard` responda con un error en vez de datos, desde la primera petición y sin carreras con la carga. */
+export class RejectedDashboard {
+  constructor(status, message) {
+    this.status = status;
+    this.message = message;
+  }
+}
+
+/** El panel con sesión iniciada; `dashboard` decide cuándo y qué responde la carga inicial (datos o `RejectedDashboard`). */
 export async function openPanel(path, dashboard = async () => DATA, responses = {}, storedSession = {}) {
   const page = await browser.newPage({viewport: {width: 1280, height: 900}, timezoneId: 'Europe/Madrid'});
   // Todo es local: si algo no sale en 10 segundos, no va a salir.
@@ -61,6 +69,7 @@ export async function openPanel(path, dashboard = async () => DATA, responses = 
     const resource = url.searchParams.get('resource');
     if (resource === 'dashboard') {
       const data = await dashboard();
+      if (data instanceof RejectedDashboard) return route.fulfill({status: data.status, json: {error: data.message}});
       return route.fulfill({json: Object.fromEntries(Object.entries(data).map(([key, value]) => [key, {data: value}]))});
     }
     return route.fulfill({json: responses[resource] ?? OTHER_RESOURCES[resource] ?? []});

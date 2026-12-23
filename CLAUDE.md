@@ -145,6 +145,13 @@ npm run build       # tsc --noEmit + vite build
 Si `deno` no está instalado, descarga el binario oficial de GitHub (`denoland/deno`, `deno-x86_64-unknown-linux-gnu.zip`).
 Algunos ficheros ya no cumplen `deno fmt` (`calendar.ts`); no los reformatees enteros si no los estás cambiando.
 
+**Integración continua:** `.github/workflows/tests.yml` lanza en cada PR y en cada fusión en `main` `deno task test` y, en
+`frontend/`, `build`, `test`, `test:ui`, `test:life` y `test:visual` (Actions es gratis en repositorios públicos). No ejecuta
+`test:db` (falta PostgREST en el runner), `deno lint` (319 avisos previos) ni `deno fmt`. Es un repositorio público: el
+workflow usa `pull_request` (nunca `pull_request_target`), `contents: read`, ningún secreto y acciones fijadas por commit;
+si lo tocas, no rompas nada de eso. Playwright se instala allí aparte (`npm install --no-save`) porque no es dependencia del
+panel; si cambias su versión en local, cambia también la del workflow.
+
 ## Despliegue
 
 - **Web:** fusionar en `main` despliega Vercel solo. Para comprobarlo, compila `main` en local y compara el nombre de
@@ -230,8 +237,11 @@ Algunos ficheros ya no cumplen `deno fmt` (`calendar.ts`); no los reformatees en
 - Un evento creado por chat a las 00:00 se guarda como «todo el día» (el modelo pone medianoche cuando no se dijo hora).
 - El tiempo del Inicio busca los nombres «Stratesys» y «Villanueva de la Cañada» escritos en `home-weather.ts`: si
   cambia `WEATHER_CITY`, mostrará «Previsión no disponible».
-- La interfaz no tiene protección ante errores de renderizado: un dato con forma inesperada deja la sección entera en
-  blanco.
+- Errores de renderizado: `SectionErrorBoundary` (`SectionErrorBoundary.tsx`) envuelve el contenido de la sección en `App.tsx`. Si un
+  dato con forma inesperada lanza al pintar, sale un aviso con «Reintentar» (que vuelve a pedir los datos) y el menú y el resto siguen
+  vivos; el error queda en la consola. Recibe una función como hijo (`{()=><>…</>}`) y no JSX suelto: el JSX se calcula en el render de
+  `App`, antes de que exista la barrera, y un dato roto la saltaría. Quedan fuera la cabecera, el menú y los diálogos (`SearchDialog`,
+  `AddDialog`): un fallo ahí sigue dejando la página en blanco.
 - En un recurso nuevo del panel, piensa si debe ir en `dashboard` o pedirse al abrir su sección (Ajustes consulta a
   Google, por eso va aparte).
 - Precios: Google Shopping mezcla alquileres (Rentik, Grover) cuyo precio es la cuota de un mes. Se descartan con

@@ -346,4 +346,30 @@ await check('el selector «Hoy / Esta semana» de las tareas marca cuál está a
   await page.close();
 });
 
+await check('un dato roto deja un aviso con «Reintentar» solo en su sección: el menú sigue y el error queda en la consola', async () => {
+  // Una fecha que no lo es hace lanzar a Intl al pintar el recordatorio.
+  let brokenData = {...DATA, reminders: [{id: 1, text: 'Recordatorio inventado', remind_at: 'no-es-una-fecha', repeat: null, advance_minutes: 0}]};
+  const page = await openPanel('/?section=recordatorios', async () => brokenData);
+  const consoleErrors = [];
+  page.on('console', (message) => { if (message.type() === 'error') consoleErrors.push(message.text()); });
+  const warning = page.getByRole('alert').filter({hasText: 'Algo ha fallado al mostrar'});
+  await warning.waitFor();
+  await page.getByRole('navigation', {name: 'Navegación principal'}).waitFor();
+  // El título y el menú siguen en pie, y otra sección carga sin recargar la página.
+  await page.getByRole('heading', {level: 1}).waitFor();
+  await page.getByRole('link', {name: 'Finanzas'}).click();
+  await page.getByText('Saldo en cuenta').or(page.getByText('Análisis de gastos')).first().waitFor();
+  assert.equal(await warning.count(), 0, 'el aviso se queda al cambiar de sección');
+  await page.getByRole('link', {name: 'Inicio'}).waitFor();
+  // Con datos buenos, «Reintentar» vuelve a pedir y pinta la sección.
+  await page.evaluate(() => { window.history.pushState({}, '', '/?section=recordatorios'); window.dispatchEvent(new PopStateEvent('popstate')); });
+  await warning.waitFor();
+  brokenData = {...DATA, reminders: [{id: 1, text: 'Recordatorio inventado', remind_at: `${TODAY}T10:00:00Z`, repeat: null, advance_minutes: 0}]};
+  await warning.getByRole('button', {name: 'Reintentar'}).click();
+  await page.getByText('Recordatorio inventado').first().waitFor();
+  assert.equal(await warning.count(), 0, 'el aviso sigue tras reintentar con datos buenos');
+  assert.ok(consoleErrors.some((text) => text.includes('Error al pintar la sección')), 'el error no queda en la consola');
+  await page.close();
+});
+
 await closeBrowser();
