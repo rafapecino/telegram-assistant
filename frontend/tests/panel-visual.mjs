@@ -1,7 +1,7 @@
 // Prueba del panel en un navegador de verdad (Chromium), con el backend simulado y datos inventados.
 // Uso: npm run test:visual
 import assert from 'node:assert/strict';
-import {API_HOST, check, closeBrowser, DATA, openPanel, TODAY} from './panel-browser.mjs';
+import {API_HOST, check, closeBrowser, DATA, openPanel, settledHeights, TODAY} from './panel-browser.mjs';
 
 await check('Tiempo enseña «Cargando…» y no un error mientras llega la previsión', async () => {
   let release;
@@ -259,7 +259,7 @@ await check('en el móvil, los resúmenes rápidos son botones táctiles que se 
     return route.fulfill({json: {text: summary}});
   });
   const shortcuts = page.getByRole('group', {name: 'Resúmenes rápidos'});
-  const sizes = await shortcuts.getByRole('button').evaluateAll((buttons) => buttons.map((b) => b.getBoundingClientRect().height));
+  const sizes = await settledHeights(shortcuts.getByRole('button'));
   assert.equal(sizes.length, 5);
   assert.ok(sizes.every((height) => height >= 44), `botones de ${sizes.join(', ')} px`);
   // No caben todos: la fila se desliza en vez de romper la página en horizontal.

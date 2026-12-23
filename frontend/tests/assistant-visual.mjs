@@ -1,7 +1,7 @@
 // Historial del chat, Inicio y avisos del asistente en un navegador de verdad, con datos inventados.
 // Uso: npm run test:visual
 import assert from 'node:assert/strict';
-import {API_HOST, check, closeBrowser, DATA, openPanel, TODAY} from './panel-browser.mjs';
+import {API_HOST, check, closeBrowser, DATA, openPanel, settledHeights, TODAY} from './panel-browser.mjs';
 
 await check('el chat pliega los días anteriores y deja a la vista la pregunta que aún se puede contestar', async () => {
   const buttons = (date) => [[{text: '✅ Sí', callback_data: `habit:yes:2:${date}`}, {text: '❌ No', callback_data: `habit:no:2:${date}`}]];
@@ -54,7 +54,7 @@ await check('los asuntos salen antes que el chat, caben a 360, 390 y 1280 px y s
     const [card, chat] = await Promise.all(['.attention-card', '.chat-card'].map((selector) => page.locator(selector).boundingBox()));
     assert.ok(card.y < chat.y);
     if (width > 850) continue;
-    for (const box of await page.locator('.attention-actions button').evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().height))) assert.ok(box >= 44);
+    for (const height of await settledHeights(page.locator('.attention-actions button'))) assert.ok(height >= 44, `botón de ${height} px`);
   }
   await page.getByRole('button', {name: 'Devuelve el pedido antes del viernes', exact: true}).click();
   await page.waitForURL(/section=pedidos/);
