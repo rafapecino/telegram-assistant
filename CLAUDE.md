@@ -253,6 +253,10 @@ Algunos ficheros ya no cumplen `deno fmt` (`calendar.ts`); no los reformatees en
   `minHeight: 800`, que se anulan con `style`. `.sky-background` empieza en `left: 244px` (el ancho del menú
   lateral) y en el móvil en 0. Los textos que quedan sobre el cielo (título, subtítulo, «Panel actualizado» y pie)
   van en blanco con sombra; las tarjetas siguen blancas.
+- Animaciones: solo CSS, al final de `styles.css`, con `transform` y `opacity`. El desplazamiento sale de `--rise` y el
+  hundido al pulsar de `--press`: «reducir movimiento» los anula y quedan los fundidos. No animes `.chat-row`: el chat
+  mide la fila para colocarse. En el móvil la barra superior es transparente y `is-scrolled` la oscurece y enseña el
+  título; solo la confirmación general flota (`.notice.is-toast`), porque los demás `.notice` no se borran solos.
 - Días señalados y festivos de Madrid capital: `special-days.ts`, que `listAllEvents` junta con los eventos (panel,
   Telegram y resumen de la mañana); no se escriben en Google Calendar. Los festivos llegan hasta 2027: cada diciembre,
   cuando el BOCM publique los del año siguiente, hay que añadirlos a `HOLIDAYS`, y Semana Santa y los traslados a
