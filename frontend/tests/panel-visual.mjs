@@ -317,4 +317,18 @@ await check('Ajustes explica qué datos salen a Groq, SerpApi y Google, sin desb
   await page.close();
 });
 
+await check('el selector «Hoy / Esta semana» de las tareas marca cuál está activo', async () => {
+  const page = await openPanel('/?section=recordatorios');
+  const background = (name) => page.getByRole('button', {name, exact: true}).evaluate((element) => getComputedStyle(element).backgroundColor);
+  await page.getByRole('button', {name: 'Hoy', exact: true}).waitFor();
+  const [today, week] = [await background('Hoy'), await background('Esta semana')];
+  assert.notEqual(today, week, 'activo e inactivo se ven igual');
+  await page.getByRole('button', {name: 'Esta semana', exact: true}).click();
+  // Los botones funden el fondo: se espera a que termine para leer el color final.
+  await page.waitForTimeout(600);
+  assert.equal(await background('Esta semana'), today);
+  assert.equal(await background('Hoy'), week);
+  await page.close();
+});
+
 await closeBrowser();
