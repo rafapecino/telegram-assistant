@@ -43,16 +43,17 @@ const browser = await chromium.launch({args: ['--disable-3d-apis']});
 let failed = false;
 
 /** El panel con sesión iniciada; `dashboard` decide cuándo y qué responde la carga inicial. */
-export async function openPanel(path, dashboard = async () => DATA, responses = {}) {
+export async function openPanel(path, dashboard = async () => DATA, responses = {}, storedSession = {}) {
   const page = await browser.newPage({viewport: {width: 1280, height: 900}, timezoneId: 'Europe/Madrid'});
   // Todo es local: si algo no sale en 10 segundos, no va a salir.
   page.setDefaultTimeout(10_000);
   await page.clock.install({time: new Date(`${TODAY}T09:00:00Z`)});
   await page.clock.resume();
-  await page.addInitScript(() => localStorage.setItem('sb-supabase-auth-token', JSON.stringify({
+  await page.addInitScript((changes) => localStorage.setItem('sb-supabase-auth-token', JSON.stringify({
     access_token: 'token-de-prueba', refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: 4102444800,
     user: {id: 'usuario-de-prueba', aud: 'authenticated', role: 'authenticated', email: 'prueba@example.invalid'},
-  })));
+    ...changes,
+  })), storedSession);
   // Nada sale a internet: ni las fuentes, que además tardaban varios segundos por página.
   await page.route((url) => url.hostname !== 'localhost' && url.origin !== API_HOST, (route) => route.abort());
   await page.route(`${API_HOST}/**`, async (route) => {

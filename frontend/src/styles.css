@@ -376,3 +376,5 @@ button:active:not(:disabled),.metric-link:active,.nav-item:active,.today-weather
  button:active:not(:disabled){opacity:.75}
  .festive-bulb,.is-snowy .card::before{animation:none}
 }
+
+.security-card h3{font-size:14px;margin:20px 0 6px}.security-card h3:first-of-type{margin-top:4px}.security-card .stack-form img{justify-self:start}

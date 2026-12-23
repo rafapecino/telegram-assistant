@@ -1,6 +1,8 @@
 import { LifePanels, DeliveriesPanel } from './LifePanels';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type Session } from '@supabase/supabase-js';
+import { SecondStepScreen, SecurityCard } from './SecurityPanels';
+import { isSecondStepPending } from './second-step';
 import { LayoutDashboard, Wallet, Bell, ShoppingBasket, Cake, Flame, CalendarDays, LogOut, Plus, Trash2, RefreshCw, ArrowUpRight, ArrowDownRight, Menu, X, Check, AlertCircle, Send, Scale, Mic, Square, Brain, CloudSun, AlertTriangle, Settings, Download, ChevronLeft, ChevronRight, Newspaper, Search, TrendingUp, Tag, FileText, Pencil, Bus, Sunrise, CalendarRange, Clock, ListTodo, Sparkles, Target, Camera, Car, Users } from 'lucide-react';
 import { sectionFromSearch, sectionSearch, initialSection, readLastSection, rememberSection, type Section } from './navigation';
 import { madridNow, nextHourInMadrid, periodStart } from './form-time';
@@ -936,7 +938,7 @@ function TodaySummary({data,isLoading,onAdd,answerHabit,goTo}:{data:Record<strin
 }
 
 export function App(){
-  const [token,setToken]=useState(''),[authReady,setAuthReady]=useState(false),[isGuest,setIsGuest]=useState(false);
+  const [token,setToken]=useState(''),[authReady,setAuthReady]=useState(false),[isAskingSecondStep,setIsAskingSecondStep]=useState(false),[isGuest,setIsGuest]=useState(false);
   const panelApi=useCallback((resource:string,method='GET',payload?:object,params?:Record<string,string>)=>api(resource,token,method,payload,params),[token]);
   const [section,updateSection]=useState<Section>(()=>invitationInUrl()?'spaces':initialSection(window.location.search,readLastSection())),[mobileOpen,setMobileOpen]=useState(false);
   const contentRef=useRef<HTMLElement>(null),sidebarNavRef=useRef<HTMLElement>(null);
@@ -997,8 +999,10 @@ export function App(){
   // La confirmación se va sola; los errores se quedan hasta cerrarlos o reintentar.
   useEffect(()=>{if(!notice)return;const timer=setTimeout(()=>setNotice(''),5000);return ()=>clearTimeout(timer)},[notice]);
   useEffect(()=>{
-    const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{setToken(session?.access_token??'');setAuthReady(true)});
-    void supabase.auth.getSession().then(({data:{session}})=>{setToken(session?.access_token??'');setAuthReady(true)});
+    // Con la verificación en dos pasos activada, hasta tener el código no se guarda el token: el panel no se abre ni pide datos.
+    const accept=(session:Session|null)=>{const isPending=isSecondStepPending(session);setIsAskingSecondStep(isPending);setToken(isPending?'':session?.access_token??'');setAuthReady(true)};
+    const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>accept(session));
+    void supabase.auth.getSession().then(({data:{session}})=>accept(session));
     return ()=>subscription.unsubscribe();
   },[]);
   const refresh=useCallback(async(t=token)=>{
@@ -1064,6 +1068,7 @@ export function App(){
   const theme=festiveTheme(new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Madrid'}).format(greetingNow),rows('birthdays'));
   const navLink=(id:Section)=>{const {label,icon:Icon}=navigation.find(n=>n.id===id)!;return <a key={id} href={sectionSearch(window.location.search,id)} className={section===id?'nav-item active':'nav-item'} aria-current={section===id?'page':undefined} onClick={e=>{if(e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();setSection(id)}}><Icon size={19} strokeWidth={1.8} aria-hidden="true"/>{label}</a>};
   if(!authReady)return <div className="login-screen"><div className="login-card">Cargando acceso…</div></div>;
+  if(isAskingSecondStep)return <SecondStepScreen supabase={supabase} onCancel={()=>void supabase.auth.signOut()}/>;
   if(!token)return <LoginScreen error={error} setError={setError}/>;
   if(isGuest)return <main className="guest-content"><h1>Compartido</h1><SpacesSection api={panelApi}/><button className="secondary" onClick={()=>void supabase.auth.signOut()}>Cerrar sesión</button></main>;
   return <div className="shell"><a className="skip-link" href="#main-content" onClick={e=>{e.preventDefault();contentRef.current?.focus();contentRef.current?.scrollIntoView()}}>Saltar al contenido</a><aside className={`sidebar ${mobileOpen?'open':''}`}><div className="sidebar-top"><div className="identity"><img src={chatbotLogo} alt="Mi asistente"/><small>PANEL PERSONAL</small></div><button className="mobile-close icon-button" aria-label="Cerrar menú" onClick={()=>setMobileOpen(false)}><X/></button></div><nav ref={sidebarNavRef} aria-label="Navegación principal"><div className="nav-group">{MAIN_SECTIONS.map(navLink)}</div>{NAV_GROUPS.map(group=><details className="nav-more" name="menu" key={group.label} open={openGroup===group.label}><summary onClick={e=>{e.preventDefault();setOpenGroup(openGroup===group.label?'':group.label)}}>{group.label}</summary><div className="nav-group">{group.sections.filter(id=>id!=='spaces'||data.features?.shared_spaces).map(navLink)}</div></details>)}</nav><div className="sidebar-bottom"><div className="sidebar-note"><span className="status-dot"/>Conectado a tu asistente</div><button className="nav-item logout" onClick={logout}><LogOut size={18}/> Cerrar sesión</button></div></aside>{mobileOpen&&<div className="backdrop" onClick={()=>setMobileOpen(false)}/>}
@@ -1120,7 +1125,7 @@ export function App(){
   {section==='notes'&&<NotesPanel key={token} api={panelApi}/>}
   {section==='goals'&&<GoalsSection api={panelApi} habits={rows('habits').map(h=>({id:h.id,name:h.name}))} goToBudgets={()=>setSection('finances')}/>}
   {section==='automations'&&<><RulesPanel api={panelApi}/><AutomationsSection api={panelApi}/></>}
-  {section==='settings'&&<><Card title="Preferencias del día a día"><LifePanels api={panelApi} view="settings"/></Card><SettingsSection token={token} onChange={()=>refresh()}/></>}
+  {section==='settings'&&<><Card title="Preferencias del día a día"><LifePanels api={panelApi} view="settings"/></Card><SettingsSection token={token} onChange={()=>refresh()}/><SecurityCard supabase={supabase}/></>}
   {section==='spaces'&&(data.features?.shared_spaces?<SpacesSection api={panelApi}/>:<Card title="Espacios compartidos"><Empty>Esta función está desactivada.</Empty></Card>)}
   {section==='documents'&&<DocumentsSection api={panelApi} today={todayInMadrid()}/>}
   {section==='memory'&&<MemorySection content={String(data.memory?.content??'')} save={content=>action('memory','POST',{content},undefined,'Memoria guardada.')}/>}
