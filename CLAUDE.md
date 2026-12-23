@@ -273,6 +273,7 @@ Algunos ficheros ya no cumplen `deno fmt` (`calendar.ts`); no los reformatees en
 - Menú lateral en el móvil: se abre como un diálogo. `trapFocus` (`focus-trap.ts`) mete el foco, lo retiene y lo devuelve al botón; el resto de la página queda `inert`. Un elemento nuevo dentro del menú entra solo en el ciclo del tabulador.
 - Avatar del asistente (`ChatAvatar`, `FestiveDecor.tsx`): sin recorte circular, porque el pico del bocadillo (abajo a la izquierda) quedaba cortado. En Navidad
   (gorro `santa`) usa `chatbot-logo-navidad.png`, la mascota con el gorro ya dibujado; el resto de gorros siguen siendo SVG encima de la imagen normal.
+- Finanzas en el móvil: `MobileFold` (`App.tsx`) pliega «Tabaco y energéticas» y «Buscar movimientos» hasta 850 px; en escritorio no añade envoltorio. «Saldo en cuenta» es lo que dice el banco ahora; «Balance de caja» es ingresos − gastos del periodo elegido.
 - Menú lateral: seis secciones fijas (`MAIN_SECTIONS`) y el resto en `NAV_GROUPS`, plegados y de uno en uno: Personal
   (cumpleaños, peso, objetivos, notas, documentos y coche, pedidos), Información (tiempo, transporte, noticias, mercados,
   precios) y Asistente (memoria, automatizaciones, compartido, ajustes). Con tres grupos el menú cabe sin desplazarse en un
@@ -304,4 +305,3 @@ Hallazgos de la auditoría de UX, accesibilidad y seguridad del 29 de octubre de
 prioridad:
 1. Las sesiones abiertas no se pueden listar (Supabase no lo permite desde el cliente): solo se cierran las demás. La verificación en dos pasos está hecha (Ajustes → Seguridad); falta activarla en la cuenta y comprobar que TOTP está activado en Supabase.
 2. En el móvil no se puede buscar (la lupa se quitó de la cabecera a petición del usuario).
-3. Finanzas en el móvil es muy larga y tiene dos «balances» sin explicar.
