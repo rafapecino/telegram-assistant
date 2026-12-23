@@ -270,6 +270,8 @@ Algunos ficheros ya no cumplen `deno fmt` (`calendar.ts`); no los reformatees en
   hora; si falla, queda el cielo de siempre). Una fiesta manda sobre el tiempo; con el cielo cubierto no se ven la luna llena ni
   las estrellas fugaces. Los relámpagos son un solo destello suave: no los hagas parpadear, por la epilepsia fotosensible.
 - Menú lateral en el móvil: se abre como un diálogo. `trapFocus` (`focus-trap.ts`) mete el foco, lo retiene y lo devuelve al botón; el resto de la página queda `inert`. Un elemento nuevo dentro del menú entra solo en el ciclo del tabulador.
+- Avatar del asistente (`ChatAvatar`, `FestiveDecor.tsx`): sin recorte circular, porque el pico del bocadillo (abajo a la izquierda) quedaba cortado. En Navidad
+  (gorro `santa`) usa `chatbot-logo-navidad.png`, la mascota con el gorro ya dibujado; el resto de gorros siguen siendo SVG encima de la imagen normal.
 - Menú lateral: seis secciones fijas (`MAIN_SECTIONS`) y el resto en `NAV_GROUPS`, plegados y de uno en uno. Una sección
   nueva va en un grupo.
 - Animaciones: solo CSS, al final de `styles.css`, con `transform` y `opacity`. El desplazamiento sale de `--rise` y el
