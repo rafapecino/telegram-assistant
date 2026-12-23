@@ -232,9 +232,7 @@ export const RULE_INTENT_FORMAT =
   "gimnasio, avísame», «los jueves a las 17:45, revisa el transporte desde el trabajo», «avísame si baja la PS5 y tengo " +
   'presupuesto»): {"intent": "rule", "action": "create", "action_type": "notify", "task" si pide que le propongas una ' +
   'tarea, o "summary" si lo quiere en el resumen de la mañana, "message": qué recordarle o null, y según el caso ' +
-  `"trigger": "spending" con "category" (${
-    EXPENSE_CATEGORIES.join(", ")
-  }; null si es el total) y "amount"; "rain" con ` +
+  '"trigger": "spending" con "category" (una categoría de gasto; null si es el total) y "amount"; "rain" con ' +
   '"at": "HH:mm" o null; "income" con "payer": quién le paga, o null si no lo dice; "habit_missed" con "habit" y "times"; ' +
   '"transit" con "stop", "line", "weekdays" (lunes 1… domingo 7) y "at"; "price" con "product"}. Lo que no diga va en ' +
   'null: no lo inventes. Ver las que tiene: {"intent": "rule", "action": "list"}';

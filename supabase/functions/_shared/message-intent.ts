@@ -10,6 +10,7 @@ import { GMAIL_INTENT_FORMAT, type GmailRequest, parseGmailRequest } from "./gma
 import { askGroqForJson } from "./groq.ts";
 import { HABIT_INTENT_FORMAT, type HabitRequest, parseHabitRequest } from "./habits.ts";
 import { type MadridClock, madridClock } from "./madrid-time.ts";
+import { EXPENSE_CATEGORIES } from "./expenses.ts";
 import { ENTRY_INTENT_FORMAT } from "./manual-entries.ts";
 import { MANUAL_EXPENSE_INTENT_FORMAT, type ManualExpenseRequest, parseManualExpense } from "./manual-expenses.ts";
 import { MARKETS_INTENT_FORMAT, type MarketsRequest, parseMarketsRequest } from "./markets.ts";
@@ -68,10 +69,15 @@ const MULTIPLE_INTENT_FORMAT =
   'anteriores por cada cosa, en el orden en que las dice, y dentro de cada uno "said": "<sus palabras>". Varias cosas ' +
   "para la compra van juntas en un solo objeto. Si falta un dato imprescindible de una, déjalo en null.";
 
+/**
+ * Lo fijo va primero y lo que cambia (la hora), al final: Groq reutiliza el principio idéntico de las peticiones
+ * anteriores (prompt caching) y esos tokens no cuentan para el límite por minuto. Con la hora delante nunca coincidía.
+ */
 export function buildIntentPrompt(clock: MadridClock): string {
   return [
     "Interpretas los mensajes en español que recibe un bot personal.",
-    `Ahora en Madrid es ${clock.weekday} ${clock.localDateTime}.`,
+    // Se dice una sola vez aquí en vez de repetir la lista en cada formato que habla de categorías.
+    `Categorías de gasto: ${EXPENSE_CATEGORIES.join(", ")}.`,
     "Responde solo con JSON en uno de estos formatos, según lo que pida el mensaje:",
     `- ${LIFE_INTENT_FORMAT}`,
     `- ${REMINDER_INTENT_FORMAT}`,
@@ -103,6 +109,7 @@ export function buildIntentPrompt(clock: MadridClock): string {
     `- ${VEHICLE_INTENT_FORMAT}`,
     `- ${MULTIPLE_INTENT_FORMAT}`,
     '- Cualquier otra cosa: {"intent": "unknown"}',
+    `Ahora en Madrid es ${clock.weekday} ${clock.localDateTime}.`,
   ].join("\n");
 }
 

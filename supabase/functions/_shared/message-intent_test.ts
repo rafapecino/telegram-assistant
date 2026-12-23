@@ -1,5 +1,6 @@
-import { assertEquals } from "jsr:@std/assert@1.0.19";
-import { parseMessageIntent } from "./message-intent.ts";
+import { assert, assertEquals } from "jsr:@std/assert@1.0.19";
+import { buildIntentPrompt, parseMessageIntent } from "./message-intent.ts";
+import { madridClock } from "./madrid-time.ts";
 
 const NOW = new Date("2026-10-21T10:00:00Z");
 
@@ -70,4 +71,61 @@ Deno.test("conectar o desconectar servicios va a su propia validación", () => {
     kind: "connection_connect",
     service: "google",
   });
+});
+
+// Todas las intenciones que acepta parseMessageIntent: si el prompt deja de nombrar una, el modelo nunca la devolverá.
+const PROMPTED_INTENTS = [
+  "life",
+  "reminder",
+  "expenses_query",
+  "budget",
+  "balance_query",
+  "shopping",
+  "note",
+  "birthday",
+  "habit",
+  "calendar",
+  "weight",
+  "manual_expense",
+  "entry",
+  "gmail",
+  "bus",
+  "connection",
+  "markets",
+  "prices",
+  "weather",
+  "mode",
+  "money",
+  "rule",
+  "day_plan",
+  "order",
+  "commitment",
+  "pattern",
+  "expiry",
+  "vehicle",
+  "multiple",
+  "unknown",
+];
+
+Deno.test("el prompt de intenciones nombra todas las intenciones", () => {
+  const prompt = buildIntentPrompt(madridClock(NOW));
+  for (const intent of PROMPTED_INTENTS) {
+    assert(new RegExp(`"intent": ?"${intent}"`).test(prompt), `el prompt no menciona la intención ${intent}`);
+  }
+});
+
+Deno.test("el prompt solo cambia en la última línea (la hora), para que Groq pueda reutilizar el resto", () => {
+  const morning = buildIntentPrompt(madridClock(new Date("2026-10-21T08:00:00Z"))).split("\n");
+  const evening = buildIntentPrompt(madridClock(new Date("2026-10-22T19:30:00Z"))).split("\n");
+  assertEquals(morning.slice(0, -1), evening.slice(0, -1));
+  assert(morning.at(-1)!.startsWith("Ahora en Madrid es"));
+  assert(morning.at(-1) !== evening.at(-1));
+});
+
+Deno.test("el prompt de intenciones no crece sin que alguien lo decida", () => {
+  // Pasó de unos 8.900 a 14.300 caracteres y agotaba la cuota gratuita de Groq. Si añades una funcionalidad y salta
+  // esto, recorta lo que ya hay antes de subir el tope.
+  const MAX_PROMPT_CHARACTERS = 14_500;
+  const length = buildIntentPrompt(madridClock(NOW)).length;
+  assert(length <= MAX_PROMPT_CHARACTERS, `el prompt tiene ${length} caracteres (máximo ${MAX_PROMPT_CHARACTERS})`);
 });

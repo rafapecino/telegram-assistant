@@ -21,7 +21,7 @@ const UPCOMING_LISTED = 10;
 /** Formato que el modelo debe devolver cuando el mensaje habla de cumpleaños (ver message-intent.ts). */
 export const BIRTHDAY_INTENT_FORMAT =
   'Cumpleaños: {"intent": "birthday", "action": "save", "name": "<de quién>", "month": 3, "day": 14, "year": null}. ' +
-  'action es "save" para guardar uno, "delete" para borrarlo y "list" para ver los próximos. year es el año de ' +
+  'action es "save", "delete" o "list" (los próximos). year es el año de ' +
   "nacimiento si lo dice; si no, null.";
 
 export type BirthdayRequest =

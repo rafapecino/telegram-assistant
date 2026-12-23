@@ -7,8 +7,8 @@ const MAX_ITEMS_PER_MESSAGE = 30;
 
 /** Formato que el modelo debe devolver cuando el mensaje habla de la lista de la compra (ver message-intent.ts). */
 export const SHOPPING_INTENT_FORMAT =
-  'Lista de la compra: {"intent": "shopping", "action": "add", "items": ["leche", "pan"]}. action es "add" para ' +
-  'añadir, "remove" para quitar, "list" para ver la lista y "clear" para vaciarla. items son las cosas, en ' +
+  'Lista de la compra: {"intent": "shopping", "action": "add", "items": ["leche", "pan"]}. action es "add", ' +
+  '"remove", "list" o "clear" (vaciarla). items son las cosas, en ' +
   "minúscula y con la cantidad solo si la dice; vacío en list y clear.";
 
 export type ShoppingRequest =
