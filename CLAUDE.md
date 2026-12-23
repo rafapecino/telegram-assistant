@@ -269,6 +269,7 @@ Algunos ficheros ya no cumplen `deno fmt` (`calendar.ts`); no los reformatees en
   la escena del día. En un día normal el cielo sigue el tiempo de Madrid (`current_weather`, que `App.tsx` pide cada cuarto de
   hora; si falla, queda el cielo de siempre). Una fiesta manda sobre el tiempo; con el cielo cubierto no se ven la luna llena ni
   las estrellas fugaces. Los relámpagos son un solo destello suave: no los hagas parpadear, por la epilepsia fotosensible.
+- Menú lateral en el móvil: se abre como un diálogo. `trapFocus` (`focus-trap.ts`) mete el foco, lo retiene y lo devuelve al botón; el resto de la página queda `inert`. Un elemento nuevo dentro del menú entra solo en el ciclo del tabulador.
 - Menú lateral: seis secciones fijas (`MAIN_SECTIONS`) y el resto en `NAV_GROUPS`, plegados y de uno en uno. Una sección
   nueva va en un grupo.
 - Animaciones: solo CSS, al final de `styles.css`, con `transform` y `opacity`. El desplazamiento sale de `--rise` y el
@@ -298,8 +299,7 @@ Hallazgos de la auditoría de UX, accesibilidad y seguridad del 29 de octubre de
 prioridad:
 1. No hay verificación en dos pasos ni forma de ver o cerrar las sesiones abiertas.
 2. En el móvil no se puede buscar (la lupa se quitó de la cabecera a petición del usuario).
-3. El menú «Más» del móvil no lleva el foco dentro ni lo retiene.
-4. Contraste insuficiente en `.negative` (Finanzas) y en la fecha de las notas.
-5. El selector «Hoy / Esta semana» no muestra cuál está activo.
-6. La repetición «weekly» aparece en inglés.
-7. Finanzas en el móvil es muy larga y tiene dos «balances» sin explicar.
+3. Contraste insuficiente en `.negative` (Finanzas) y en la fecha de las notas.
+4. El selector «Hoy / Esta semana» no muestra cuál está activo.
+5. La repetición «weekly» aparece en inglés.
+6. Finanzas en el móvil es muy larga y tiene dos «balances» sin explicar.
