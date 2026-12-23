@@ -23,8 +23,8 @@ interfaz están en español de España.
   cada fichero. Limpia lo que tus cambios dejen huérfano, pero no borres código muerto que ya existía: menciónalo.
 - **Publica sin preguntar** (lo pidió el usuario el 22 de diciembre de 2026): cuando las pruebas pasen, fusiona en
   `main` (publica la web) y despliega las funciones, y cuenta después qué has publicado. Desde el 23 de diciembre de 2026
-  tampoco hace falta confirmación para Supabase (migraciones, funciones, consultas y ajustes). Lo que borre datos sin
-  vuelta atrás, debilite la seguridad o cueste dinero no se hace: se anota y se le cuenta.
+  tampoco hace falta confirmación para Supabase (migraciones, funciones, consultas y ajustes). **Pregunta antes**
+  solo lo crítico: lo que borre datos sin vuelta atrás, debilite la seguridad o cueste dinero.
 - Prueba siempre con datos ficticios. No leas datos personales de la base de datos: para comprobaciones, usa
   recuentos o la configuración.
 - Varias sesiones trabajan a la vez sobre `main`. Antes de empezar, `git fetch origin main` y crea la rama desde ahí.
