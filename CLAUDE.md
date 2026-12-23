@@ -178,7 +178,7 @@ Algunos ficheros ya no cumplen `deno fmt` (`calendar.ts`); no los reformatees en
 - Si el panel empieza a usar otro dominio (API, fuente, imagen), añádelo a la CSP de `frontend/vercel.json`.
 - Groq recibe mensajes, notas de voz, descripciones de gastos y la memoria; si cae, lo mismo (menos la voz) va a OpenRouter. A Google solo se le piden metadatos de
   correo (remitente, asunto y fecha), nunca el cuerpo. Antes de enviar datos nuevos a un tercero, pregunta y
-  documéntalo en «Datos que salen de Supabase» del README.
+  documéntalo en «Datos que salen de Supabase» del README y en la tarjeta «Qué datos salen a servicios externos» de Ajustes (`SettingsSection`).
 - Nunca envíes el correo del usuario a servicios ajenos.
 
 ## Convenciones de código
@@ -270,8 +270,13 @@ Algunos ficheros ya no cumplen `deno fmt` (`calendar.ts`); no los reformatees en
   la escena del día. En un día normal el cielo sigue el tiempo de Madrid (`current_weather`, que `App.tsx` pide cada cuarto de
   hora; si falla, queda el cielo de siempre). Una fiesta manda sobre el tiempo; con el cielo cubierto no se ven la luna llena ni
   las estrellas fugaces. Los relámpagos son un solo destello suave: no los hagas parpadear, por la epilepsia fotosensible.
-- Menú lateral: seis secciones fijas (`MAIN_SECTIONS`) y el resto en `NAV_GROUPS`, plegados y de uno en uno. Una sección
-  nueva va en un grupo.
+- Menú lateral en el móvil: se abre como un diálogo. `trapFocus` (`focus-trap.ts`) mete el foco, lo retiene y lo devuelve al botón; el resto de la página queda `inert`. Un elemento nuevo dentro del menú entra solo en el ciclo del tabulador.
+- Avatar del asistente (`ChatAvatar`, `FestiveDecor.tsx`): sin recorte circular, porque el pico del bocadillo (abajo a la izquierda) quedaba cortado. En Navidad
+  (gorro `santa`) usa `chatbot-logo-navidad.png`, la mascota con el gorro ya dibujado; el resto de gorros siguen siendo SVG encima de la imagen normal.
+- Menú lateral: seis secciones fijas (`MAIN_SECTIONS`) y el resto en `NAV_GROUPS`, plegados y de uno en uno: Personal
+  (cumpleaños, peso, objetivos, notas, documentos y coche, pedidos), Información (tiempo, transporte, noticias, mercados,
+  precios) y Asistente (memoria, automatizaciones, compartido, ajustes). Con tres grupos el menú cabe sin desplazarse en un
+  portátil de 720 px de alto; con cuatro, no. Una sección nueva va en un grupo.
 - Animaciones: solo CSS, al final de `styles.css`, con `transform` y `opacity`. El desplazamiento sale de `--rise` y el
   hundido al pulsar de `--press`: «reducir movimiento» los anula y quedan los fundidos. No animes `.chat-row`: el chat
   mide la fila para colocarse. En el móvil la barra superior es transparente y `is-scrolled` la oscurece y enseña el
@@ -298,10 +303,7 @@ Ajustes de Supabase que debe hacer el usuario a mano:
 Hallazgos de la auditoría de UX, accesibilidad y seguridad del 29 de octubre de 2026 que siguen abiertos, por
 prioridad:
 1. Las sesiones abiertas no se pueden listar (Supabase no lo permite desde el cliente): solo se cierran las demás. La verificación en dos pasos está hecha (Ajustes → Seguridad); falta activarla en la cuenta y comprobar que TOTP está activado en Supabase.
-2. Ajustes no explica qué datos van a Groq y a SerpApi.
-3. En el móvil no se puede buscar (la lupa se quitó de la cabecera a petición del usuario).
-4. El menú «Más» del móvil no lleva el foco dentro ni lo retiene.
-5. Contraste insuficiente en `.negative` (Finanzas) y en la fecha de las notas.
-6. El selector «Hoy / Esta semana» no muestra cuál está activo.
-7. La repetición «weekly» aparece en inglés.
-8. Finanzas en el móvil es muy larga y tiene dos «balances» sin explicar.
+2. En el móvil no se puede buscar (la lupa se quitó de la cabecera a petición del usuario).
+3. El selector «Hoy / Esta semana» no muestra cuál está activo.
+4. La repetición «weekly» aparece en inglés.
+5. Finanzas en el móvil es muy larga y tiene dos «balances» sin explicar.

@@ -4,6 +4,7 @@ import { createClient, type Session } from '@supabase/supabase-js';
 import { SecondStepScreen, SecurityCard } from './SecurityPanels';
 import { isSecondStepPending } from './second-step';
 import { LayoutDashboard, Wallet, Bell, ShoppingBasket, Cake, Flame, CalendarDays, LogOut, Plus, Trash2, RefreshCw, ArrowUpRight, ArrowDownRight, Menu, X, Check, AlertCircle, Send, Scale, Mic, Square, Brain, CloudSun, AlertTriangle, Settings, Download, ChevronLeft, ChevronRight, Newspaper, Search, TrendingUp, Tag, FileText, Pencil, Bus, Sunrise, CalendarRange, Clock, ListTodo, Sparkles, Target, Camera, Car, Users } from 'lucide-react';
+import { trapFocus } from './focus-trap';
 import { sectionFromSearch, sectionSearch, initialSection, readLastSection, rememberSection, type Section } from './navigation';
 import { madridNow, nextHourInMadrid, periodStart } from './form-time';
 import {DataFreshness,FinanceInsights,NotesPanel,ProposalConfirm,ProposalEditor,UndoTray,useUndoQueue} from './ExperiencePanels';
@@ -26,7 +27,7 @@ import {SKY_PRESETS, skyPhase} from './sky';
 import {energyDrinkCans,isTobaccoShop} from './spending';
 import {Loading} from './Loading';
 import {Emoji} from './Emoji';
-import {FestiveCorner,FestiveHat,FestiveSky} from './FestiveDecor';
+import {ChatAvatar,FestiveCorner,FestiveSky} from './FestiveDecor';
 import {festiveTheme,type FestiveTheme} from './festive';
 import {HabitRing} from './HabitRing';
 
@@ -50,9 +51,9 @@ const MAIN_SECTIONS:Section[]=['overview','calendar','reminders','shopping_items
 // Alto del difuminado inferior del menú en el móvil: lo que cae dentro no se lee bien.
 const NAV_FADE=36;
 const NAV_GROUPS:{label:string;sections:Section[]}[]=[
-  {label:'Personal',sections:['birthdays','weight','goals','deliveries','documents','spaces']},
-  {label:'Información',sections:['weather','news','markets','prices','transit']},
-  {label:'Asistente',sections:['notes','memory','automations','settings']}
+  {label:'Personal',sections:['birthdays','weight','goals','notes','documents','deliveries']},
+  {label:'Información',sections:['weather','transit','news','markets','prices']},
+  {label:'Asistente',sections:['memory','automations','spaces','settings']}
 ];
 const resources = ['expenses','incomes','budgets','reminders','shopping_items','birthdays','habits','habit_checks','weight_entries','calendar','bank_connection','memory','weather','weather_alerts','debt_settlements','bank_balance','home','features'] as const;
 const euro = (v:number) => new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'}).format(v);
@@ -219,7 +220,7 @@ const CHAT_SHORTCUTS=[
 ] as const;
 
 function AssistantChat({token,onChange,theme}:{token:string;onChange:()=>Promise<void>;theme:FestiveTheme|null}) {
-  const avatar=<span className="chat-avatar-frame"><img className="chat-avatar" src={chatbotLogo} alt=""/><FestiveHat theme={theme}/></span>;
+  const avatar=<ChatAvatar theme={theme}/>;
   const [messages,setMessages]=useState<ChatMessage[]>([]),[draft,setDraft]=useState(''),[busy,setBusy]=useState(false),[chatError,setChatError]=useState(''),[proposal,setProposal]=useState<{draft:Draft;message:string}|null>(null),[isEditingProposal,setIsEditingProposal]=useState(false),[proposalNotice,setProposalNotice]=useState('');
   const chatLog=useRef<HTMLDivElement>(null),recorder=useRef<MediaRecorder|null>(null),[recording,setRecording]=useState(false),[isExpanded,setIsExpanded]=useState(false);
   const fileInput=useRef<HTMLInputElement>(null),[file,setFile]=useState<File|null>(null),upload=useCallback((chosen:File)=>uploadDocument(chosen,token),[token]);
@@ -280,7 +281,7 @@ function AssistantChat({token,onChange,theme}:{token:string;onChange:()=>Promise
   const chatRow=(m:ChatMessage,i:number)=><div key={i} className={`chat-row ${m.role}`}>{m.role==='assistant'&&avatar}<div className={`chat-message ${m.role}`}><p>{linkify(m.text)}</p>{m.buttons&&<div className="chat-buttons">{m.buttons.flat().map(b=><button key={b.callback_data} className="secondary" onClick={()=>void press(b.callback_data)} disabled={busy}>{b.text}</button>)}</div>}</div></div>;
   return <><Card title="Pregúntale a tu asistente" aside={messages.length?<button className="text-link" onClick={()=>void clear()} disabled={busy}>Nueva conversación</button>:undefined} className="chat-card"><FestiveCorner theme={theme}/>
     <div ref={chatLog} className={`chat-log ${isExpanded?'is-expanded':''}`} aria-live="polite">
-      {!history.recent.length&&!proposal&&<div className="chat-welcome"><span className="chat-avatar-frame large"><img className="chat-avatar large" src={chatbotLogo} alt=""/><FestiveHat theme={theme}/></span><p>Dime, que para eso estoy.</p></div>}
+      {!history.recent.length&&!proposal&&<div className="chat-welcome"><ChatAvatar theme={theme} isLarge/><p>Dime, que para eso estoy.</p></div>}
       {history.olderCount>0&&<details className="chat-older"><summary>Días anteriores · {history.olderCount} {history.olderCount===1?'mensaje':'mensajes'}</summary>{history.days.map(day=><div key={day.date} role="group" aria-label={longDay(day.date)}><p className="chat-day">{longDay(day.date)}</p>{day.messages.map(chatRow)}</div>)}</details>}
       {history.recent.map(chatRow)}
       {proposal&&<><div className="chat-row user"><div className="chat-message user"><p>{proposal.message}</p></div></div><div className="chat-row assistant">{avatar}<div className="chat-message assistant"><ProposalConfirm draft={proposal.draft} api={(r,m,d,p)=>api(r,token,m,d,p)} onEdit={()=>setIsEditingProposal(true)} onSaved={proposalSaved} onDismiss={()=>{setProposal(null);setProposalNotice('Vale, no guardo nada.')}}/></div></div></>}
@@ -475,6 +476,14 @@ function SettingsSection({token,onChange}:{token:string;onChange:()=>Promise<voi
         </>:<><p className="settings-text">Sin conectar. Al conectarlo importaré tus gastos e ingresos cada día.</p><button className="primary" disabled={!!busy} onClick={()=>void connect('bank_link')}>Conectar banco <ArrowUpRight size={16}/></button></>}
       </Card>
     </div>
+    <Card title="Qué datos salen a servicios externos">
+      <p className="settings-text">Solo lo imprescindible para cada función. Los números de tarjeta se ocultan antes de enviar nada.</p>
+      <ul className="settings-list">
+        <li><strong>Groq</strong> (con OpenRouter de respaldo, con el mismo contenido): el texto de tus mensajes y las últimas respuestas del chat, las notas de voz para transcribirlas, las descripciones de tus gastos para clasificarlos, tus notas cuando preguntas por ellas, tu memoria y, en Precios, el nombre del producto con los títulos, precios y tiendas de las ofertas. La voz solo va a Groq.</li>
+        <li><strong>SerpApi</strong> (Google Shopping): el nombre del producto que comparas o vigilas, y el identificador de una oferta para pedir su enlace directo. Nada de tus gastos ni de tus datos personales.</li>
+        <li><strong>Google</strong>: los eventos que creas, las fechas que consultas y las búsquedas de Gmail. Del correo solo se leen remitente, asunto y fecha, nunca el contenido.</li>
+      </ul>
+    </Card>
     <Card title="Descargar mis datos">
       <p className="settings-text">Un fichero .json con todo lo que guarda el asistente: finanzas, recordatorios, notas, hábitos, memoria y conversación. No incluye las claves de conexión con Google ni con el banco.</p>
       <button className="secondary" disabled={!!busy} onClick={()=>void exportData()}><Download size={16}/> {busy==='export'?'Preparando…':'Descargar copia'}</button>
@@ -941,7 +950,7 @@ export function App(){
   const [token,setToken]=useState(''),[authReady,setAuthReady]=useState(false),[isAskingSecondStep,setIsAskingSecondStep]=useState(false),[isGuest,setIsGuest]=useState(false);
   const panelApi=useCallback((resource:string,method='GET',payload?:object,params?:Record<string,string>)=>api(resource,token,method,payload,params),[token]);
   const [section,updateSection]=useState<Section>(()=>invitationInUrl()?'spaces':initialSection(window.location.search,readLastSection())),[mobileOpen,setMobileOpen]=useState(false);
-  const contentRef=useRef<HTMLElement>(null),sidebarNavRef=useRef<HTMLElement>(null);
+  const contentRef=useRef<HTMLElement>(null),sidebarNavRef=useRef<HTMLElement>(null),sidebarRef=useRef<HTMLElement>(null);
   const setSection=useCallback((target:Section)=>{
     if(sectionFromSearch(window.location.search)!==target){
       window.history.pushState(null,'',`${window.location.pathname}${sectionSearch(window.location.search,target)}`);
@@ -993,6 +1002,8 @@ export function App(){
     const group=nav.querySelector('details[open]');
     if(group)nav.scrollTop=group.getBoundingClientRect().bottom-nav.getBoundingClientRect().bottom+NAV_FADE;
   },[mobileOpen,openGroup]);
+  // El menú del móvil se abre sobre el contenido: el foco entra, no sale con el tabulador y vuelve al botón al cerrarlo.
+  useEffect(()=>{if(!mobileOpen||!sidebarRef.current)return;return trapFocus(sidebarRef.current,sidebarRef.current.querySelector('.mobile-close'))},[mobileOpen]);
   // «/» y Ctrl/Cmd+K abren la búsqueda. No interrumpen formularios ni otros diálogos.
   useEffect(()=>{const open=(e:KeyboardEvent)=>{const target=e.target as HTMLElement;const shortcut=(e.key==='k'&&(e.ctrlKey||e.metaKey))||e.key==='/';if(!shortcut||target.closest('input,textarea,select,[contenteditable]')||document.querySelector('dialog[open]'))return;e.preventDefault();setIsSearching(true)};window.addEventListener('keydown',open);return ()=>window.removeEventListener('keydown',open)},[]);
   useEffect(()=>{if(!mobileOpen)return;const close=(e:KeyboardEvent)=>{if(e.key==='Escape')setMobileOpen(false)};window.addEventListener('keydown',close);return ()=>window.removeEventListener('keydown',close)},[mobileOpen]);
@@ -1071,8 +1082,8 @@ export function App(){
   if(isAskingSecondStep)return <SecondStepScreen supabase={supabase} onCancel={()=>void supabase.auth.signOut()}/>;
   if(!token)return <LoginScreen error={error} setError={setError}/>;
   if(isGuest)return <main className="guest-content"><h1>Compartido</h1><SpacesSection api={panelApi}/><button className="secondary" onClick={()=>void supabase.auth.signOut()}>Cerrar sesión</button></main>;
-  return <div className="shell"><a className="skip-link" href="#main-content" onClick={e=>{e.preventDefault();contentRef.current?.focus();contentRef.current?.scrollIntoView()}}>Saltar al contenido</a><aside className={`sidebar ${mobileOpen?'open':''}`}><div className="sidebar-top"><div className="identity"><img src={chatbotLogo} alt="Mi asistente"/><small>PANEL PERSONAL</small></div><button className="mobile-close icon-button" aria-label="Cerrar menú" onClick={()=>setMobileOpen(false)}><X/></button></div><nav ref={sidebarNavRef} aria-label="Navegación principal"><div className="nav-group">{MAIN_SECTIONS.map(navLink)}</div>{NAV_GROUPS.map(group=><details className="nav-more" name="menu" key={group.label} open={openGroup===group.label}><summary onClick={e=>{e.preventDefault();setOpenGroup(openGroup===group.label?'':group.label)}}>{group.label}</summary><div className="nav-group">{group.sections.filter(id=>id!=='spaces'||data.features?.shared_spaces).map(navLink)}</div></details>)}</nav><div className="sidebar-bottom"><div className="sidebar-note"><span className="status-dot"/>Conectado a tu asistente</div><button className="nav-item logout" onClick={logout}><LogOut size={18}/> Cerrar sesión</button></div></aside>{mobileOpen&&<div className="backdrop" onClick={()=>setMobileOpen(false)}/>}
-  <div className="workspace"><SkyBackground now={greetingNow} theme={theme} weatherCode={weatherCode}/><header className={`topbar ${isHeadingVisible?'':'is-scrolled'}`}><button className="mobile-menu icon-button" aria-label="Abrir menú" aria-expanded={mobileOpen} onClick={()=>setMobileOpen(true)}><Menu/></button><div className="breadcrumbs"><span className="crumb-root">Mi espacio <span>/</span> </span><strong>{current.label}</strong></div><button className="icon-button search-button" onClick={()=>setIsSearching(true)} aria-label="Buscar (atajos: / o Ctrl+K)" title="Buscar · / o Ctrl+K"><Search size={19}/></button><button className="primary add-button" onClick={()=>setAddType('reminder')}><Plus size={17}/> Añadir…</button><button className="refresh icon-button" onClick={()=>void refresh()} disabled={loading} aria-label="Actualizar datos"><RefreshCw size={18} className={loading?'spin':''}/></button></header>
+  return <div className="shell"><a className="skip-link" href="#main-content" onClick={e=>{e.preventDefault();contentRef.current?.focus();contentRef.current?.scrollIntoView()}}>Saltar al contenido</a><aside ref={sidebarRef} className={`sidebar ${mobileOpen?'open':''}`}><div className="sidebar-top"><div className="identity"><img src={chatbotLogo} alt="Mi asistente"/><small>PANEL PERSONAL</small></div><button className="mobile-close icon-button" aria-label="Cerrar menú" onClick={()=>setMobileOpen(false)}><X/></button></div><nav ref={sidebarNavRef} aria-label="Navegación principal"><div className="nav-group">{MAIN_SECTIONS.map(navLink)}</div>{NAV_GROUPS.map(group=><details className="nav-more" name="menu" key={group.label} open={openGroup===group.label}><summary onClick={e=>{e.preventDefault();setOpenGroup(openGroup===group.label?'':group.label)}}>{group.label}</summary><div className="nav-group">{group.sections.filter(id=>id!=='spaces'||data.features?.shared_spaces).map(navLink)}</div></details>)}</nav><div className="sidebar-bottom"><div className="sidebar-note"><span className="status-dot"/>Conectado a tu asistente</div><button className="nav-item logout" onClick={logout}><LogOut size={18}/> Cerrar sesión</button></div></aside>{mobileOpen&&<div className="backdrop" onClick={()=>setMobileOpen(false)}/>}
+  <div className="workspace" inert={mobileOpen}><SkyBackground now={greetingNow} theme={theme} weatherCode={weatherCode}/><header className={`topbar ${isHeadingVisible?'':'is-scrolled'}`}><button className="mobile-menu icon-button" aria-label="Abrir menú" aria-expanded={mobileOpen} onClick={()=>setMobileOpen(true)}><Menu/></button><div className="breadcrumbs"><span className="crumb-root">Mi espacio <span>/</span> </span><strong>{current.label}</strong></div><button className="icon-button search-button" onClick={()=>setIsSearching(true)} aria-label="Buscar (atajos: / o Ctrl+K)" title="Buscar · / o Ctrl+K"><Search size={19}/></button><button className="primary add-button" onClick={()=>setAddType('reminder')}><Plus size={17}/> Añadir…</button><button className="refresh icon-button" onClick={()=>void refresh()} disabled={loading} aria-label="Actualizar datos"><RefreshCw size={18} className={loading?'spin':''}/></button></header>
   <main id="main-content" ref={contentRef} tabIndex={-1} className={`content ${section==='overview'?'overview-content':''} ${theme?.hasSnow?'is-snowy':''}`}><div className="page-heading"><div><div className="eyebrow">PANEL PERSONAL</div><h1 key={section} ref={headingRef}>{section==='overview'?contextualGreeting(rows('birthdays'),greetingNow,funnyLine):<>{current.label} <Emoji>{current.emoji}</Emoji></>}</h1>{section!=='overview'&&<p>{section==='spaces'?'Compras, tareas y gastos con otras personas.':section==='documents'?'Lo que caduca y lo que te cuesta el coche.':section==='deliveries'?'Lo que has pedido y los avisos de envío de tus correos.':section==='notes'?'Ideas, enlaces y detalles para tener a mano.':section==='memory'?'Lo que tu asistente sabe de ti. Lo usa para hablarte con gracia.':section==='finances'?'Tus ingresos, gastos y límites en un mismo lugar.':section==='weather'?'Previsión de los próximos 7 días y avisos de AEMET.':section==='goals'?'Ahorro, peso y hábitos, con su progreso y su plazo.':section==='automations'?'De qué te aviso, cuándo y por dónde. Tú decides cada cosa.':section==='settings'?'Cuentas conectadas, permisos y tus datos.':section==='news'?'La IA y la tecnología primero, y el resto de temas a un toque.':section==='markets'?'Nasdaq, criptomonedas y divisas. Tú eliges qué seguir.':section==='prices'?'Compara precios en tiendas españolas y vigila los que quieras.':section==='transit'?'El 627 y el N907 en tus paradas: próximos buses y horarios.':'Organiza y consulta tus cosas sin salir del panel.'}</p>}</div><span className="today">{capitalizeFirst(new Intl.DateTimeFormat('es-ES',{dateStyle:'full',timeZone:'Europe/Madrid'}).format(new Date()))}</span></div>
   {error&&<div className="alert" role="alert"><AlertCircle size={18}/><span>{error}</span>{retry&&<button className="retry" onClick={retry}>Reintentar</button>}<button onClick={()=>{setError('');setRetry(null)}} aria-label="Cerrar error"><X size={16}/></button></div>}{notice&&<div className="notice is-toast" role="status"><Check size={17}/>{notice}</div>}
   <DataFreshness updatedAt={updatedAt} loading={loading} problem={refreshProblem} onRefresh={()=>void refresh()}/>
