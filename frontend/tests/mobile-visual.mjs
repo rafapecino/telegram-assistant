@@ -135,10 +135,13 @@ await check('un día normal no lleva detalles; en Navidad hay gorro, luces y nie
   assert.ok(await christmas.locator('.festive-bulb').count() > 5);
   await christmas.waitForTimeout(600);
   assert.ok(await paintedPixels(christmas) > 300);
-  const {hat, log} = await christmas.locator('.chat-log').evaluate((element) => ({
-    log: element.getBoundingClientRect().top, hat: element.querySelector('.festive-hat').getBoundingClientRect().top,
-  }));
-  assert.ok(hat >= log, `el historial recorta el gorro: ${hat} de ${log}`);
+  // En Navidad el gorro va dentro del PNG del avatar: no hay gorro suelto que recortar, pero la imagen debe ser la navideña.
+  const {hat, log, source} = await christmas.locator('.chat-log').evaluate((element) => {
+    const avatar = element.querySelector('.chat-avatar');
+    return {log: element.getBoundingClientRect().top, hat: avatar.getBoundingClientRect().top, source: avatar.getAttribute('src')};
+  });
+  assert.match(source, /chatbot-logo-navidad/);
+  assert.ok(hat >= log, `el historial recorta el avatar: ${hat} de ${log}`);
   await christmas.close();
 });
 
