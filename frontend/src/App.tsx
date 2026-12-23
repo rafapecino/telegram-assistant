@@ -473,6 +473,14 @@ function SettingsSection({token,onChange}:{token:string;onChange:()=>Promise<voi
         </>:<><p className="settings-text">Sin conectar. Al conectarlo importaré tus gastos e ingresos cada día.</p><button className="primary" disabled={!!busy} onClick={()=>void connect('bank_link')}>Conectar banco <ArrowUpRight size={16}/></button></>}
       </Card>
     </div>
+    <Card title="Qué datos salen a servicios externos">
+      <p className="settings-text">Solo lo imprescindible para cada función. Los números de tarjeta se ocultan antes de enviar nada.</p>
+      <ul className="settings-list">
+        <li><strong>Groq</strong> (con OpenRouter de respaldo, con el mismo contenido): el texto de tus mensajes y las últimas respuestas del chat, las notas de voz para transcribirlas, las descripciones de tus gastos para clasificarlos, tus notas cuando preguntas por ellas, tu memoria y, en Precios, el nombre del producto con los títulos, precios y tiendas de las ofertas. La voz solo va a Groq.</li>
+        <li><strong>SerpApi</strong> (Google Shopping): el nombre del producto que comparas o vigilas, y el identificador de una oferta para pedir su enlace directo. Nada de tus gastos ni de tus datos personales.</li>
+        <li><strong>Google</strong>: los eventos que creas, las fechas que consultas y las búsquedas de Gmail. Del correo solo se leen remitente, asunto y fecha, nunca el contenido.</li>
+      </ul>
+    </Card>
     <Card title="Descargar mis datos">
       <p className="settings-text">Un fichero .json con todo lo que guarda el asistente: finanzas, recordatorios, notas, hábitos, memoria y conversación. No incluye las claves de conexión con Google ni con el banco.</p>
       <button className="secondary" disabled={!!busy} onClick={()=>void exportData()}><Download size={16}/> {busy==='export'?'Preparando…':'Descargar copia'}</button>

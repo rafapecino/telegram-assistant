@@ -307,4 +307,14 @@ await check('el scroll del chat pasa a la página al llegar a su final o a su pr
   await page.close();
 });
 
+await check('Ajustes explica qué datos salen a Groq, SerpApi y Google, sin desbordar en el móvil', async () => {
+  const page = await openPanel('/?section=ajustes', undefined, {connected_accounts: {google: {connected: false}, bank: []}, data_summary: []});
+  await page.setViewportSize({width: 390, height: 800});
+  const card = page.locator('section.card', {has: page.getByRole('heading', {name: 'Qué datos salen a servicios externos'})});
+  await card.waitFor();
+  for (const service of ['Groq', 'SerpApi', 'Google']) await card.locator('strong', {hasText: service}).waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await page.close();
+});
+
 await closeBrowser();
