@@ -30,16 +30,17 @@ export function FestiveCorner({theme}:{theme:FestiveTheme|null}){
 export function FestiveSky({theme,now,weatherCode}:{theme:FestiveTheme|null;now:Date;weatherCode:number|null}){
   const canvasRef=useRef<HTMLCanvasElement>(null),isNight=useRef(false);
   isNight.current=skyPhase(now)==='night';
-  const weather=weatherScene(weatherCode),scene=theme?.scene??weather,isFull=!!theme?.hasFullMoon;
+  const weather=weatherScene(weatherCode),isFull=!!theme?.hasFullMoon;
+  // Una fiesta manda sobre el tiempo; la luna llena y las estrellas fugaces, no: con el cielo cubierto no se verían.
+  const shown=weather&&theme&&['luna-llena','estrellas-fugaces'].includes(theme.scene)?null:theme,scene=shown?.scene??weather;
   // Con el cielo cubierto no se ve, y estas escenas ya tienen en su sitio una luna, una estrella o el sol.
-  const hasMoon=theme?!['halloween','reyes','eclipse','verano'].includes(theme.scene):!weather;
-  // Cambia cada hora: basta para la fase y evita reiniciar la escena cada minuto.
-  const phase=moonPhase(new Date(Math.floor(now.getTime()/3_600_000)*3_600_000));
-  const phaseNow=useRef(phase);phaseNow.current=phase;
+  const hasMoon=shown?!['halloween','reyes','eclipse','verano'].includes(shown.scene):!weather;
+  const hasSky=!!scene||skyPhase(now)==='night';
+  const phaseNow=useRef(0);phaseNow.current=moonPhase(now);
   useEffect(()=>{
     const canvas=canvasRef.current,context=canvas?.getContext('2d');
     if(!canvas||!context)return;
-    const isMobileBar=window.matchMedia('(max-width: 850px)'),painters=[...(scene?[]:[nightStars()]),...(hasMoon?[moon(phaseNow.current,isFull)]:[]),...(scene?SCENES[scene]():[])],isMobile=window.matchMedia('(max-width: 850px), (pointer: coarse)').matches;
+    const isMobileBar=window.matchMedia('(max-width: 850px)'),painters=[...(scene?[]:[nightStars()]),...(hasMoon?[moon(()=>phaseNow.current,isFull)]:[]),...(scene?SCENES[scene]():[])],isMobile=window.matchMedia('(max-width: 850px), (pointer: coarse)').matches;
     const ratio=Math.min(window.devicePixelRatio||1,2),frameGap=isMobile?1000/31:0;
     let frame=0,last=0,time=0;
     const paint=(moment:number)=>{
@@ -58,6 +59,6 @@ export function FestiveSky({theme,now,weatherCode}:{theme:FestiveTheme|null;now:
     };
     frame=requestAnimationFrame(paint);
     return()=>cancelAnimationFrame(frame);
-  },[scene,hasMoon,isFull]);
-  return <canvas ref={canvasRef} className="festive-sky"/>;
+  },[scene,hasMoon,isFull,hasSky]);
+  return hasSky?<canvas ref={canvasRef} className="festive-sky"/>:null;
 }

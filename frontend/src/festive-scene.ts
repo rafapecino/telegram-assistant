@@ -437,10 +437,10 @@ function moonDisc(context: Context, x: number, y: number, radius: number, color:
 }
 
 /**
- * La luna de esta noche con su fase (0 nueva, .5 llena), que se añade a la escena que haya. La llena es más grande y sale
+ * La luna de esta noche con su fase (0 nueva, .5 llena; se lee en cada fotograma porque la escena puede durar días), que se añade a la escena que haya. La llena es más grande y sale
  * también de día, pálida.
  */
-export function moon(phase: number, isFull: boolean): Painter {
+export function moon(readPhase: () => number, isFull: boolean): Painter {
   return (context, stage) => {
     if (!isFull && !stage.isNight) return;
     const x = stage.width * .64, y = celestialY(stage), radius = (isFull ? 30 : 21) * stage.scale;
@@ -452,7 +452,7 @@ export function moon(phase: number, isFull: boolean): Painter {
     }
     dot(context, x, y, radius, 'rgba(190,205,240,.1)');
     // Creciendo se ilumina por la derecha; menguando, por la izquierda: es el mismo dibujo en espejo.
-    const isWaning = phase > .5, terminator = Math.cos((isWaning ? 1 - phase : phase) * TAU) * radius;
+    const phase = readPhase(), isWaning = phase > .5, terminator = Math.cos((isWaning ? 1 - phase : phase) * TAU) * radius;
     context.save();
     context.translate(x, y);
     context.scale(isWaning ? -1 : 1, 1);
