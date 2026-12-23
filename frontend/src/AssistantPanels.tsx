@@ -2,6 +2,7 @@ import {useCallback,useEffect,useRef,useState,type FormEvent,type ReactNode} fro
 import {X} from 'lucide-react';
 import type {PanelApi} from './ExperiencePanels';
 import type {Section} from './navigation';
+import {Loading} from './Loading';
 
 export type AttentionItem={key:string;title:string;reason:string;sources:string[];section:string|null;actionLabel:string|null;canAnswerNo:boolean;canMute:boolean};
 export type HomeData={items:AttentionItem[];hiddenCount:number;tasks:{id:number;text:string;scheduled_on:string}[];hasFailures:boolean};
@@ -65,7 +66,7 @@ export function ResourceState({state,loading}:{state:{data:unknown;error:string;
   return <>
     {state.error&&<div className="alert" role="alert"><span>{state.error}</span><button className="retry" onClick={()=>void state.load()}>Reintentar</button></div>}
     {state.message&&<div className="notice" role="status">{state.message}</div>}
-    {!state.data&&!state.error&&<p className="empty" role="status">{loading}</p>}
+    {!state.data&&!state.error&&<Loading text={loading}/>}
   </>;
 }
 
