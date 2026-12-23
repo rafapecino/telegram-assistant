@@ -22,8 +22,9 @@ interfaz están en español de España.
 - Cambia solo lo necesario: sin funciones «por si acaso» ni refactorizar lo que no está roto. Respeta el estilo de
   cada fichero. Limpia lo que tus cambios dejen huérfano, pero no borres código muerto que ya existía: menciónalo.
 - **Publica sin preguntar** (lo pidió el usuario el 22 de diciembre de 2026): cuando las pruebas pasen, fusiona en
-  `main` (publica la web) y despliega las funciones, y cuenta después qué has publicado. **Para y pide confirmación**
-  solo antes de migraciones, modificar datos persistentes o cambiar ajustes de Supabase.
+  `main` (publica la web) y despliega las funciones, y cuenta después qué has publicado. Desde el 23 de diciembre de 2026
+  tampoco hace falta confirmación para Supabase (migraciones, funciones, consultas y ajustes). Lo que borre datos sin
+  vuelta atrás, debilite la seguridad o cueste dinero no se hace: se anota y se le cuenta.
 - Prueba siempre con datos ficticios. No leas datos personales de la base de datos: para comprobaciones, usa
   recuentos o la configuración.
 - Varias sesiones trabajan a la vez sobre `main`. Antes de empezar, `git fetch origin main` y crea la rama desde ahí.
@@ -145,8 +146,8 @@ Algunos ficheros ya no cumplen `deno fmt` (`calendar.ts`); no los reformatees en
 - **Web:** fusionar en `main` despliega Vercel solo. Para comprobarlo, compila `main` en local y compara el nombre de
   `assets/index-*.js` y `assets/index-*.css` con el HTML publicado.
 - **Integración de Supabase con GitHub:** debería aplicar las migraciones pendientes y desplegar las funciones de
-  `config.toml` con cada fusión en `main`, pero el 22 de diciembre de 2026 no hizo nada con la primera. Pide confirmación
-  antes de fusionar una migración, por si se aplica sola. Comprueba después las migraciones y las versiones de las
+  `config.toml` con cada fusión en `main`, pero el 22 de diciembre de 2026 no hizo nada con la primera.
+  Comprueba después las migraciones y las versiones de las
   funciones, y pon a mano lo que falte: primero las migraciones, enseguida, porque el panel se publica en un minuto.
 - **Edge Functions a mano:** `supabase functions deploy <función>` o, desde Claude, la herramienta MCP de despliegue con
   `verify_jwt: false`, desplegando desde el commit ya fusionado. Por MCP se sube un `index.ts` que solo importa el
