@@ -1,46 +1,56 @@
-/** Gorros dibujados en FestiveDecor: no existen como emoji. */
-export const DRAWN_HATS = ['santa', 'witch', 'party', 'chulapo'] as const;
-export type DrawnHat = typeof DRAWN_HATS[number];
-type Passer = {emoji: string; rider?: string};
+import {isFullMoonDay, seasonStartingOn, type Season} from './astronomy.ts';
+import type {SceneName} from './festive-scene.ts';
+
+/** Gorros dibujados en FestiveDecor. */
+export type Hat = 'santa' | 'witch' | 'party' | 'chulapo' | 'crown' | 'flower';
 export type FestiveTheme = {
   id: string;
-  /** Uno de los dibujados o un emoji. Los días que no son de fiesta no llevan. */
-  hat?: DrawnHat | string;
-  /** En el borde superior del chat. */
-  ornaments: string[];
-  /** Lo que cruza el cielo, en el orden en que se ve de izquierda a derecha. */
-  passers?: Passer[];
-  /** Los aviones miran a la derecha; los animales, a la izquierda. */
-  isHeadingRight?: boolean;
-  isSilhouette?: boolean;
+  /** Lo que pasa en el cielo (festive-scene.ts). */
+  scene: SceneName;
+  /** En la esquina del chat y en el avatar. Los días que no son de fiesta no llevan. */
+  hat?: Hat;
+  /** Colores de la tira de luces del chat. */
+  lights?: string[];
+  /** La nieve cuaja encima de las tarjetas. */
+  hasSnow?: boolean;
+  /** Hoy hay luna llena: sale en el cielo, además de la escena del día. */
+  hasFullMoon?: boolean;
 };
 
-const CAMEL = {emoji: '🐪', rider: '👑'}, BAT = {emoji: '🦇'}, PLANE = {emoji: '✈️'}, DEER = {emoji: '🦌'}, BALLOON = {emoji: '🎈'};
+const PARTY_LIGHTS = ['#ffcf4a', '#ff5d8f', '#5fd3ff', '#8be08b'];
 
 // [desde, hasta, detalles], con mes y día. Gana el primero que coincide: por eso los Inocentes van antes que la Navidad.
 const FIXED: [string, string, FestiveTheme][] = [
-  ['12-28', '12-28', {id: 'inocentes', hat: 'party', ornaments: ['🃏', '🤡'], passers: [BALLOON, {emoji: '🤡'}, BALLOON]}],
-  ['12-31', '12-31', {id: 'nochevieja', hat: 'party', ornaments: ['🍇', '🥂'], passers: [{emoji: '✨'}, {emoji: '🥂'}, {emoji: '✨'}]}],
-  ['01-01', '01-01', {id: 'ano-nuevo', hat: 'party', ornaments: ['🎉', '🥂'], passers: [BALLOON, {emoji: '🎉'}, BALLOON]}],
-  ['01-02', '01-06', {id: 'reyes', hat: '👑', ornaments: ['🎁', '🌟'], passers: [{emoji: '🌟'}, CAMEL, CAMEL, CAMEL], isSilhouette: true}],
-  ['12-20', '12-30', {id: 'navidad', hat: 'santa', ornaments: ['🎄', '🎁'], passers: [DEER, DEER, DEER, {emoji: '🛷', rider: '🎅'}], isSilhouette: true}],
-  ['02-14', '02-14', {id: 'san-valentin', ornaments: ['💘', '🌹'], passers: [{emoji: '💕'}, {emoji: '💌'}, {emoji: '🕊️'}]}],
-  ['03-19', '03-19', {id: 'padre', hat: '🎩', ornaments: ['👔', '❤️'], passers: [BALLOON, {emoji: '❤️'}, BALLOON]}],
-  ['05-01', '05-01', {id: 'trabajo', ornaments: ['⛑️', '🛠️']}],
-  ['05-02', '05-02', {id: 'madrid', ornaments: ['🐻', '🍓'], passers: [{emoji: '🍓'}, {emoji: '🐻'}, {emoji: '🍓'}]}],
-  ['05-15', '05-15', {id: 'san-isidro', hat: 'chulapo', ornaments: ['🌸', '🪭'], passers: [{emoji: '💃'}, {emoji: '🕺'}]}],
-  ['08-15', '08-15', {id: 'paloma', hat: 'chulapo', ornaments: ['🪭', '💃'], passers: [{emoji: '🕊️'}, {emoji: '🕊️'}], isSilhouette: true}],
-  ['10-12', '10-12', {id: 'fiesta-nacional', ornaments: ['🇪🇸'], passers: [PLANE, PLANE, PLANE], isHeadingRight: true, isSilhouette: true}],
-  ['10-28', '10-31', {id: 'halloween', hat: 'witch', ornaments: ['🎃', '👻'], passers: [BAT, BAT, {emoji: '👻'}, BAT], isSilhouette: true}],
-  ['11-01', '11-01', {id: 'todos-los-santos', ornaments: ['🕯️', '💐']}],
-  ['11-09', '11-09', {id: 'almudena', ornaments: ['💐', '🐻'], passers: [{emoji: '🕊️'}], isSilhouette: true}],
-  ['12-06', '12-06', {id: 'constitucion', ornaments: ['🇪🇸', '📜']}],
-  ['12-08', '12-08', {id: 'inmaculada', ornaments: ['✨', '💐'], passers: [{emoji: '🕊️'}], isSilhouette: true}],
+  ['12-28', '12-28', {id: 'inocentes', scene: 'inocentes', hat: 'party'}],
+  ['12-31', '12-31', {id: 'nochevieja', scene: 'nochevieja', hat: 'party', lights: ['#ffd35c', '#fff3c4']}],
+  ['01-01', '01-01', {id: 'ano-nuevo', scene: 'ano-nuevo', hat: 'party', lights: ['#ffd35c', '#fff3c4']}],
+  ['01-02', '01-06', {id: 'reyes', scene: 'reyes', hat: 'crown', lights: ['#ffd35c', '#d6334c', '#35a873', '#8a5ad6']}],
+  ['12-20', '12-30', {id: 'navidad', scene: 'navidad', hat: 'santa', lights: ['#ff4b4b', '#ffd35c', '#3fc27b', '#5fb7ff'], hasSnow: true}],
+  ['02-14', '02-14', {id: 'san-valentin', scene: 'corazones', lights: ['#ff5d7e', '#ffc2d1']}],
+  ['03-19', '03-19', {id: 'padre', scene: 'aviones'}],
+  ['05-01', '05-01', {id: 'trabajo', scene: 'siesta'}],
+  ['05-02', '05-02', {id: 'madrid', scene: 'madrid', lights: ['#e3202f', '#ffffff']}],
+  ['05-15', '05-15', {id: 'san-isidro', scene: 'verbena', hat: 'chulapo', lights: PARTY_LIGHTS}],
+  ['08-15', '08-15', {id: 'paloma', scene: 'verbena', hat: 'chulapo', lights: PARTY_LIGHTS}],
+  ['10-12', '10-12', {id: 'fiesta-nacional', scene: 'fiesta-nacional'}],
+  ['10-28', '10-31', {id: 'halloween', scene: 'halloween', hat: 'witch', lights: ['#ff8a1f', '#9a5cff']}],
+  ['11-01', '11-01', {id: 'todos-los-santos', scene: 'farolillos'}],
+  ['11-09', '11-09', {id: 'almudena', scene: 'madrid'}],
+  ['12-06', '12-06', {id: 'constitucion', scene: 'palomas'}],
+  ['12-08', '12-08', {id: 'inmaculada', scene: 'palomas'}],
 ];
-const EASTER: FestiveTheme = {id: 'semana-santa', ornaments: ['🕯️', '🌿'], passers: [{emoji: '🕊️'}], isSilhouette: true};
-const MOTHERS_DAY: FestiveTheme = {id: 'madre', hat: '🌸', ornaments: ['💐', '❤️'], passers: [{emoji: '🦋'}, {emoji: '🦋'}]};
-const BIRTHDAY: FestiveTheme = {id: 'cumpleanos', hat: 'party', ornaments: ['🎂', '🎁'], passers: [BALLOON, {emoji: '🎁'}, BALLOON]};
-export const FESTIVE_THEMES = [...FIXED.map(([, , theme]) => theme), EASTER, MOTHERS_DAY, BIRTHDAY];
+const EASTER: FestiveTheme = {id: 'semana-santa', scene: 'farolillos'};
+const MOTHERS_DAY: FestiveTheme = {id: 'madre', scene: 'madre', hat: 'flower'};
+const BIRTHDAY: FestiveTheme = {id: 'cumpleanos', scene: 'cumpleanos', hat: 'party', lights: PARTY_LIGHTS};
+const SEASON_THEMES: Record<Season, FestiveTheme> = {
+  primavera: {id: 'primavera', scene: 'primavera', hat: 'flower'},
+  verano: {id: 'verano', scene: 'verano'},
+  otono: {id: 'otono', scene: 'otono'},
+  // Cae siempre en plena Navidad: conserva el gorro, las luces y la nieve.
+  invierno: {...FIXED.find(([, , {id}]) => id === 'navidad')![2], id: 'invierno', scene: 'invierno'},
+};
+const FULL_MOON: FestiveTheme = {id: 'luna-llena', scene: 'luna-llena'};
+export const FESTIVE_THEMES = [...FIXED.map(([, , theme]) => theme), ...Object.values(SEASON_THEMES), EASTER, MOTHERS_DAY, BIRTHDAY, FULL_MOON];
 
 const DAY_MS = 86_400_000;
 
@@ -53,8 +63,19 @@ function easterSunday(year: number): number {
   return Date.UTC(year, Math.floor(dayOfYear / 31) - 1, dayOfYear % 31 + 1);
 }
 
-/** Los detalles de un día de Madrid («AAAA-MM-DD»), o null si es un día normal. Una fiesta gana a un cumpleaños. */
-export function festiveTheme(date: string, birthdays: {day?: unknown; month?: unknown}[] = []): FestiveTheme | null {
+type Birthday = {day?: unknown; month?: unknown};
+
+/** Los detalles de un día de Madrid («AAAA-MM-DD»), o null si es un día normal. */
+export function festiveTheme(date: string, birthdays: Birthday[] = []): FestiveTheme | null {
+  const theme = themeOfDay(date, birthdays);
+  if (!isFullMoonDay(date)) return theme;
+  return {...(theme ?? FULL_MOON), hasFullMoon: true};
+}
+
+/** El primero que toque: cambio de estación, fiesta, Semana Santa, Día de la Madre o cumpleaños. */
+function themeOfDay(date: string, birthdays: Birthday[]): FestiveTheme | null {
+  const season = seasonStartingOn(date);
+  if (season) return SEASON_THEMES[season];
   const monthDay = date.slice(5), [year, month, day] = date.split('-').map(Number);
   const fixed = FIXED.find(([from, to]) => monthDay >= from && monthDay <= to);
   if (fixed) return fixed[2];

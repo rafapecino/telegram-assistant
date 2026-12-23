@@ -352,25 +352,21 @@ button:active:not(:disabled),.metric-link:active,.nav-item:active,.today-weather
 .festive-corner{pointer-events:none}
 .festive-hat{position:absolute;display:block;line-height:0}
 .festive-hat svg{width:100%;height:auto;filter:drop-shadow(0 2px 3px #0b1a3a40)}
-.festive-corner>.festive-hat{left:-13px;top:-25px;width:56px;font-size:44px;transform:rotate(-20deg);z-index:1}
-.festive-ornaments{position:absolute;right:20px;top:-15px;display:flex;gap:4px;font-size:25px;line-height:1;filter:drop-shadow(0 2px 3px #0b1a3a40)}
+.festive-corner>.festive-hat{left:-13px;top:-25px;width:56px;transform:rotate(-20deg);z-index:1}
+.festive-lights{position:absolute;left:34px;right:22px;top:-4px;height:26px;display:flex;overflow:hidden}
+.festive-lights svg{flex:none;width:34px;height:24px}
+.festive-bulb{animation:twinkle 2.4s ease-in-out infinite}
 .chat-avatar-frame{position:relative;flex:none;align-self:flex-end;line-height:0}
-.chat-avatar-frame .festive-hat{left:-5px;top:-12px;width:27px;font-size:21px;transform:rotate(-14deg)}
+.chat-avatar-frame .festive-hat{left:-5px;top:-12px;width:27px;transform:rotate(-14deg)}
 /* El historial recorta lo que sobresale: sitio para el gorro. */
-.chat-avatar-frame.large{display:inline-block}.chat-avatar-frame.large:has(.festive-hat){margin-top:12px}
-.chat-avatar-frame.large .festive-hat{left:-5px;top:-15px;width:36px;font-size:28px}
-.festive-sky{position:absolute;inset:0 0 auto;height:160px;overflow:hidden;pointer-events:none;z-index:11}
-.festive-passers{position:absolute;top:98px;left:100%;display:flex;align-items:flex-end;gap:10px;font-size:34px;animation:cross-left 45s linear 1.5s infinite}
-.festive-passers.is-heading-right{left:auto;right:100%;animation-name:cross-right}
-.festive-passers.is-silhouette{filter:brightness(0) invert(1) drop-shadow(0 2px 6px #0b1a3a66)}
-.festive-passer{position:relative;line-height:1;animation:bob 1.6s ease-in-out infinite alternate}
-.festive-passer:nth-child(2n){animation-delay:-.8s}
-.festive-rider{position:absolute;left:28%;bottom:62%;font-size:.6em;line-height:1}
-/* Cruza en unos 13 segundos y descansa hasta completar los 45. */
-@keyframes cross-left{30%,to{transform:translateX(calc(-100vw - 100%))}}
-@keyframes cross-right{30%,to{transform:translateX(calc(100vw + 100%))}}
-@keyframes bob{to{transform:translateY(-6px)}}
-@media(max-width:850px){.festive-passers{top:calc(22px + env(safe-area-inset-top));font-size:30px}}
+.chat-avatar-frame.large{display:inline-block}.chat-avatar-frame.large:has(.festive-hat){margin-top:12px}.chat-welcome:has(.festive-hat){padding-bottom:4px}
+.chat-avatar-frame.large .festive-hat{left:-5px;top:-15px;width:36px}
+.festive-sky{position:absolute;z-index:1;inset:0;width:100%;height:100%}
+/* Nieve que va cuajando encima de las tarjetas. */
+.is-snowy .card{position:relative}
+.is-snowy .card::before{content:"";position:absolute;left:14px;right:14px;bottom:calc(100% - 5px);height:15px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='16'%3E%3Cpath d='M0 16V9C16 9 20 3 38 3S58 9 74 9 92 5 106 5 128 10 142 10 158 2 178 2 204 9 220 9V16Z' fill='%23fff'/%3E%3C/svg%3E") repeat-x bottom/220px 100%;border-radius:40px 40px 0 0/15px 15px 0 0;transform-origin:bottom;pointer-events:none;animation:settle 14s ease-out backwards}
+@keyframes settle{from{transform:scaleY(.1)}}
+@keyframes twinkle{50%{opacity:.35}}
 
 /* Lo que se desplaza deja de hacerlo; lo que aparece, aparece fundido. */
 @media(prefers-reduced-motion:reduce){
@@ -378,6 +374,5 @@ button:active:not(:disabled),.metric-link:active,.nav-item:active,.today-weather
  *,*::before,*::after{scroll-behavior:auto!important;transition:none!important}
  .spin,.loading i,.track span,.chat-message.typing i{animation:none!important}
  button:active:not(:disabled){opacity:.75}
- .festive-passers,.festive-passers.is-heading-right{left:50%;right:auto;transform:translateX(-50%);animation:none}
- .festive-passer{animation:none}
+ .festive-bulb,.is-snowy .card::before{animation:none}
 }
