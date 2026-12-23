@@ -47,12 +47,13 @@ const navigation: {id:Section; label:string; icon:typeof LayoutDashboard; emoji:
   {id:'documents',label:'Documentos y coche',icon:Car,emoji:'🚗'},{id:'spaces',label:'Compartido',icon:Users,emoji:'👥'},{id:'notes',label:'Notas',icon:FileText,emoji:'📝'},{id:'memory',label:'Memoria',icon:Brain,emoji:'🧠'},{id:'automations',label:'Automatizaciones',icon:Sparkles,emoji:'✨'},{id:'settings',label:'Ajustes',icon:Settings,emoji:'⚙️'}
 ];
 /** Lo de cada día, siempre a la vista; el resto va en grupos plegados para que el menú quepa sin desplazarse. */
-const MAIN_SECTIONS:Section[]=['overview','calendar','reminders','shopping_items','habits','finances'];
+const MAIN_SECTIONS:Section[]=['overview','calendar','finances'];
 // Alto del difuminado inferior del menú en el móvil: lo que cae dentro no se lee bien.
 const NAV_FADE=36;
 const NAV_GROUPS:{label:string;sections:Section[]}[]=[
-  {label:'Personal',sections:['birthdays','weight','goals','notes','documents','deliveries']},
-  {label:'Información',sections:['weather','transit','news','markets','prices']},
+  {label:'Personal',sections:['reminders','habits','birthdays','weight','notes','goals','documents']},
+  {label:'Compras',sections:['shopping_items','deliveries','prices']},
+  {label:'Información',sections:['weather','transit','news','markets']},
   {label:'Asistente',sections:['memory','automations','spaces','settings']}
 ];
 const resources = ['expenses','incomes','budgets','reminders','shopping_items','birthdays','habits','habit_checks','weight_entries','calendar','bank_connection','memory','weather','weather_alerts','debt_settlements','bank_balance','home','features'] as const;

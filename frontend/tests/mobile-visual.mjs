@@ -31,6 +31,7 @@ await check('el menú cerrado no se puede alcanzar con el teclado y abierto no d
   await page.waitForTimeout(500);
   assert.equal(await page.locator('.sidebar').isVisible(), true);
   assert.equal(await page.evaluate(() => getComputedStyle(document.body).overflowY), 'hidden');
+  await page.locator('.sidebar summary', {hasText: 'Personal'}).click();
   await page.locator('.sidebar .nav-item', {hasText: 'Hábitos'}).click();
   await page.waitForTimeout(500);
   assert.equal(await page.locator('.sidebar').isVisible(), false);
@@ -107,8 +108,8 @@ await check('el menú cabe sin desplazarse, abre un solo grupo a la vez y no pie
   await page.getByRole('button', {name: 'Abrir menú'}).click();
   const nav = page.locator('.sidebar nav');
   assert.ok(await nav.evaluate((element) => element.scrollHeight <= element.clientHeight));
-  assert.equal(await nav.locator('.nav-item:visible').count(), 6);
-  for (const group of ['Personal', 'Información', 'Asistente']) {
+  assert.deepEqual(await nav.locator('.nav-item:visible').allInnerTexts(), ['Inicio', 'Agenda', 'Finanzas']);
+  for (const group of ['Personal', 'Compras', 'Información', 'Asistente']) {
     // Con el teclado, como quien no puede tocar la pantalla.
     await nav.locator('summary', {hasText: group}).press('Enter');
     assert.equal(await nav.locator('details[open]').count(), 1);
