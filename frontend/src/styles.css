@@ -376,3 +376,8 @@ button:active:not(:disabled),.metric-link:active,.nav-item:active,.today-weather
  button:active:not(:disabled){opacity:.75}
  .festive-bulb,.is-snowy .card::before{animation:none}
 }
+
+/* Barras de desplazamiento finas y con los colores del panel: en escritorio la de serie es gris y con flechas, y en el
+   menú oscuro desentona. Solo propiedades estándar; si el navegador no las entiende, se queda la suya. */
+*{scrollbar-width:thin;scrollbar-color:#9db3d3 transparent}
+.sidebar nav{scrollbar-color:#3d5282 transparent}
