@@ -114,9 +114,9 @@ for (const [device, size] of Object.entries({móvil: {width: 390, height: 844}, 
 }
 
 // Cada fecha en su propia página: el reloj de las pruebas está fijado en un día sin fiesta.
-async function openMobileOn(date, path = '/') {
+async function openMobileOn(date, path = '/', hour = 11) {
   const page = await openMobile(path);
-  await page.clock.setFixedTime(new Date(`${date}T11:00:00Z`));
+  await page.clock.setFixedTime(new Date(`${date}T${hour}:00:00Z`));
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   return page;
 }
@@ -153,6 +153,30 @@ await check('la escena no tapa nada, no ensancha la página y se quita al acabar
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await page.locator('.festive-sky').waitFor({state: 'detached'});
   await page.close();
+});
+
+await check('en un día normal llueve si llueve en Madrid, y de noche despejada sale la luna', async () => {
+  const rainy = await openMobileOn('2027-02-10');
+  assert.equal(await rainy.locator('.festive-sky').count(), 0);
+  await rainy.route((url) => url.searchParams.get('resource') === 'current_weather', (route) => route.fulfill({json: {code: 63}}));
+  // Se vuelve a consultar cada cuarto de hora.
+  await rainy.clock.setFixedTime(new Date('2027-02-10T11:20:00Z'));
+  await rainy.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await rainy.locator('.festive-sky').waitFor();
+  await rainy.waitForTimeout(400);
+  assert.ok(await paintedPixels(rainy) > 300);
+  // Si después falla la consulta, vuelve el cielo de siempre sin enseñar ningún error.
+  await rainy.route((url) => url.searchParams.get('resource') === 'current_weather', (route) => route.fulfill({status: 500, json: {error: 'Error simulado'}}));
+  await rainy.clock.setFixedTime(new Date('2027-02-10T11:40:00Z'));
+  await rainy.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await rainy.locator('.festive-sky').waitFor({state: 'detached'});
+  assert.equal(await rainy.getByText('Error simulado').count(), 0);
+  await rainy.close();
+  const night = await openMobileOn('2027-02-10', '/', 21);
+  await night.locator('.festive-sky').waitFor();
+  await night.waitForTimeout(400);
+  assert.ok(await paintedPixels(night) > 300);
+  await night.close();
 });
 
 await closeBrowser();

@@ -147,6 +147,28 @@ export async function fetchTodayWeather(place: Place, retryDelaysMs = RETRY_DELA
   return { city: place.name, min: today.min, max: today.max, code: today.code, rainProbability: today.rainProbability };
 }
 
+const CURRENT_WEATHER_TTL_MS = 10 * 60_000;
+let lastCurrentWeather: { code: number; readAt: number } | null = null;
+
+/** El tiempo que hace ahora en Madrid, para el cielo del panel. Se guarda 10 minutos: Open-Meteo lo actualiza cada 15. */
+export async function fetchCurrentWeather(now: Date, retryDelaysMs = RETRY_DELAYS_MS): Promise<{ code: number }> {
+  if (lastCurrentWeather && now.getTime() - lastCurrentWeather.readAt < CURRENT_WEATHER_TTL_MS) {
+    return { code: lastCurrentWeather.code };
+  }
+  const forecast = await getJson(
+    `${FORECAST_URL}?${new URLSearchParams({
+      latitude: String(STRATESYS.latitude),
+      longitude: String(STRATESYS.longitude),
+      current: "weather_code",
+    })}`,
+    retryDelaysMs,
+  );
+  const code = (forecast.current as { weather_code?: unknown } | undefined)?.weather_code;
+  if (typeof code !== "number") throw new Error("Open-Meteo no ha devuelto el tiempo de ahora");
+  lastCurrentWeather = { code, readAt: now.getTime() };
+  return { code };
+}
+
 /** Formato que el modelo debe devolver cuando pregunta por el tiempo (ver message-intent.ts). */
 export const WEATHER_INTENT_FORMAT =
   'El tiempo (temperatura, lluvia, si hará frío o calor) de hoy o de los próximos días: {"intent": "weather", ' +

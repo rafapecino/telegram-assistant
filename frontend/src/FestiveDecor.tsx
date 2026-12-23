@@ -1,6 +1,7 @@
 import {useEffect,useRef,type ReactNode} from 'react';
-import type {FestiveTheme,Hat} from './festive';
-import {fullMoon,SCENES} from './festive-scene';
+import {moonPhase} from './astronomy';
+import {weatherScene,type FestiveTheme,type Hat} from './festive';
+import {moon,nightStars,SCENES} from './festive-scene';
 import {skyPhase} from './sky';
 
 // Todos ocupan 64×48 y se apoyan en el borde inferior, para colocarlos igual en la tarjeta y en el avatar.
@@ -25,16 +26,21 @@ export function FestiveCorner({theme}:{theme:FestiveTheme|null}){
   return <div className="festive-corner" aria-hidden="true">{theme.lights&&<div className="festive-lights">{BULBS.map(i=><svg key={i} viewBox="0 0 34 24"><path d="M0 3q17 10 34 0" fill="none" stroke="#23395f" strokeWidth="1.6"/><path className="festive-bulb" style={{animationDelay:`${i%4*-.6}s`}} d="M17 8c-5 5-5 12 0 14 5-2 5-9 0-14z" fill={theme.lights![i%theme.lights!.length]}/><rect x="15" y="6" width="4" height="4" rx="1" fill="#23395f"/></svg>)}</div>}<FestiveHat theme={theme}/></div>;
 }
 
-/** La escena del día, entre el cielo y el contenido. Como el cielo, se mueve siempre: lo pidió así el usuario. */
-export function FestiveSky({theme,now}:{theme:FestiveTheme|null;now:Date}){
+/** La escena del día señalado; si no hay, el tiempo que hace; y si está despejado, la luna y las estrellas de noche. Va entre el cielo y el contenido. Como el cielo, se mueve siempre: lo pidió así el usuario. */
+export function FestiveSky({theme,now,weatherCode}:{theme:FestiveTheme|null;now:Date;weatherCode:number|null}){
   const canvasRef=useRef<HTMLCanvasElement>(null),isNight=useRef(false);
   isNight.current=skyPhase(now)==='night';
-  // La escena de Halloween ya trae su luna.
-  const scene=theme?.scene,hasMoon=!!theme?.hasFullMoon&&scene!=='halloween';
+  const weather=weatherScene(weatherCode),isFull=!!theme?.hasFullMoon;
+  // Una fiesta manda sobre el tiempo; la luna llena y las estrellas fugaces, no: con el cielo cubierto no se verían.
+  const shown=weather&&theme&&['luna-llena','estrellas-fugaces'].includes(theme.scene)?null:theme,scene=shown?.scene??weather;
+  // Con el cielo cubierto no se ve, y estas escenas ya tienen en su sitio una luna, una estrella o el sol.
+  const hasMoon=shown?!['halloween','reyes','eclipse','verano'].includes(shown.scene):!weather;
+  const hasSky=!!scene||skyPhase(now)==='night';
+  const phaseNow=useRef(0);phaseNow.current=moonPhase(now);
   useEffect(()=>{
     const canvas=canvasRef.current,context=canvas?.getContext('2d');
-    if(!scene||!canvas||!context)return;
-    const isMobileBar=window.matchMedia('(max-width: 850px)'),painters=[...(hasMoon?[fullMoon()]:[]),...SCENES[scene]()],isMobile=window.matchMedia('(max-width: 850px), (pointer: coarse)').matches;
+    if(!canvas||!context)return;
+    const isMobileBar=window.matchMedia('(max-width: 850px)'),painters=[...(scene?[]:[nightStars()]),...(hasMoon?[moon(()=>phaseNow.current,isFull)]:[]),...(scene?SCENES[scene]():[])],isMobile=window.matchMedia('(max-width: 850px), (pointer: coarse)').matches;
     const ratio=Math.min(window.devicePixelRatio||1,2),frameGap=isMobile?1000/31:0;
     let frame=0,last=0,time=0;
     const paint=(moment:number)=>{
@@ -53,6 +59,6 @@ export function FestiveSky({theme,now}:{theme:FestiveTheme|null;now:Date}){
     };
     frame=requestAnimationFrame(paint);
     return()=>cancelAnimationFrame(frame);
-  },[scene,hasMoon]);
-  return scene?<canvas ref={canvasRef} className="festive-sky"/>:null;
+  },[scene,hasMoon,isFull,hasSky]);
+  return hasSky?<canvas ref={canvasRef} className="festive-sky"/>:null;
 }
