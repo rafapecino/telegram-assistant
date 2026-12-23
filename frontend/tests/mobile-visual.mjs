@@ -36,6 +36,28 @@ await check('el menú cerrado no se puede alcanzar con el teclado y abierto no d
   await page.close();
 });
 
+await check('el menú abierto lleva el foco dentro, lo retiene y lo devuelve al cerrarlo', async () => {
+  const page = await openMobile('/');
+  const insideMenu = () => page.evaluate(() => document.querySelector('.sidebar').contains(document.activeElement));
+  const opener = page.getByRole('button', {name: 'Abrir menú'});
+  await opener.click();
+  await page.waitForTimeout(500);
+  assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Cerrar menú');
+  // Más tabulaciones que elementos tiene el menú: si el foco se escapara, saldría de él.
+  for (let press = 0; press < 40; press++) {
+    await page.keyboard.press('Tab');
+    assert.equal(await insideMenu(), true, `el foco salió del menú tras ${press + 1} tabulaciones`);
+  }
+  await page.keyboard.press('Shift+Tab');
+  assert.equal(await insideMenu(), true);
+  assert.equal(await page.locator('.workspace').evaluate((element) => element.inert), true);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(500);
+  assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Abrir menú');
+  assert.equal(await page.locator('.workspace').evaluate((element) => element.inert), false);
+  await page.close();
+});
+
 await check('el aro de hábitos cuenta solo los hábitos de hoy', async () => {
   const checks = [{habit_id: 1, date: TODAY, done: true}, {habit_id: 2, date: TODAY, done: false}, {habit_id: 99, date: TODAY, done: true}];
   const page = await openMobile('/', {habits: HABITS, habit_checks: checks});
