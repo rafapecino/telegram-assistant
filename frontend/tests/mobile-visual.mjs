@@ -58,6 +58,22 @@ await check('el menú abierto lleva el foco dentro, lo retiene y lo devuelve al 
   await page.close();
 });
 
+await check('en el móvil se busca desde el menú, no desde la cabecera', async () => {
+  const page = await openMobile('/');
+  assert.equal(await page.locator('.topbar .search-button').isVisible(), false);
+  await page.getByRole('button', {name: 'Abrir menú'}).click();
+  await page.waitForTimeout(500);
+  await page.locator('.sidebar').getByRole('button', {name: 'Buscar', exact: true}).click();
+  await page.getByRole('dialog', {name: 'Buscar'}).waitFor();
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator('.sidebar').isVisible(), false);
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'global-search');
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog', {name: 'Buscar'}).waitFor({state: 'detached'});
+  assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Abrir menú');
+  await page.close();
+});
+
 await check('el aro de hábitos cuenta solo los hábitos de hoy', async () => {
   const checks = [{habit_id: 1, date: TODAY, done: true}, {habit_id: 2, date: TODAY, done: false}, {habit_id: 99, date: TODAY, done: true}];
   const page = await openMobile('/', {habits: HABITS, habit_checks: checks});
