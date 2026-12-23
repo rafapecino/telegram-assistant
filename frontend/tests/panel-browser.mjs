@@ -78,6 +78,23 @@ export async function openPanel(path, dashboard = async () => DATA, responses = 
   return page;
 }
 
+/**
+ * Alto de cada elemento una vez acabadas las animaciones de entrada de sus ancestros. Mientras `rise-in` mueve la tarjeta,
+ * Chromium calcula el rectángulo con la matriz de la transformación en coma flotante y un botón de 44 px sale con 43,99997:
+ * no es que mida menos, es redondeo de la medida. Sin la animación el valor es exacto y el mínimo de 44 px se sigue exigiendo entero.
+ */
+export const settledHeights = (locator) => locator.evaluateAll(async (elements) => {
+  const animations = new Set(elements.flatMap((element) => {
+    const ancestors = [];
+    for (let node = element; node; node = node.parentElement) ancestors.push(node);
+    return ancestors.flatMap((node) => node.getAnimations());
+  }));
+  // Las infinitas (adornos) nunca terminan; una cancelada ya no mueve nada, así que su rechazo no importa.
+  await Promise.all([...animations].filter((animation) => animation.effect.getComputedTiming().iterations !== Infinity)
+    .map((animation) => animation.finished.catch(() => {})));
+  return elements.map((element) => element.getBoundingClientRect().height);
+});
+
 // VISUAL_SHARD=2/3 ejecuta solo una de cada tres pruebas: para repartirlas entre procesos.
 const [shard, shardCount] = (process.env.VISUAL_SHARD ?? '1/1').split('/').map(Number);
 let position = 0;
