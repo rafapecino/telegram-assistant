@@ -33,6 +33,7 @@ import { loadStoredAlerts } from "../_shared/aemet.ts";
 import { loadBankBalance } from "../_shared/bank-balance.ts";
 import { loadNews, loadTopStory, NEWS_TOPICS } from "../_shared/news.ts";
 import { fetchCuriosity } from "../_shared/curiosity.ts";
+import { wordForDate } from "../_shared/word-of-the-day.ts";
 import { fetchQuotes, followAsset, loadWatchlist, type MarketKind, unfollowAsset } from "../_shared/markets.ts";
 import { addWatch, comparePrices, listWatches, removeWatch } from "../_shared/prices.ts";
 import { loadTransit } from "../_shared/emt.ts";
@@ -188,6 +189,7 @@ async function readResource(db: ReturnType<typeof createAdminClient>, ownerId: s
   if (resource === "transit") return await loadTransit(db, now);
   if (resource === "price_watches") return await listWatches(db);
   if (resource === "curiosity") return await fetchCuriosity(today);
+  if (resource === "word_of_day") return wordForDate(today);
   if (resource === "news_topics") {
     return Object.entries(NEWS_TOPICS).map(([id, topic]) => ({ id, label: topic.label }));
   }

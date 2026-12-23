@@ -195,6 +195,10 @@ a.nav-item{text-decoration:none}
 .top-story-foot small{color:#5b6b82}
 .overview-layout>.curiosity-card{padding:18px 20px;margin-bottom:16px}
 .curiosity-card h2{font-size:14px}
+.word-card .word-term{font-size:clamp(30px,8vw,44px);font-weight:800;line-height:1.1;letter-spacing:-.01em;color:#1259b0;margin:6px 0 14px;overflow-wrap:anywhere}
+.word-card .word-meaning{font-size:16px;line-height:1.6;color:#33435a;margin:0 0 14px}
+.word-card .word-example{font-size:15px;line-height:1.6;color:#33435a;font-style:italic;border-left:3px solid #cfe0f7;padding-left:12px;margin:0}
+.word-card .word-example span{font-style:normal;font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#4d5d73}
 
 /* Conversaciones de otros días, plegadas para que no se confundan con lo de hoy. */
 .chat-older summary{display:flex;align-items:center;min-height:40px;color:#1259b0;font-size:13px;font-weight:700;cursor:pointer}

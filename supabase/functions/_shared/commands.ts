@@ -28,6 +28,7 @@ export const HELP_TEXT = [
   '• Precios: "¿dónde está más barata la PS5?" o "avísame si la PS5 baja de 400 €". Miro cada día a las 10:00.',
   "• Cada día a las 8:00 te mando un resumen: tiempo, avisos, recordatorios, calendario, correo, cumpleaños y una " +
   "curiosidad de un día como hoy.",
+  '• Palabra del día: "¿cuál es la palabra del día?". Una palabra curiosa con su significado.',
   "• También me puedes mandar notas de voz.",
   '• Conexiones: "conecta el banco", "vuelve a conectar Google" o "desconecta el banco". Google da el calendario y ' +
   "Gmail; el banco importa los gastos cada día a las 8:00.",
