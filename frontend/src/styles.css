@@ -339,6 +339,14 @@ button:active:not(:disabled),.metric-link:active,.nav-item:active,.today-weather
 .emoji{font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;font-style:normal;font-weight:400;letter-spacing:0;line-height:1;text-shadow:none}
 .row-symbol .emoji{font-size:18px}.metric-icon .emoji{font-size:20px}.habit-ring .emoji{font-size:15px}
 
+.nav-more{margin-top:4px}.nav-group+.nav-more{margin-top:12px;padding-top:12px;border-top:1px solid #30405f}
+.nav-more>summary{display:flex;align-items:center;justify-content:space-between;min-height:44px;padding:0 13px;border-radius:11px;color:#b6c8e4;font-size:13px;font-weight:700;cursor:pointer;list-style:none}
+.nav-more>summary::-webkit-details-marker{display:none}
+.nav-more>summary:hover{background:#263a63}
+.nav-more>summary::after{content:'';width:7px;height:7px;margin-right:4px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .2s var(--ease-out)}
+.nav-more[open]>summary::after{transform:rotate(225deg)}
+.nav-more[open]>.nav-group{animation:fade-in .25s ease-out}
+
 /* Lo que se desplaza deja de hacerlo; lo que aparece, aparece fundido. */
 @media(prefers-reduced-motion:reduce){
  :root{--rise:0px;--press:1}
