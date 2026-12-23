@@ -146,6 +146,8 @@ Algunos ficheros ya no cumplen `deno fmt` (`calendar.ts`); no los reformatees en
 
 - **Web:** fusionar en `main` despliega Vercel solo. Para comprobarlo, compila `main` en local y compara el nombre de
   `assets/index-*.js` y `assets/index-*.css` con el HTML publicado.
+  Si a los 5 minutos el commit fusionado no tiene ningún estado de Vercel (`commits/<SHA>/status`), Vercel no recibió el aviso
+  (pasó el 23 de diciembre de 2026): la siguiente fusión en `main` publica también lo pendiente.
 - **Integración de Supabase con GitHub:** debería aplicar las migraciones pendientes y desplegar las funciones de
   `config.toml` con cada fusión en `main`, pero el 22 de diciembre de 2026 no hizo nada con la primera.
   Comprueba después las migraciones y las versiones de las
