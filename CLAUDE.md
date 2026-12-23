@@ -303,7 +303,6 @@ Hallazgos de la auditoría de UX, accesibilidad y seguridad del 29 de octubre de
 prioridad:
 1. No hay verificación en dos pasos ni forma de ver o cerrar las sesiones abiertas.
 2. En el móvil no se puede buscar (la lupa se quitó de la cabecera a petición del usuario).
-3. Contraste insuficiente en `.negative` (Finanzas) y en la fecha de las notas.
-4. El selector «Hoy / Esta semana» no muestra cuál está activo.
-5. La repetición «weekly» aparece en inglés.
-6. Finanzas en el móvil es muy larga y tiene dos «balances» sin explicar.
+3. El selector «Hoy / Esta semana» no muestra cuál está activo.
+4. La repetición «weekly» aparece en inglés.
+5. Finanzas en el móvil es muy larga y tiene dos «balances» sin explicar.
