@@ -263,7 +263,10 @@ Algunos ficheros ya no cumplen `deno fmt` (`calendar.ts`); no los reformatees en
   van aparte de `special-days.ts`, porque aquí hay temporadas (Navidad, del 20 al 30 de diciembre) y Semana Santa se calcula. El usuario no
   quiere emoticonos aquí. Las figuras andan por el borde de la primera tarjeta (`stage.ground`). Como el cielo, la escena
   se mueve también con «reducir movimiento»; las luces y la nieve de las tarjetas no. Para añadir una: `SCENES` y `FIXED`.
-  Las estaciones y la luna llena se calculan en `astronomy.ts` (contrastado hasta 2040); la luna se suma a la escena del día.
+  Las estaciones y la fase de la luna se calculan en `astronomy.ts` (contrastado hasta 2040); la luna sale de noche y se suma a
+  la escena del día. En un día normal el cielo sigue el tiempo de Madrid (`current_weather`, que `App.tsx` pide cada cuarto de
+  hora; si falla, queda el cielo de siempre). Una fiesta manda sobre el tiempo; con el cielo cubierto no se ven la luna llena ni
+  las estrellas fugaces. Los relámpagos son un solo destello suave: no los hagas parpadear, por la epilepsia fotosensible.
 - Menú lateral: seis secciones fijas (`MAIN_SECTIONS`) y el resto en `NAV_GROUPS`, plegados y de uno en uno. Una sección
   nueva va en un grupo.
 - Animaciones: solo CSS, al final de `styles.css`, con `transform` y `opacity`. El desplazamiento sale de `--rise` y el

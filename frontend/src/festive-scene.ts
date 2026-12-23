@@ -608,7 +608,7 @@ function shootingStars(): Painter {
       if (meteor.life <= 0) return false;
       const length = meteor.speed * .27, tailX = meteor.x - Math.cos(meteor.angle) * length, tailY = meteor.y - Math.sin(meteor.angle) * length;
       const trail = context.createLinearGradient(meteor.x, meteor.y, tailX, tailY);
-      trail.addColorStop(0, `rgba(255,255,255,${meteor.life.toFixed(3)})`);
+      trail.addColorStop(0, `rgba(255,255,255,${Math.min(1, meteor.life * 2).toFixed(3)})`);
       trail.addColorStop(1, 'rgba(160,200,255,0)');
       context.beginPath();
       context.moveTo(meteor.x, meteor.y);
@@ -1003,7 +1003,7 @@ export const SCENES = {
   hogueras: () => [stars(30), bonfires()],
   eclipse: () => [eclipse()],
   nublado: () => [overcast(.35), mist('235,240,250', .2)],
-  niebla: () => [overcast(.3), mist('235,240,248', .5)],
+  niebla: () => [overcast(.3), mist('235,240,248', .38)],
   llovizna: () => [overcast(.4), rain(60, 380, 9)],
   lluvia: () => [overcast(.55), rain(130, 620, 17)],
   tormenta: () => [overcast(.75), lightning(), rain(170, 760, 21)],
