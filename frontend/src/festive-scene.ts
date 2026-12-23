@@ -23,6 +23,8 @@ const clamp = (value: number, from: number, to: number) => Math.min(to, Math.max
 const ink = (stage: Stage) => stage.isNight ? '#93a8d9' : '#0d1f45';
 /** Altura dentro de la franja de cielo que hay encima de la primera tarjeta: 0 arriba, 1 en el suelo. */
 const inSky = (stage: Stage, part: number) => stage.ceiling + (clamp(stage.ground ?? 0, stage.ceiling + 135, stage.ceiling + 260) - stage.ceiling) * part;
+/** Altura del sol y de la luna. En el móvil van arriba del todo, para no caer detrás del título. */
+const celestialY = (stage: Stage) => stage.ceiling ? inSky(stage, .4) : 38;
 /** Viento que va y viene sin repetirse a simple vista, entre -1 y 1. */
 const wind = (time: number) => Math.sin(time * .21) * .5 + Math.sin(time * .53 + 1.3) * .3 + Math.sin(time * 1.1 + 4) * .2;
 
@@ -377,7 +379,7 @@ function camelWithKing(context: Context, color: string, phase: number, robe: str
 
 function threeKings(): Painter {
   return (context, stage, _seconds, time) => {
-    const starX = stage.width * .8, starY = inSky(stage, .3);
+    const starX = stage.width * .8, starY = celestialY(stage);
     // La cola de la estrella, que es la que marca el camino.
     context.save();
     context.translate(starX, starY);
@@ -434,13 +436,39 @@ function moonDisc(context: Context, x: number, y: number, radius: number, color:
   for (const [left, top, size] of [[-.35, -.2, .2], [.25, .3, .26], [.35, -.35, .13], [-.15, .5, .12]]) dot(context, x + left * radius, y + top * radius, size * radius, craters);
 }
 
-/** La luna llena de verdad: se añade a la escena del día, sea cual sea. De día se ve pálida. */
-export function fullMoon(): Painter {
+/**
+ * La luna de esta noche con su fase (0 nueva, .5 llena), que se añade a la escena que haya. La llena es más grande y sale
+ * también de día, pálida.
+ */
+export function moon(phase: number, isFull: boolean): Painter {
   return (context, stage) => {
-    context.globalAlpha = stage.isNight ? 1 : .6;
-    moonDisc(context, stage.width * .64, inSky(stage, .4), 31 * stage.scale, '#fff6dc', '#e6d9b4');
-    context.globalAlpha = 1;
+    if (!isFull && !stage.isNight) return;
+    const x = stage.width * .64, y = celestialY(stage), radius = (isFull ? 30 : 21) * stage.scale;
+    if (isFull) {
+      context.globalAlpha = stage.isNight ? 1 : .6;
+      moonDisc(context, x, y, radius, '#fff6dc', '#e6d9b4');
+      context.globalAlpha = 1;
+      return;
+    }
+    dot(context, x, y, radius, 'rgba(190,205,240,.1)');
+    // Creciendo se ilumina por la derecha; menguando, por la izquierda: es el mismo dibujo en espejo.
+    const isWaning = phase > .5, terminator = Math.cos((isWaning ? 1 - phase : phase) * TAU) * radius;
+    context.save();
+    context.translate(x, y);
+    context.scale(isWaning ? -1 : 1, 1);
+    context.beginPath();
+    context.arc(0, 0, radius, -Math.PI / 2, Math.PI / 2);
+    context.ellipse(0, 0, Math.abs(terminator), radius, 0, Math.PI / 2, -Math.PI / 2, terminator > 0);
+    context.clip();
+    moonDisc(context, 0, 0, radius, '#fff6dc', '#e6d9b4');
+    context.restore();
   };
+}
+
+/** Estrellas en una noche despejada; de día no pinta nada. */
+export function nightStars(): Painter {
+  const sky = stars(45);
+  return (context, stage, seconds, time) => { if (stage.isNight) sky(context, stage, seconds, time); };
 }
 
 /** Un lobo sentado en el borde de la tarjeta que levanta la cabeza y aúlla. */
@@ -474,6 +502,192 @@ function howlingWolf(): Painter {
   };
 }
 
+// ---------- El tiempo de ahora ----------
+
+/** Velo gris: el cielo de fondo no cambia con el tiempo. */
+function overcast(strength: number): Painter {
+  return (context, stage) => {
+    const veil = context.createLinearGradient(0, 0, 0, stage.height);
+    veil.addColorStop(0, stage.isNight ? `rgba(38,46,66,${strength})` : `rgba(92,106,128,${strength})`);
+    veil.addColorStop(1, stage.isNight ? `rgba(24,30,46,${strength * .6})` : `rgba(120,134,154,${strength * .7})`);
+    context.fillStyle = veil;
+    context.fillRect(0, 0, stage.width, stage.height);
+  };
+}
+
+/** Bancos de nube o de niebla que pasan despacio. */
+function mist(rgb: string, alpha: number): Painter {
+  const banks = Array.from({length: 9}, (_, i) => ({x: i / 9, y: between(.05, .95), size: between(90, 190), pace: between(5, 13)}));
+  return (context, stage, _seconds, time) => banks.forEach(({x, y, size, pace}) => {
+    const span = stage.width + size * 4, left = (x * span + time * pace) % span - size * 2;
+    context.save();
+    context.translate(left, y * skyFloor(stage));
+    context.scale(2, .42);
+    glow(context, 0, 0, size, rgb, alpha);
+    context.restore();
+  });
+}
+
+/** Lluvia que salpica en el borde de la primera tarjeta. */
+function rain(count: number, speed: number, length: number): Painter {
+  const create = (stage: Stage, y: number) => ({x: between(-30, stage.width + 60), y, depth: between(.45, 1)});
+  let drops: ReturnType<typeof create>[] = [], splashes: {x: number; life: number}[] = [];
+  return (context, stage, seconds, time) => {
+    const floor = skyFloor(stage), amount = Math.round(count * clamp(stage.width / 700, .6, 1.7)), slant = -.12 + wind(time) * .1;
+    while (drops.length < amount) drops.push(create(stage, between(-40, floor)));
+    context.lineCap = 'round';
+    context.strokeStyle = '#d5e4ff';
+    drops = drops.slice(0, amount).map((drop) => {
+      const before = drop.y;
+      drop.y += speed * drop.depth * seconds;
+      drop.x += speed * drop.depth * slant * seconds;
+      context.globalAlpha = .25 + drop.depth * .4;
+      line(context, [drop.x, drop.y, drop.x - slant * length * drop.depth, drop.y - length * drop.depth], .7 + drop.depth * .8);
+      if (stage.ground !== null && before < stage.ground && drop.y >= stage.ground && splashes.length < 40) splashes.push({x: drop.x, life: 1});
+      return drop.y > floor + length ? create(stage, -length) : drop;
+    });
+    splashes = splashes.filter((splash) => {
+      splash.life -= seconds * 3.6;
+      if (stage.ground === null || splash.life <= 0) return false;
+      const spread = (1 - splash.life) * 7;
+      context.globalAlpha = splash.life * .8;
+      for (const side of [-1, 1]) dot(context, splash.x + side * spread, stage.ground - 2 - Math.sin(splash.life * Math.PI) * 5, 1, '#eaf2ff');
+      return true;
+    });
+    context.globalAlpha = 1;
+  };
+}
+
+/** Un rayo cada 7 a 13 segundos. Un solo destello suave: los parpadeos rápidos pueden provocar crisis fotosensibles. */
+function lightning(): Painter {
+  let wait = 2.5, life = 0, bolt: number[] = [];
+  return (context, stage, seconds) => {
+    wait -= seconds;
+    if (wait <= 0) {
+      let x = between(.35, .92) * stage.width;
+      const end = inSky(stage, 1), top = stage.ceiling;
+      bolt = [];
+      for (let step = 0; step <= 8; step++) {
+        bolt.push(x, top + (end - top) * step / 8);
+        x += between(-15, 15);
+      }
+      wait = between(7, 13);
+      life = 1;
+    }
+    if (life <= 0) return;
+    life -= seconds * 1.7;
+    const light = Math.max(0, life);
+    context.fillStyle = `rgba(215,226,255,${(light * .2).toFixed(3)})`;
+    context.fillRect(0, 0, stage.width, stage.height);
+    context.lineJoin = context.lineCap = 'round';
+    context.globalAlpha = light;
+    line(context, bolt, 5, 'rgba(170,195,255,.45)');
+    line(context, bolt, 1.8, '#ffffff');
+    line(context, [bolt[6], bolt[7], bolt[6] + 14, bolt[7] + 16, bolt[6] + 11, bolt[7] + 30], 1.1);
+    context.globalAlpha = 1;
+  };
+}
+
+// ---------- Citas con el cielo ----------
+
+/** Estrellas fugaces: salen todas de la misma zona del cielo, como en una lluvia de verdad. */
+function shootingStars(): Painter {
+  let meteors: {x: number; y: number; angle: number; speed: number; life: number; size: number}[] = [], wait = .6;
+  return (context, stage, seconds) => {
+    wait -= seconds;
+    if (wait <= 0) {
+      const angle = between(.35, .75);
+      meteors.push({x: between(-.05, .75) * stage.width, y: stage.ceiling + between(-10, 45), angle, speed: between(230, 420) * stage.scale, life: 1, size: between(1, 2.3)});
+      wait = between(.7, 2.6);
+    }
+    context.lineCap = 'round';
+    meteors = meteors.filter((meteor) => {
+      meteor.x += Math.cos(meteor.angle) * meteor.speed * seconds;
+      meteor.y += Math.sin(meteor.angle) * meteor.speed * seconds;
+      meteor.life -= seconds * 1.05;
+      if (meteor.life <= 0) return false;
+      const length = meteor.speed * .27, tailX = meteor.x - Math.cos(meteor.angle) * length, tailY = meteor.y - Math.sin(meteor.angle) * length;
+      const trail = context.createLinearGradient(meteor.x, meteor.y, tailX, tailY);
+      trail.addColorStop(0, `rgba(255,255,255,${meteor.life.toFixed(3)})`);
+      trail.addColorStop(1, 'rgba(160,200,255,0)');
+      context.beginPath();
+      context.moveTo(meteor.x, meteor.y);
+      context.lineTo(tailX, tailY);
+      context.lineWidth = meteor.size;
+      context.strokeStyle = trail;
+      context.stroke();
+      glow(context, meteor.x, meteor.y, meteor.size * 5, '220,235,255', meteor.life * .8);
+      return true;
+    });
+  };
+}
+
+/** Dos hogueras de San Juan y alguien que las salta. */
+function bonfires(): Painter {
+  type Flame = {x: number; y: number; life: number; size: number; isEmber: boolean};
+  let flames: Flame[] = [];
+  return (context, stage, seconds, time) => {
+    if (stage.ground === null) return;
+    const ground = stage.ground, size = stage.scale, fires = [.34, .82].map((part) => part * stage.width);
+    for (const x of fires) {
+      glow(context, x, ground - 14 * size, (62 + Math.sin(time * 9 + x) * 5) * size, '255,140,40', .5);
+      if (flames.length < 130) flames.push({x: x + between(-11, 11) * size, y: ground - 4, life: 1, size: between(5, 10) * size, isEmber: Math.random() < .16});
+      context.lineCap = 'round';
+      for (const side of [-1, 1]) line(context, [x - side * 15 * size, ground, x + side * 9 * size, ground - 9 * size], 4 * size, '#5b3521');
+    }
+    context.globalCompositeOperation = 'lighter';
+    flames = flames.filter((flame) => {
+      flame.life -= seconds * (flame.isEmber ? .5 : 1.25);
+      if (flame.life <= 0) return false;
+      flame.y -= (flame.isEmber ? 46 : 38) * size * seconds;
+      flame.x += (wind(time) * 10 + Math.sin(time * 8 + flame.size) * 8) * seconds;
+      context.globalAlpha = flame.life * (flame.isEmber ? 1 : .55);
+      dot(context, flame.x, flame.y, flame.isEmber ? 1.2 : flame.size * flame.life, flame.isEmber ? '#ffd27a' : flame.life > .6 ? '#ffb12e' : '#f2541b');
+      return true;
+    });
+    context.globalAlpha = 1;
+    context.globalCompositeOperation = 'source-over';
+    const progress = crossing(time, 6, 3, 1.5);
+    if (progress === null) return;
+    const x = -20 + progress * (stage.width + 40);
+    // En el aire solo al pasar por encima de cada hoguera.
+    const lift = Math.max(...fires.map((fire) => Math.cos(clamp((x - fire) / (46 * size), -1, 1) * Math.PI / 2)));
+    at(context, x, ground - lift * 34 * size, size, lift * .12, () => {
+      context.fillStyle = context.strokeStyle = ink(stage);
+      context.lineCap = context.lineJoin = 'round';
+      const stride = lift > .05 ? .95 : Math.sin(time * 12) * .8;
+      line(context, [0, -14, Math.sin(stride) * 13, -14 + Math.cos(stride) * 13], 3.2);
+      line(context, [0, -14, -Math.sin(stride) * 13, -14 + Math.cos(stride) * 13], 3.2);
+      line(context, [0, -14, 2, -26], 5);
+      line(context, [2, -25, 10, -24 - lift * 10], 2.6);
+      line(context, [2, -25, -7, -21 - lift * 12], 2.6);
+      dot(context, 3, -32, 3.8);
+    });
+  };
+}
+
+/** El eclipse visto desde Madrid, acelerado: la luna entra por arriba a la derecha y sale por abajo a la izquierda. */
+function eclipse(): Painter {
+  // Posición de la luna respecto al sol, en radios del sol, al empezar, en el máximo y al acabar (calculado con PyEphem).
+  const path = [[.91, -1.83], [.3, .09], [-.45, 2.01]];
+  return (context, stage, _seconds, time) => {
+    const progress = (time % 26) / 26, x = stage.width * .64, y = celestialY(stage), radius = 27 * stage.scale;
+    const half = progress < .5 ? 0 : 1, part = progress * 2 - half;
+    const moonX = path[half][0] + (path[half + 1][0] - path[half][0]) * part, moonY = path[half][1] + (path[half + 1][1] - path[half][1]) * part;
+    const covered = clamp(1 - Math.hypot(moonX, moonY) / 2.05, 0, 1);
+    context.fillStyle = `rgba(8,14,38,${(covered * .72).toFixed(3)})`;
+    context.fillRect(0, 0, stage.width, stage.height);
+    glow(context, x, y, radius * 2.8, '255,206,110', .65 - covered * .25);
+    context.save();
+    context.beginPath();
+    context.arc(x, y, radius, 0, TAU);
+    context.clip();
+    dot(context, x, y, radius, '#ffe07a');
+    dot(context, x + moonX * radius, y + moonY * radius, radius * 1.074, '#1a2550');
+    context.restore();
+  };
+}
+
 // ---------- Estaciones ----------
 
 /** Hierba y flores que brotan del borde de la tarjeta. */
@@ -500,7 +714,7 @@ function meadow(): Painter {
 }
 
 function sun(context: Context, stage: Stage, time: number) {
-  const x = stage.width * .8, y = inSky(stage, .36), radius = 21 * stage.scale;
+  const x = stage.width * .8, y = celestialY(stage), radius = 21 * stage.scale;
   glow(context, x, y, radius * 3.4, '255,214,110', .5);
   context.fillStyle = '#ffd34d';
   for (let ray = 0; ray < 12; ray++) at(context, x, y, stage.scale, time * .12 + ray * TAU / 12, () => polygon(context, [25, -4, 25, 4, 35 + Math.sin(time * 2 + ray * 2) * 3, 0]));
@@ -568,7 +782,7 @@ function aurora(): Painter {
 
 function witchAndMoon(): Painter {
   return (context, stage, _seconds, time) => {
-    const radius = 34 * stage.scale, moonX = stage.width * .72, moonY = inSky(stage, .42);
+    const radius = 34 * stage.scale, moonX = stage.width * .72, moonY = celestialY(stage);
     moonDisc(context, moonX, moonY, radius, '#ffe6a6', '#f0cd80');
     const progress = crossing(time, 11, 5);
     if (progress === null) return;
@@ -785,6 +999,15 @@ export const SCENES = {
   otono: () => [birds(7, true), drift(leaf, {colors: ['#e2622b', '#f0a02f', '#c23b22', '#d98a2b', '#8f4a24'], count: 24, speed: 30, size: [.6, 1.2], hasFlip: true})],
   invierno: () => [aurora(), snow()],
   'luna-llena': () => [stars(50), howlingWolf()],
+  'estrellas-fugaces': () => [stars(70), shootingStars()],
+  hogueras: () => [stars(30), bonfires()],
+  eclipse: () => [eclipse()],
+  nublado: () => [overcast(.35), mist('235,240,250', .2)],
+  niebla: () => [overcast(.3), mist('235,240,248', .5)],
+  llovizna: () => [overcast(.4), rain(60, 380, 9)],
+  lluvia: () => [overcast(.55), rain(130, 620, 17)],
+  tormenta: () => [overcast(.75), lightning(), rain(170, 760, 21)],
+  nevada: () => [overcast(.35), snow()],
   cumpleanos: () => [drift(balloon, {colors: PARTY, count: 10, speed: -34, size: [.8, 1.4]}), drift(paperStrip, {colors: PARTY, count: 26, speed: 36, size: [.5, .9], hasFlip: true})],
 } satisfies Record<string, () => Painter[]>;
 export type SceneName = keyof typeof SCENES;

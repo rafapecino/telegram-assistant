@@ -146,7 +146,7 @@ clasificarlas (y, si preguntas por un sitio que no aparece tal cual, las de ese 
 (`****1234`). A Google van los eventos que creas, las fechas que consultas y las búsquedas de Gmail; el contenido
 de los correos no se lee y a Groq solo llega tu pregunta. Al calendario de Outlook no se le envía nada: solo se
 descarga su enlace ICS. En el chat del panel, las últimas respuestas (también las que enseñan la agenda, con los
-títulos de las reuniones) van a Groq como contexto del siguiente mensaje; Telegram no guarda la conversación. A Open-Meteo, solo el nombre de la ciudad; a la EMT y al CRTM, el
+títulos de las reuniones) van a Groq como contexto del siguiente mensaje; Telegram no guarda la conversación. A Open-Meteo, solo el nombre de la ciudad y unas coordenadas fijas de Madrid y Villanueva de la Cañada; a la EMT y al CRTM, el
 número de parada.
 
 Si conectaste Google antes de añadir Gmail, vuelve a escribir `/conectar_calendario` para dar el permiso nuevo.

@@ -15,6 +15,7 @@ import { loadRules, writeRule } from "./rule-evaluation.ts";
 import { loadSubscriptions, writeSubscription } from "./subscriptions.ts";
 
 import { loadVehicle, writeVehicle } from "./vehicle.ts";
+import { fetchCurrentWeather } from "./weather.ts";
 
 type Read = (context: Context, params: URLSearchParams) => Promise<unknown>;
 /** Lo que devuelve se une a `{ok: true}`. */
@@ -31,6 +32,7 @@ export const MODULE_READS: Record<string, Read> = {
   learning: (context) => loadLearning(context),
   documents: (context) => loadExpiries(context),
   vehicle: (context) => loadVehicle(context),
+  current_weather: ({ now }) => fetchCurrentWeather(now),
   day_plan: (context, params) => loadDayPlan(context, params.get("date")),
 };
 

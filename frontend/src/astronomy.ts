@@ -22,6 +22,15 @@ export function isFullMoonDay(date: string): boolean {
   return [-1, 0, 1].some((shift) => madridDate.format(fullMoon(lunation + shift)) === date);
 }
 
+/** Fase de la luna en ese instante: 0 nueva, .25 creciente, .5 llena, .75 menguante. */
+export function moonPhase(now: Date): number {
+  let lunation = Math.floor((now.getTime() / 86_400_000 + 2440588 - 2451550.09766) / 29.530588861);
+  while (fullMoon(lunation) > now.getTime()) lunation--;
+  while (fullMoon(lunation + 1) <= now.getTime()) lunation++;
+  const last = fullMoon(lunation), next = fullMoon(lunation + 1);
+  return (.5 + (now.getTime() - last) / (next - last)) % 1;
+}
+
 export type Season = 'primavera' | 'verano' | 'otono' | 'invierno';
 // Instante medio de cada cambio: día juliano del año 2000 y cuánto avanza por milenio.
 const SEASONS: [Season, number, number, number][] = [

@@ -2,6 +2,7 @@ import { assertEquals, assertRejects } from "jsr:@std/assert@1.0.19";
 import {
   describeWeather,
   describeWeatherCode,
+  fetchCurrentWeather,
   fetchForecast,
   fetchTodayWeather,
   findPlace,
@@ -163,5 +164,19 @@ Deno.test("responde el tiempo de otra ciudad y avisa si no la encuentra", async 
       await replyToWeather({ kind: "weather", date: "2026-10-28", city: "Villaninguna" }, "2026-10-28", []),
       "No encuentro «Villaninguna». Prueba con el nombre de la ciudad.",
     );
+  });
+});
+
+Deno.test("el tiempo de ahora se guarda 10 minutos y un dato sin código es un error", async () => {
+  const at = (time: string) => new Date(`2026-12-23T${time}Z`);
+  await withFakeFetch({}, openMeteo({}, { current: { weather_code: 61 } }), async () => {
+    assertEquals(await fetchCurrentWeather(at("10:00:00"), []), { code: 61 });
+  });
+  await withFakeFetch({}, openMeteo({}, { current: { weather_code: 0 } }), async () => {
+    assertEquals(await fetchCurrentWeather(at("10:09:00"), []), { code: 61 });
+    assertEquals(await fetchCurrentWeather(at("10:11:00"), []), { code: 0 });
+  });
+  await withFakeFetch({}, openMeteo({}, { current: {} }), async () => {
+    await assertRejects(() => fetchCurrentWeather(at("11:00:00"), []), Error, "el tiempo de ahora");
   });
 });

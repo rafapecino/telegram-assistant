@@ -1,6 +1,17 @@
 import {isFullMoonDay, seasonStartingOn, type Season} from './astronomy.ts';
 import type {SceneName} from './festive-scene.ts';
 
+/** El tiempo de ahora (código de Open-Meteo) en el cielo de un día normal. null: no cambia nada. */
+export function weatherScene(code: number | null): SceneName | null {
+  if (code === null || code < 3) return null;
+  if (code === 3) return 'nublado';
+  if (code === 45 || code === 48) return 'niebla';
+  if (code >= 95) return 'tormenta';
+  if (code >= 71 && code <= 77 || code === 85 || code === 86) return 'nevada';
+  if (code >= 51 && code <= 57) return 'llovizna';
+  return code >= 61 && code <= 82 ? 'lluvia' : null;
+}
+
 /** Gorros dibujados en FestiveDecor. */
 export type Hat = 'santa' | 'witch' | 'party' | 'chulapo' | 'crown' | 'flower';
 export type FestiveTheme = {
@@ -31,6 +42,9 @@ const FIXED: [string, string, FestiveTheme][] = [
   ['05-01', '05-01', {id: 'trabajo', scene: 'siesta'}],
   ['05-02', '05-02', {id: 'madrid', scene: 'madrid', lights: ['#e3202f', '#ffffff']}],
   ['05-15', '05-15', {id: 'san-isidro', scene: 'verbena', hat: 'chulapo', lights: PARTY_LIGHTS}],
+  ['06-23', '06-24', {id: 'san-juan', scene: 'hogueras'}],
+  ['08-11', '08-13', {id: 'perseidas', scene: 'estrellas-fugaces'}],
+  ['12-13', '12-14', {id: 'geminidas', scene: 'estrellas-fugaces'}],
   ['08-15', '08-15', {id: 'paloma', scene: 'verbena', hat: 'chulapo', lights: PARTY_LIGHTS}],
   ['10-12', '10-12', {id: 'fiesta-nacional', scene: 'fiesta-nacional'}],
   ['10-28', '10-31', {id: 'halloween', scene: 'halloween', hat: 'witch', lights: ['#ff8a1f', '#9a5cff']}],
@@ -49,8 +63,10 @@ const SEASON_THEMES: Record<Season, FestiveTheme> = {
   // Cae siempre en plena Navidad: conserva el gorro, las luces y la nieve.
   invierno: {...FIXED.find(([, , {id}]) => id === 'navidad')![2], id: 'invierno', scene: 'invierno'},
 };
+// Parcial en Madrid: tapa el 86 % del sol, de 9:46 a 12:02.
+const ECLIPSE: FestiveTheme & {date: string} = {id: 'eclipse', scene: 'eclipse', date: '2027-08-02'};
 const FULL_MOON: FestiveTheme = {id: 'luna-llena', scene: 'luna-llena'};
-export const FESTIVE_THEMES = [...FIXED.map(([, , theme]) => theme), ...Object.values(SEASON_THEMES), EASTER, MOTHERS_DAY, BIRTHDAY, FULL_MOON];
+export const FESTIVE_THEMES = [...FIXED.map(([, , theme]) => theme), ...Object.values(SEASON_THEMES), EASTER, MOTHERS_DAY, BIRTHDAY, ECLIPSE, FULL_MOON];
 
 const DAY_MS = 86_400_000;
 
@@ -74,6 +90,7 @@ export function festiveTheme(date: string, birthdays: Birthday[] = []): FestiveT
 
 /** El primero que toque: cambio de estación, fiesta, Semana Santa, Día de la Madre o cumpleaños. */
 function themeOfDay(date: string, birthdays: Birthday[]): FestiveTheme | null {
+  if (date === ECLIPSE.date) return ECLIPSE;
   const season = seasonStartingOn(date);
   if (season) return SEASON_THEMES[season];
   const monthDay = date.slice(5), [year, month, day] = date.split('-').map(Number);
