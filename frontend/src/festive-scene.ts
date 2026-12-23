@@ -428,12 +428,148 @@ function bats(count: number): Painter {
   };
 }
 
+function moonDisc(context: Context, x: number, y: number, radius: number, color: string, craters: string) {
+  glow(context, x, y, radius * 2.3, '255,224,160', .42);
+  dot(context, x, y, radius, color);
+  for (const [left, top, size] of [[-.35, -.2, .2], [.25, .3, .26], [.35, -.35, .13], [-.15, .5, .12]]) dot(context, x + left * radius, y + top * radius, size * radius, craters);
+}
+
+/** La luna llena de verdad: se añade a la escena del día, sea cual sea. De día se ve pálida. */
+export function fullMoon(): Painter {
+  return (context, stage) => {
+    context.globalAlpha = stage.isNight ? 1 : .6;
+    moonDisc(context, stage.width * .64, inSky(stage, .4), 31 * stage.scale, '#fff6dc', '#e6d9b4');
+    context.globalAlpha = 1;
+  };
+}
+
+/** Un lobo sentado en el borde de la tarjeta que levanta la cabeza y aúlla. */
+function howlingWolf(): Painter {
+  return (context, stage, _seconds, time) => {
+    if (stage.ground === null) return;
+    const howl = clamp(Math.sin(time * .7) * 2.2, 0, 1), color = ink(stage);
+    at(context, stage.width * .82, stage.ground + 1, stage.scale * 1.15, 0, () => {
+      context.fillStyle = context.strokeStyle = color;
+      context.lineCap = context.lineJoin = 'round';
+      polygon(context, [13, 0, 15, -9, 9, -20, -2, -27, -9, -22, -7, -9, -9, 0, -5, 0, -2, -9, 3, 0]);
+      context.beginPath();
+      context.moveTo(12, -2);
+      context.quadraticCurveTo(25, 2, 27, -8 + Math.sin(time * 1.4) * 2);
+      context.lineWidth = 4.5;
+      context.stroke();
+      at(context, -5, -25, 1, howl * .85, () => {
+        polygon(context, [6, 3, 5, -7, 2, -14, -1, -8, -8, -5, -16, -3, -15, 0, -6, 2, -3, 6]);
+      });
+      if (howl < 1) return;
+      context.lineWidth = 1.3;
+      for (let ring = 0; ring < 3; ring++) {
+        const spread = (time * .8 + ring / 3) % 1;
+        context.globalAlpha = .7 * (1 - spread);
+        context.beginPath();
+        context.arc(-15, -40, 4 + spread * 15, Math.PI * 1.05, Math.PI * 1.55);
+        context.stroke();
+      }
+      context.globalAlpha = 1;
+    });
+  };
+}
+
+// ---------- Estaciones ----------
+
+/** Hierba y flores que brotan del borde de la tarjeta. */
+function meadow(): Painter {
+  const plants = Array.from({length: 70}, (_, i) => ({x: (i + Math.random()) / 70, height: between(10, 27), phase: between(0, TAU), color: i % 3 ? null : pick(['#ff9dc0', '#ffe07a', '#ffffff', '#c7a6ff', '#ff8a7a'])}));
+  return (context, stage, _seconds, time) => {
+    if (stage.ground === null) return;
+    context.lineCap = 'round';
+    for (const {x, height, phase, color} of plants) {
+      const grown = clamp((time - x * 2.5) / 3, 0, 1), top = height * (color ? 1.15 : .75) * grown * stage.scale;
+      const left = x * stage.width, tip = left + (wind(time + x * 3) * 5 + Math.sin(time * 1.6 + phase) * 2) * grown;
+      context.beginPath();
+      context.moveTo(left, stage.ground + 2);
+      context.quadraticCurveTo(left, stage.ground - top * .6, tip, stage.ground - top);
+      context.lineWidth = 2;
+      context.strokeStyle = color ? '#3f9d58' : '#5cbd6c';
+      context.stroke();
+      if (!color) continue;
+      const size = 3.1 * grown * stage.scale;
+      for (let i = 0; i < 5; i++) dot(context, tip + Math.cos(phase + i * TAU / 5) * size, stage.ground - top + Math.sin(phase + i * TAU / 5) * size, size * .8, color);
+      dot(context, tip, stage.ground - top, size * .7, '#f7b731');
+    }
+  };
+}
+
+function sun(context: Context, stage: Stage, time: number) {
+  const x = stage.width * .8, y = inSky(stage, .36), radius = 21 * stage.scale;
+  glow(context, x, y, radius * 3.4, '255,214,110', .5);
+  context.fillStyle = '#ffd34d';
+  for (let ray = 0; ray < 12; ray++) at(context, x, y, stage.scale, time * .12 + ray * TAU / 12, () => polygon(context, [25, -4, 25, 4, 35 + Math.sin(time * 2 + ray * 2) * 3, 0]));
+  dot(context, x, y, radius, '#ffdf6b');
+}
+
+/** Sol, mar en el borde de la tarjeta y un velero. */
+function seaside(): Painter {
+  return (context, stage, _seconds, time) => {
+    if (!stage.isNight) sun(context, stage, time);
+    if (stage.ground === null) return;
+    const level = stage.ground - 9 * stage.scale;
+    const swell = (x: number, row: number) => level + row * 5 * stage.scale + Math.sin(x * .035 + time * (1.1 + row * .4) + row * 2) * 3.2;
+    const wave = (row: number, rgb: string) => {
+      // Se desvanece hacia abajo: a los lados de la tarjeta no puede acabar en un corte.
+      const water = context.createLinearGradient(0, level, 0, stage.ground! + 46);
+      water.addColorStop(.2, `rgb(${rgb})`);
+      water.addColorStop(1, `rgba(${rgb},0)`);
+      context.beginPath();
+      context.moveTo(0, stage.ground! + 46);
+      for (let x = 0; x <= stage.width + 12; x += 12) context.lineTo(x, swell(x, row));
+      context.lineTo(stage.width + 12, stage.ground! + 46);
+      context.fillStyle = water;
+      context.fill();
+    };
+    wave(0, stage.isNight ? '40,92,140' : '87,195,221');
+    const boatX = (time * 13) % (stage.width + 120) - 60;
+    at(context, boatX, swell(boatX, 0) + 1, stage.scale, (swell(boatX + 8, 0) - swell(boatX - 8, 0)) / 16, () => {
+      polygon(context, [-17, -5, 19, -5, 12, 5, -12, 5], '#c4452f');
+      line(context, [0, -5, 0, -40], 1.8, '#6b4a2f');
+      polygon(context, [2, -39, 2, -9, 19, -9], '#ffffff');
+      polygon(context, [-2, -34, -2, -9, -13, -9], '#ffe3c2');
+    });
+    wave(1, stage.isNight ? '27,66,112' : '47,159,198');
+  };
+}
+
+const leaf: Shape = (context, color) => {
+  context.fillStyle = color;
+  // Hoja de arce, media silueta y su reflejo.
+  const half = [0, -13, 3, -8, 7, -10, 6, -4, 13, -4, 9, 1, 11, 4, 4, 5, 1, 8], mirrored: number[] = [];
+  for (let i = half.length - 2; i > 0; i -= 2) mirrored.push(-half[i], half[i + 1]);
+  polygon(context, [...half, ...mirrored]);
+  line(context, [0, 7, 1, 14], 1.4, color);
+};
+
+/** Cortinas de luz que ondulan. */
+function aurora(): Painter {
+  return (context, stage, _seconds, time) => {
+    const strength = stage.isNight ? .5 : .24, bottom = inSky(stage, 1.05);
+    ['90,240,180', '90,190,255', '180,120,255'].forEach((rgb, row) => {
+      for (let x = -10; x < stage.width + 10; x += 4) {
+        const base = bottom * (.62 + row * .1) + Math.sin(x * .011 + time * .35 + row * 1.7) * 24 + Math.sin(x * .027 - time * .5) * 9;
+        const height = 62 + Math.sin(x * .045 + time * .9 + row) * 26, light = strength * (.55 + .45 * Math.sin(x * .02 + time * .45 + row * 2));
+        const curtain = context.createLinearGradient(0, base - height, 0, base);
+        curtain.addColorStop(0, `rgba(${rgb},0)`);
+        curtain.addColorStop(.8, `rgba(${rgb},${light.toFixed(3)})`);
+        curtain.addColorStop(1, `rgba(${rgb},0)`);
+        context.fillStyle = curtain;
+        context.fillRect(x, base - height, 4, height);
+      }
+    });
+  };
+}
+
 function witchAndMoon(): Painter {
   return (context, stage, _seconds, time) => {
     const radius = 34 * stage.scale, moonX = stage.width * .72, moonY = inSky(stage, .42);
-    glow(context, moonX, moonY, radius * 2.3, '255,214,130', .42);
-    dot(context, moonX, moonY, radius, '#ffe6a6');
-    for (const [x, y, size] of [[-.35, -.2, .2], [.25, .3, .26], [.35, -.35, .13], [-.15, .5, .12]]) dot(context, moonX + x * radius, moonY + y * radius, size * radius, '#f0cd80');
+    moonDisc(context, moonX, moonY, radius, '#ffe6a6', '#f0cd80');
     const progress = crossing(time, 11, 5);
     if (progress === null) return;
     const x = -60 + progress * (stage.width + 120);
@@ -455,12 +591,12 @@ function witchAndMoon(): Painter {
 }
 
 /** Pájaros en V: dos trazos que baten. */
-function birds(count: number, color = '#ffffff'): Painter {
+function birds(count: number, isDark = false): Painter {
   return (context, stage, _seconds, time) => {
     const progress = crossing(time, 17, 5);
     if (progress === null) return;
     context.lineCap = context.lineJoin = 'round';
-    context.strokeStyle = context.fillStyle = color;
+    context.strokeStyle = context.fillStyle = isDark ? ink(stage) : '#ffffff';
     const gap = 25 * stage.scale, leadX = -30 + progress * (stage.width + gap * count);
     const leadY = inSky(stage, .36) + Math.sin(progress * 5) * 12;
     for (let i = 0; i < count; i++) {
@@ -644,6 +780,11 @@ export const SCENES = {
   halloween: () => [witchAndMoon(), bats(11)],
   farolillos: () => [drift(lantern, {colors: ['#ffb765', '#ffa24a', '#ffcb85'], count: 15, speed: -13, size: [.6, 1.2]})],
   palomas: () => [birds(7)],
+  primavera: () => [drift(petal, {colors: ['#ffd3e2', '#ffb3cf', '#ffffff'], count: 20, speed: 24, size: [.6, 1.1], hasFlip: true}), meadow(), butterflies(3)],
+  verano: () => [stars(20), seaside(), birds(3)],
+  otono: () => [birds(7, true), drift(leaf, {colors: ['#e2622b', '#f0a02f', '#c23b22', '#d98a2b', '#8f4a24'], count: 24, speed: 30, size: [.6, 1.2], hasFlip: true})],
+  invierno: () => [aurora(), snow()],
+  'luna-llena': () => [stars(50), howlingWolf()],
   cumpleanos: () => [drift(balloon, {colors: PARTY, count: 10, speed: -34, size: [.8, 1.4]}), drift(paperStrip, {colors: PARTY, count: 26, speed: 36, size: [.5, .9], hasFlip: true})],
 } satisfies Record<string, () => Painter[]>;
 export type SceneName = keyof typeof SCENES;

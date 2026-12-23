@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {isFullMoonDay, seasonStartingOn} from '../src/astronomy.ts';
 import {FESTIVE_THEMES, festiveTheme} from '../src/festive.ts';
-import {SCENES} from '../src/festive-scene.ts';
+import {fullMoon, SCENES} from '../src/festive-scene.ts';
 
 const idOf = (date, birthdays) => festiveTheme(date, birthdays)?.id ?? null;
 
@@ -34,6 +35,20 @@ test('un cumpleaños se celebra salvo que ese día ya sea fiesta', () => {
   assert.equal(new Set(FESTIVE_THEMES.map(({id}) => id)).size, FESTIVE_THEMES.length);
 });
 
+test('las estaciones y la luna llena salen de su cálculo, con la fecha de Madrid', () => {
+  // Contrastado con PyEphem. Las tres últimas lunas caen a menos de media hora de la medianoche.
+  for (const date of ['2026-12-24', '2027-01-22', '2027-02-21', '2027-09-16', '2029-12-20', '2030-12-09', '2031-11-29']) assert.ok(isFullMoonDay(date), date);
+  for (const date of ['2026-12-23', '2026-12-25', '2027-02-20', '2029-12-21', '2031-11-28']) assert.ok(!isFullMoonDay(date), date);
+  const seasons = {'2027-03-20': 'primavera', '2027-06-21': 'verano', '2027-09-23': 'otono', '2027-12-22': 'invierno', '2028-06-20': 'verano', '2038-09-23': 'otono', '2027-06-20': null};
+  for (const [date, season] of Object.entries(seasons)) assert.equal(seasonStartingOn(date), season, date);
+  assert.equal(idOf('2027-12-22'), 'invierno');
+  assert.equal(idOf('2027-01-22'), 'luna-llena');
+  // En Nochebuena de 2026 hay luna llena: se queda la escena de Navidad y se le suma la luna.
+  assert.equal(idOf('2026-12-24'), 'navidad');
+  assert.equal(festiveTheme('2026-12-24').hasFullMoon, true);
+  assert.equal(festiveTheme('2026-12-25').hasFullMoon, undefined);
+});
+
 /** Un lienzo de mentira que falla si le llega una coordenada que no es un número y cuenta lo que se pinta. */
 function fakeContext() {
   const calls = {count: 0};
@@ -50,7 +65,7 @@ function fakeContext() {
 
 test('todas las escenas se usan y pintan dos minutos sin romperse ni acumular cosas', () => {
   assert.deepEqual(new Set(FESTIVE_THEMES.map(({scene}) => scene)), new Set(Object.keys(SCENES)));
-  for (const [name, create] of Object.entries(SCENES)) {
+  for (const [name, create] of Object.entries({...SCENES, luna: () => [fullMoon()]})) {
     const painters = create();
     let most = 0;
     for (let frame = 0; frame < 1200; frame++) {

@@ -1,3 +1,4 @@
+import {isFullMoonDay, seasonStartingOn, type Season} from './astronomy.ts';
 import type {SceneName} from './festive-scene.ts';
 
 /** Gorros dibujados en FestiveDecor. */
@@ -12,6 +13,8 @@ export type FestiveTheme = {
   lights?: string[];
   /** La nieve cuaja encima de las tarjetas. */
   hasSnow?: boolean;
+  /** Hoy hay luna llena: sale en el cielo, además de la escena del día. */
+  hasFullMoon?: boolean;
 };
 
 const PARTY_LIGHTS = ['#ffcf4a', '#ff5d8f', '#5fd3ff', '#8be08b'];
@@ -39,7 +42,15 @@ const FIXED: [string, string, FestiveTheme][] = [
 const EASTER: FestiveTheme = {id: 'semana-santa', scene: 'farolillos'};
 const MOTHERS_DAY: FestiveTheme = {id: 'madre', scene: 'madre', hat: 'flower'};
 const BIRTHDAY: FestiveTheme = {id: 'cumpleanos', scene: 'cumpleanos', hat: 'party', lights: PARTY_LIGHTS};
-export const FESTIVE_THEMES = [...FIXED.map(([, , theme]) => theme), EASTER, MOTHERS_DAY, BIRTHDAY];
+const SEASON_THEMES: Record<Season, FestiveTheme> = {
+  primavera: {id: 'primavera', scene: 'primavera', hat: 'flower'},
+  verano: {id: 'verano', scene: 'verano'},
+  otono: {id: 'otono', scene: 'otono'},
+  // Cae siempre en plena Navidad: conserva el gorro, las luces y la nieve.
+  invierno: {...FIXED.find(([, , {id}]) => id === 'navidad')![2], id: 'invierno', scene: 'invierno'},
+};
+const FULL_MOON: FestiveTheme = {id: 'luna-llena', scene: 'luna-llena'};
+export const FESTIVE_THEMES = [...FIXED.map(([, , theme]) => theme), ...Object.values(SEASON_THEMES), EASTER, MOTHERS_DAY, BIRTHDAY, FULL_MOON];
 
 const DAY_MS = 86_400_000;
 
@@ -52,8 +63,19 @@ function easterSunday(year: number): number {
   return Date.UTC(year, Math.floor(dayOfYear / 31) - 1, dayOfYear % 31 + 1);
 }
 
-/** Los detalles de un día de Madrid («AAAA-MM-DD»), o null si es un día normal. Una fiesta gana a un cumpleaños. */
-export function festiveTheme(date: string, birthdays: {day?: unknown; month?: unknown}[] = []): FestiveTheme | null {
+type Birthday = {day?: unknown; month?: unknown};
+
+/** Los detalles de un día de Madrid («AAAA-MM-DD»), o null si es un día normal. */
+export function festiveTheme(date: string, birthdays: Birthday[] = []): FestiveTheme | null {
+  const theme = themeOfDay(date, birthdays);
+  if (!isFullMoonDay(date)) return theme;
+  return {...(theme ?? FULL_MOON), hasFullMoon: true};
+}
+
+/** El primero que toque: cambio de estación, fiesta, Semana Santa, Día de la Madre o cumpleaños. */
+function themeOfDay(date: string, birthdays: Birthday[]): FestiveTheme | null {
+  const season = seasonStartingOn(date);
+  if (season) return SEASON_THEMES[season];
   const monthDay = date.slice(5), [year, month, day] = date.split('-').map(Number);
   const fixed = FIXED.find(([from, to]) => monthDay >= from && monthDay <= to);
   if (fixed) return fixed[2];

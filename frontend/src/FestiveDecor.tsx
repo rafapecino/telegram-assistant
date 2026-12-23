@@ -1,6 +1,6 @@
 import {useEffect,useRef,type ReactNode} from 'react';
 import type {FestiveTheme,Hat} from './festive';
-import {SCENES} from './festive-scene';
+import {fullMoon,SCENES} from './festive-scene';
 import {skyPhase} from './sky';
 
 // Todos ocupan 64×48 y se apoyan en el borde inferior, para colocarlos igual en la tarjeta y en el avatar.
@@ -29,11 +29,12 @@ export function FestiveCorner({theme}:{theme:FestiveTheme|null}){
 export function FestiveSky({theme,now}:{theme:FestiveTheme|null;now:Date}){
   const canvasRef=useRef<HTMLCanvasElement>(null),isNight=useRef(false);
   isNight.current=skyPhase(now)==='night';
-  const scene=theme?.scene;
+  // La escena de Halloween ya trae su luna.
+  const scene=theme?.scene,hasMoon=!!theme?.hasFullMoon&&scene!=='halloween';
   useEffect(()=>{
     const canvas=canvasRef.current,context=canvas?.getContext('2d');
     if(!scene||!canvas||!context)return;
-    const isMobileBar=window.matchMedia('(max-width: 850px)'),painters=SCENES[scene](),isMobile=window.matchMedia('(max-width: 850px), (pointer: coarse)').matches;
+    const isMobileBar=window.matchMedia('(max-width: 850px)'),painters=[...(hasMoon?[fullMoon()]:[]),...SCENES[scene]()],isMobile=window.matchMedia('(max-width: 850px), (pointer: coarse)').matches;
     const ratio=Math.min(window.devicePixelRatio||1,2),frameGap=isMobile?1000/31:0;
     let frame=0,last=0,time=0;
     const paint=(moment:number)=>{
@@ -52,6 +53,6 @@ export function FestiveSky({theme,now}:{theme:FestiveTheme|null;now:Date}){
     };
     frame=requestAnimationFrame(paint);
     return()=>cancelAnimationFrame(frame);
-  },[scene]);
+  },[scene,hasMoon]);
   return scene?<canvas ref={canvasRef} className="festive-sky"/>:null;
 }
