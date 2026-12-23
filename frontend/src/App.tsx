@@ -43,6 +43,8 @@ const navigation: {id:Section; label:string; icon:typeof LayoutDashboard; emoji:
 ];
 /** Lo de cada día, siempre a la vista; el resto va en grupos plegados para que el menú quepa sin desplazarse. */
 const MAIN_SECTIONS:Section[]=['overview','calendar','reminders','shopping_items','habits','finances'];
+// Alto del difuminado inferior del menú en el móvil: lo que cae dentro no se lee bien.
+const NAV_FADE=36;
 const NAV_GROUPS:{label:string;sections:Section[]}[]=[
   {label:'Personal',sections:['birthdays','weight','goals','deliveries','documents','spaces']},
   {label:'Información',sections:['weather','news','markets','prices','transit']},
@@ -300,7 +302,7 @@ const rainText=(day:Row)=>day.rainProbability!=null?` · ${day.rainProbability} 
 function TodayWeather({forecasts,alerts,goTo,date=todayInMadrid()}:{forecasts:Row[];alerts:Row[];goTo:(section:Section)=>void;date?:string}) {
   const {place,day}=selectHomeWeather(forecasts as {place:string;days:(Row & {date:string})[]}[],date);
   return <div className="today-weather-wrap"><SectionLink target="weather" goTo={goTo} className="today-weather">
-    <span className="today-weather-icon" aria-hidden="true">{day?weatherEmoji(Number(day.code)):'🌤️'}</span>
+    <span className="today-weather-icon"><Emoji>{day?weatherEmoji(Number(day.code)):'🌤️'}</Emoji></span>
     <span><strong>{place}</strong><small>{day?`${day.description??'Previsión'}${rainText(day)}`:`Previsión de ${date===todayInMadrid()?'hoy':'mañana'} no disponible`}</small></span>
     {day&&<strong className="today-weather-temperature">{Math.round(Number(day.min))}° / {Math.round(Number(day.max))}°</strong>}<ArrowUpRight size={16} aria-hidden="true"/>
   </SectionLink>{alerts.length>0&&<SectionLink target="weather" goTo={goTo} className="today-weather-alert"><AlertTriangle size={16} aria-hidden="true"/>{alerts.length===1?'Hay un aviso meteorológico':'Hay avisos meteorológicos'} · Ver detalles</SectionLink>}</div>;
@@ -310,7 +312,7 @@ function TodayWeather({forecasts,alerts,goTo,date=todayInMadrid()}:{forecasts:Ro
 function WeatherSection({forecasts,alerts,isLoading}:{forecasts?:Row[];alerts?:Row[];isLoading:boolean}) {
   return <>
     <Card title="Avisos de AEMET">{alerts?alerts.length?alerts.map(a=><div className="list-row" key={a.id}><span className="row-symbol peach"><Emoji>⚠️</Emoji></span><span className="row-main"><strong>{ALERT_LEVEL_EMOJI[a.level]} {a.event}</strong><small>{a.zone} · {dateTime(a.onset)} – {dateTime(a.expires)}</small></span></div>):<Empty>Sin avisos en Madrid ni en Villanueva de la Cañada.</Empty>:isLoading?<Loading text="Cargando los avisos…"/>:<Empty>No he podido consultar los avisos de AEMET.</Empty>}</Card>
-    {forecasts?<div className="two-cols">{forecasts.map(f=><Card key={f.place} title={f.place}>{f.days.map((day:Row)=><div className="list-row" key={day.date}><span className="row-symbol warm weather-emoji">{weatherEmoji(day.code)}</span><span className="row-main"><strong>{dayLabel(day.date)}</strong><small>{day.description}{rainText(day)}</small></span><strong className="weather-temps">{Math.round(day.min)}° / {Math.round(day.max)}°</strong></div>)}</Card>)}</div>:<Card title="Previsión">{isLoading?<Loading text="Cargando la previsión…"/>:<Empty>No he podido consultar la previsión.</Empty>}</Card>}
+    {forecasts?<div className="two-cols">{forecasts.map(f=><Card key={f.place} title={f.place}>{f.days.map((day:Row)=><div className="list-row" key={day.date}><span className="row-symbol warm weather-emoji"><Emoji>{weatherEmoji(day.code)}</Emoji></span><span className="row-main"><strong>{dayLabel(day.date)}</strong><small>{day.description}{rainText(day)}</small></span><strong className="weather-temps">{Math.round(day.min)}° / {Math.round(day.max)}°</strong></div>)}</Card>)}</div>:<Card title="Previsión">{isLoading?<Loading text="Cargando la previsión…"/>:<Empty>No he podido consultar la previsión.</Empty>}</Card>}
   </>;
 }
 
@@ -971,7 +973,13 @@ export function App(){
   },[section]);
   useEffect(()=>{const previous=window.history.scrollRestoration;window.history.scrollRestoration='manual';return ()=>{window.history.scrollRestoration=previous}},[]);
   useLayoutEffect(()=>{if(authReady&&token)window.scrollTo({top:0,left:0,behavior:'instant'})},[section,authReady,Boolean(token)]);
-  useEffect(()=>{if(mobileOpen&&sidebarNavRef.current)sidebarNavRef.current.scrollTop=0},[mobileOpen]);
+  // El grupo abierto se enseña entero: en pantallas bajas quedaba cortado por debajo y no se veía la sección marcada.
+  useEffect(()=>{
+    const nav=sidebarNavRef.current;if(!nav)return;
+    nav.scrollTop=0;
+    const group=nav.querySelector('details[open]');
+    if(group)nav.scrollTop=group.getBoundingClientRect().bottom-nav.getBoundingClientRect().bottom+NAV_FADE;
+  },[mobileOpen,openGroup]);
   // «/» y Ctrl/Cmd+K abren la búsqueda. No interrumpen formularios ni otros diálogos.
   useEffect(()=>{const open=(e:KeyboardEvent)=>{const target=e.target as HTMLElement;const shortcut=(e.key==='k'&&(e.ctrlKey||e.metaKey))||e.key==='/';if(!shortcut||target.closest('input,textarea,select,[contenteditable]')||document.querySelector('dialog[open]'))return;e.preventDefault();setIsSearching(true)};window.addEventListener('keydown',open);return ()=>window.removeEventListener('keydown',open)},[]);
   useEffect(()=>{if(!mobileOpen)return;const close=(e:KeyboardEvent)=>{if(e.key==='Escape')setMobileOpen(false)};window.addEventListener('keydown',close);return ()=>window.removeEventListener('keydown',close)},[mobileOpen]);

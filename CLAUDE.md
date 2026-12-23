@@ -253,9 +253,12 @@ Algunos ficheros ya no cumplen `deno fmt` (`calendar.ts`); no los reformatees en
   `minHeight: 800`, que se anulan con `style`. `.sky-background` empieza en `left: 244px` (el ancho del menú
   lateral) y en el móvil en 0. Los textos que quedan sobre el cielo (título, subtítulo, «Panel actualizado» y pie)
   van en blanco con sombra; las tarjetas siguen blancas.
-- Emojis (`Emoji.tsx`): son caracteres del sistema, así que en iPhone y Mac se ven los de Apple y en Android o Windows, los
-  suyos. No subas las imágenes ni la fuente de Apple: tienen derechos de autor y el repositorio es público. Los botones
-  de acción y el menú lateral llevan iconos de línea.
+- Emojis (`Emoji.tsx`): en iPhone, iPad y Mac se pintan los del sistema (los de Apple); en los demás, los 3D de Microsoft
+  (Fluent Emoji, licencia MIT) de `frontend/public/emoji/`. Un emoji nuevo en el panel necesita su imagen ahí (paquete
+  `@lobehub/fluent-emoji-3d`, a 96 px): `emoji.test.mjs` avisa si falta. No subas los de Apple: tienen derechos de autor.
+  El menú lateral y los botones de acción llevan iconos de línea; en el menú, el usuario no quiere emojis.
+- Menú lateral: seis secciones fijas (`MAIN_SECTIONS`) y el resto en `NAV_GROUPS`, plegados y de uno en uno. Una sección
+  nueva va en un grupo.
 - Animaciones: solo CSS, al final de `styles.css`, con `transform` y `opacity`. El desplazamiento sale de `--rise` y el
   hundido al pulsar de `--press`: «reducir movimiento» los anula y quedan los fundidos. No animes `.chat-row`: el chat
   mide la fila para colocarse. En el móvil la barra superior es transparente y `is-scrolled` la oscurece y enseña el
@@ -281,13 +284,12 @@ Ajustes de Supabase que debe hacer el usuario a mano:
 
 Hallazgos de la auditoría de UX, accesibilidad y seguridad del 29 de octubre de 2026 que siguen abiertos, por
 prioridad:
-1. El menú lateral de escritorio oculta secciones sin indicarlo (a 1366×768 no se ven siete).
-2. El Inicio no enseña las tareas de hoy y los recordatorios están plegados en «Próximos planes».
-3. No hay verificación en dos pasos ni forma de ver o cerrar las sesiones abiertas.
-4. Ajustes no explica qué datos van a Groq y a SerpApi.
-5. En el móvil no se puede buscar (la lupa se quitó de la cabecera a petición del usuario).
-6. El menú «Más» del móvil no lleva el foco dentro ni lo retiene.
-7. Contraste insuficiente en `.negative` (Finanzas) y en la fecha de las notas.
-8. El selector «Hoy / Esta semana» no muestra cuál está activo.
-9. La repetición «weekly» aparece en inglés.
-10. Finanzas en el móvil es muy larga y tiene dos «balances» sin explicar.
+1. El Inicio no enseña las tareas de hoy y los recordatorios están plegados en «Próximos planes».
+2. No hay verificación en dos pasos ni forma de ver o cerrar las sesiones abiertas.
+3. Ajustes no explica qué datos van a Groq y a SerpApi.
+4. En el móvil no se puede buscar (la lupa se quitó de la cabecera a petición del usuario).
+5. El menú «Más» del móvil no lleva el foco dentro ni lo retiene.
+6. Contraste insuficiente en `.negative` (Finanzas) y en la fecha de las notas.
+7. El selector «Hoy / Esta semana» no muestra cuál está activo.
+8. La repetición «weekly» aparece en inglés.
+9. Finanzas en el móvil es muy larga y tiene dos «balances» sin explicar.

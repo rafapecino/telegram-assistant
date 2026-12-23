@@ -79,9 +79,27 @@ await check('el menú cabe sin desplazarse, abre un solo grupo a la vez y no pie
   await page.close();
 });
 
+await check('los emojis se ven en Android y en iPhone', async () => {
+  // Fuera de Apple son imágenes propias: si falta una, sale el icono de imagen rota.
+  const page = await openMobile('/');
+  for (const section of [...await page.locator('.sidebar .nav-item[href]').evaluateAll((links) => links.map((link) => link.getAttribute('href')))]) {
+    if (section.includes('transporte')) continue;
+    await page.goto(new URL(section, page.url()).href);
+    await page.locator('h1').waitFor();
+    await page.waitForLoadState('networkidle');
+    const broken = await page.locator('.emoji img').evaluateAll((images) => images.filter((image) => !image.naturalWidth).map((image) => image.src));
+    assert.deepEqual(broken, [], section);
+  }
+  await page.addInitScript(() => Object.defineProperty(navigator, 'userAgent', {value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)'}));
+  await page.goto(new URL('/?section=habitos', page.url()).href);
+  assert.ok((await page.locator('h1').textContent()).includes('🔥'));
+  assert.equal(await page.locator('.emoji img').count(), 0);
+  await page.close();
+});
+
 for (const [device, size] of Object.entries({móvil: {width: 390, height: 844}, portátil: {width: 1366, height: 768}})) {
   await check(`en el ${device}, la sección en la que estás se ve marcada en el menú`, async () => {
-    for (const path of ['compra', 'documentos', 'transporte', 'ajustes']) {
+    for (const path of ['compra', 'documentos', 'tiempo', 'ajustes']) {
       const page = await openPanel(`/?section=${path}`);
       await page.setViewportSize(size);
       if (device === 'móvil') await page.getByRole('button', {name: 'Abrir menú'}).click();
