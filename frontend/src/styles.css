@@ -335,6 +335,10 @@ button:active:not(:disabled),.metric-link:active,.nav-item:active,.today-weather
  .add-types button{padding:8px 4px}
 }
 
+/* Emojis del sistema: primero los de Apple, que solo existen en sus equipos. */
+.emoji{font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;font-style:normal;font-weight:400;letter-spacing:0;line-height:1;text-shadow:none}
+.row-symbol .emoji{font-size:18px}.metric-icon .emoji{font-size:20px}.habit-ring .emoji{font-size:15px}
+
 /* Lo que se desplaza deja de hacerlo; lo que aparece, aparece fundido. */
 @media(prefers-reduced-motion:reduce){
  :root{--rise:0px;--press:1}

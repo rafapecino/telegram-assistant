@@ -253,6 +253,9 @@ Algunos ficheros ya no cumplen `deno fmt` (`calendar.ts`); no los reformatees en
   `minHeight: 800`, que se anulan con `style`. `.sky-background` empieza en `left: 244px` (el ancho del menú
   lateral) y en el móvil en 0. Los textos que quedan sobre el cielo (título, subtítulo, «Panel actualizado» y pie)
   van en blanco con sombra; las tarjetas siguen blancas.
+- Emojis (`Emoji.tsx`): son caracteres del sistema, así que en iPhone y Mac se ven los de Apple y en Android o Windows, los
+  suyos. No subas las imágenes ni la fuente de Apple: tienen derechos de autor y el repositorio es público. Los botones
+  de acción y el menú lateral llevan iconos de línea.
 - Animaciones: solo CSS, al final de `styles.css`, con `transform` y `opacity`. El desplazamiento sale de `--rise` y el
   hundido al pulsar de `--press`: «reducir movimiento» los anula y quedan los fundidos. No animes `.chat-row`: el chat
   mide la fila para colocarse. En el móvil la barra superior es transparente y `is-scrolled` la oscurece y enseña el

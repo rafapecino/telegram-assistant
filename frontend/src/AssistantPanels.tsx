@@ -3,6 +3,7 @@ import {X} from 'lucide-react';
 import type {PanelApi} from './ExperiencePanels';
 import type {Section} from './navigation';
 import {Loading} from './Loading';
+import {Emoji} from './Emoji';
 
 export type AttentionItem={key:string;title:string;reason:string;sources:string[];section:string|null;actionLabel:string|null;canAnswerNo:boolean;canMute:boolean};
 export type HomeData={items:AttentionItem[];hiddenCount:number;tasks:{id:number;text:string;scheduled_on:string}[];hasFailures:boolean};
@@ -22,7 +23,7 @@ export function AttentionCard({home,resolve,goTo}:{home?:HomeData;resolve:(key:s
   }
   if(!home||(!home.items.length&&!home.hasFailures))return null;
   return <section className="card attention-card" aria-labelledby="attention-title">
-    <h2 id="attention-title" ref={title} tabIndex={-1}>Requiere tu atención</h2>
+    <h2 id="attention-title" ref={title} tabIndex={-1}><Emoji>📌</Emoji> Requiere tu atención</h2>
     {home.hasFailures&&<p className="form-hint">No he podido comprobarlo todo: puede faltar algún asunto.</p>}
     <ul>{home.items.map(item=><li key={item.key}>
       <div className="attention-text">

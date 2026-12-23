@@ -31,7 +31,7 @@ await check('el menú cerrado no se puede alcanzar con el teclado y abierto no d
   await page.locator('.sidebar .nav-item', {hasText: 'Hábitos'}).click();
   await page.waitForTimeout(500);
   assert.equal(await page.locator('.sidebar').isVisible(), false);
-  assert.equal(await page.locator('h1').innerText(), 'Hábitos');
+  assert.equal(await page.getByRole('heading', {level: 1, name: 'Hábitos', exact: true}).count(), 1);
   await page.close();
 });
 
@@ -46,7 +46,7 @@ await check('las flechas de las tarjetas no pisan el texto', async () => {
   const page = await openMobile('/');
   const arrow = await page.locator('.metric-link').first().evaluate((element) => {
     const {width, height, top} = getComputedStyle(element, '::after');
-    return {width: parseFloat(width), bottom: parseFloat(top) + parseFloat(height), label: element.querySelector('span:not(.habit-ring)').offsetTop};
+    return {width: parseFloat(width), bottom: parseFloat(top) + parseFloat(height), label: element.querySelector(':scope > span:not(.habit-ring)').offsetTop};
   });
   assert.ok(arrow.width < 30 && arrow.bottom <= arrow.label, JSON.stringify(arrow));
   await page.close();
