@@ -32,6 +32,18 @@ Deno.test("la frase graciosa se inventa con lo que hay en la memoria", async () 
   });
 });
 
+Deno.test("el prompt pide una sola idea clara y prohíbe mezclar datos o inventar escenas", async () => {
+  const { db } = fakeDb(() => ({ data: { content: "Le gustan las motos. Tiene un hermano." } }));
+  await withFakeFetch({ GROQ_API_KEY: "g" }, groqLine("Petzi, otro lunes."), async (requests) => {
+    await inventFunnyLine(db, new Date("2026-12-22T07:00:00Z"), 14);
+    const instructions: string = JSON.parse(await requests[0].text()).messages[0].content;
+    assertStringIncludes(instructions, "UN dato");
+    assertStringIncludes(instructions, "No mezcles dos datos");
+    assertStringIncludes(instructions, "ni le mandes hacer cosas ni le montes escenas absurdas");
+    assertStringIncludes(instructions, "familiares");
+  });
+});
+
 Deno.test("ni la tesis ni el café: no se le cuentan al modelo y, si los saca, se repite o se descarta", async () => {
   assertEquals(
     withoutBannedTopics("Es ingeniero. Está con la tesis.\n- Toma CAFÉ\n- Le gusta la guitarra"),
