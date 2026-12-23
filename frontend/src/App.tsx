@@ -24,7 +24,7 @@ import {SKY_PRESETS, skyPhase} from './sky';
 import {energyDrinkCans,isTobaccoShop} from './spending';
 import {Loading} from './Loading';
 import {Emoji} from './Emoji';
-import {FestiveCorner,FestiveHat,FestiveSky} from './FestiveDecor';
+import {ChatAvatar,FestiveCorner,FestiveSky} from './FestiveDecor';
 import {festiveTheme,type FestiveTheme} from './festive';
 import {HabitRing} from './HabitRing';
 
@@ -217,7 +217,7 @@ const CHAT_SHORTCUTS=[
 ] as const;
 
 function AssistantChat({token,onChange,theme}:{token:string;onChange:()=>Promise<void>;theme:FestiveTheme|null}) {
-  const avatar=<span className="chat-avatar-frame"><img className="chat-avatar" src={chatbotLogo} alt=""/><FestiveHat theme={theme}/></span>;
+  const avatar=<ChatAvatar theme={theme}/>;
   const [messages,setMessages]=useState<ChatMessage[]>([]),[draft,setDraft]=useState(''),[busy,setBusy]=useState(false),[chatError,setChatError]=useState(''),[proposal,setProposal]=useState<{draft:Draft;message:string}|null>(null),[isEditingProposal,setIsEditingProposal]=useState(false),[proposalNotice,setProposalNotice]=useState('');
   const chatLog=useRef<HTMLDivElement>(null),recorder=useRef<MediaRecorder|null>(null),[recording,setRecording]=useState(false),[isExpanded,setIsExpanded]=useState(false);
   const fileInput=useRef<HTMLInputElement>(null),[file,setFile]=useState<File|null>(null),upload=useCallback((chosen:File)=>uploadDocument(chosen,token),[token]);
@@ -278,7 +278,7 @@ function AssistantChat({token,onChange,theme}:{token:string;onChange:()=>Promise
   const chatRow=(m:ChatMessage,i:number)=><div key={i} className={`chat-row ${m.role}`}>{m.role==='assistant'&&avatar}<div className={`chat-message ${m.role}`}><p>{linkify(m.text)}</p>{m.buttons&&<div className="chat-buttons">{m.buttons.flat().map(b=><button key={b.callback_data} className="secondary" onClick={()=>void press(b.callback_data)} disabled={busy}>{b.text}</button>)}</div>}</div></div>;
   return <><Card title="Pregúntale a tu asistente" aside={messages.length?<button className="text-link" onClick={()=>void clear()} disabled={busy}>Nueva conversación</button>:undefined} className="chat-card"><FestiveCorner theme={theme}/>
     <div ref={chatLog} className={`chat-log ${isExpanded?'is-expanded':''}`} aria-live="polite">
-      {!history.recent.length&&!proposal&&<div className="chat-welcome"><span className="chat-avatar-frame large"><img className="chat-avatar large" src={chatbotLogo} alt=""/><FestiveHat theme={theme}/></span><p>Dime, que para eso estoy.</p></div>}
+      {!history.recent.length&&!proposal&&<div className="chat-welcome"><ChatAvatar theme={theme} isLarge/><p>Dime, que para eso estoy.</p></div>}
       {history.olderCount>0&&<details className="chat-older"><summary>Días anteriores · {history.olderCount} {history.olderCount===1?'mensaje':'mensajes'}</summary>{history.days.map(day=><div key={day.date} role="group" aria-label={longDay(day.date)}><p className="chat-day">{longDay(day.date)}</p>{day.messages.map(chatRow)}</div>)}</details>}
       {history.recent.map(chatRow)}
       {proposal&&<><div className="chat-row user"><div className="chat-message user"><p>{proposal.message}</p></div></div><div className="chat-row assistant">{avatar}<div className="chat-message assistant"><ProposalConfirm draft={proposal.draft} api={(r,m,d,p)=>api(r,token,m,d,p)} onEdit={()=>setIsEditingProposal(true)} onSaved={proposalSaved} onDismiss={()=>{setProposal(null);setProposalNotice('Vale, no guardo nada.')}}/></div></div></>}
