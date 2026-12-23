@@ -13,10 +13,8 @@ const MAX_DAYS_BACK = 365;
 export const ENTRY_INTENT_FORMAT =
   "Contar un gasto o un ingreso que no sea de energéticas ni de tabaco («he gastado 15 € en comer», «me han dado 20 €»): " +
   '{"intent": "entry", "type": "expense" o "income", "amount": 15, "description": "Comer", "category": ' +
-  `"Restaurantes", "date": "YYYY-MM-DD" o null}. category, solo en gastos: ${
-    EXPENSE_CATEGORIES.join(", ")
-  }. Si no dice ` +
-  "el importe, amount es null: no lo inventes. date es null si no dice cuándo.";
+  '"Restaurantes", "date": "YYYY-MM-DD" o null}. category, solo en gastos, es una categoría de gasto. ' +
+  "Si no dice el importe, amount es null: no lo inventes. date es null si no dice cuándo.";
 
 export interface ManualEntry {
   amount: number;

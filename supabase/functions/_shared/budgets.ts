@@ -11,7 +11,7 @@ const MAX_MONTHLY_LIMIT = 1_000_000;
 /** Formato que el modelo debe devolver cuando el mensaje habla de presupuestos (ver message-intent.ts). */
 export const BUDGET_INTENT_FORMAT =
   'Habla de presupuestos (límites de gasto al mes): {"intent": "budget", "action": "set", "category": ' +
-  `una de ${JSON.stringify(BUDGET_CATEGORIES)} o null, "monthly_limit": número en euros o null}. ` +
+  `una categoría de gasto, "${TOTAL_BUDGET}" o null, "monthly_limit": número en euros o null}. ` +
   'action es "set" para poner o cambiar un límite, "delete" para quitarlo y "list" para preguntar cómo va. ' +
   `"${TOTAL_BUDGET}" es el gasto de todo el mes.`;
 

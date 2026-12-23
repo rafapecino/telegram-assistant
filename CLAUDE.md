@@ -58,7 +58,9 @@ frontend/              React 19 + Vite + TypeScript; casi toda la interfaz está
 
 1. `commands.ts` resuelve los comandos (`/conectar_banco`…).
 2. `message-intent.ts` pide a Groq que clasifique el mensaje. `buildIntentPrompt` junta el `*_INTENT_FORMAT` de cada
-   módulo y `parseMessageIntent` delega la validación en el `parse…Request` de ese módulo.
+   módulo y `parseMessageIntent` delega la validación en el `parse…Request` de ese módulo. Lo que cambia con cada
+   petición (la hora) va al final del prompt, para que Groq pueda reutilizar el principio (prompt caching); un tope en
+   `message-intent_test.ts` avisa si el prompt crece.
 3. `assistant.ts` (`replyToText`) responde a finanzas y recordatorios; `personal-replies.ts` (`replyToPersonalIntent`),
    al resto. Lo que no es ninguna funcionalidad lo contesta `answerGeneralQuestion`, una conversación normal que nunca
    ve datos del usuario.
