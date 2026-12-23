@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {check, closeBrowser, DATA, openPanel, TODAY} from './panel-browser.mjs';
+import {SECTION_ROUTES} from '../src/navigation.ts';
 
 const HABITS = [1, 2].map((id) => ({id, name: `Hábito ${id}`, scheduled_days: [1, 2, 3, 4, 5, 6, 7], ask_time: null, advance_reminder: false}));
 
@@ -60,5 +61,56 @@ await check('con «reducir movimiento» nada se desplaza', async () => {
   assert.equal(await page.locator('.sidebar').evaluate((element) => Math.round(element.getBoundingClientRect().left)), 0);
   await page.close();
 });
+
+await check('el menú cabe sin desplazarse, abre un solo grupo a la vez y no pierde ninguna sección', async () => {
+  const page = await openMobile('/');
+  await page.getByRole('button', {name: 'Abrir menú'}).click();
+  const nav = page.locator('.sidebar nav');
+  assert.ok(await nav.evaluate((element) => element.scrollHeight <= element.clientHeight));
+  assert.equal(await nav.locator('.nav-item:visible').count(), 6);
+  for (const group of ['Personal', 'Información', 'Asistente']) {
+    // Con el teclado, como quien no puede tocar la pantalla.
+    await nav.locator('summary', {hasText: group}).press('Enter');
+    assert.equal(await nav.locator('details[open]').count(), 1);
+    assert.equal(await nav.locator('details[open] summary').innerText(), group);
+  }
+  // Todas menos «Compartido», que está apagado.
+  assert.equal(await nav.locator('.nav-item').count(), Object.keys(SECTION_ROUTES).length - 1);
+  await page.close();
+});
+
+await check('los emojis se ven en Android y en iPhone', async () => {
+  // Fuera de Apple son imágenes propias: si falta una, sale el icono de imagen rota.
+  const page = await openMobile('/');
+  for (const section of [...await page.locator('.sidebar .nav-item[href]').evaluateAll((links) => links.map((link) => link.getAttribute('href')))]) {
+    if (section.includes('transporte')) continue;
+    await page.goto(new URL(section, page.url()).href);
+    await page.locator('h1').waitFor();
+    await page.waitForLoadState('networkidle');
+    const broken = await page.locator('.emoji img').evaluateAll((images) => images.filter((image) => !image.naturalWidth).map((image) => image.src));
+    assert.deepEqual(broken, [], section);
+  }
+  await page.addInitScript(() => Object.defineProperty(navigator, 'userAgent', {value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)'}));
+  await page.goto(new URL('/?section=habitos', page.url()).href);
+  assert.ok((await page.locator('h1').textContent()).includes('🔥'));
+  assert.equal(await page.locator('.emoji img').count(), 0);
+  await page.close();
+});
+
+for (const [device, size] of Object.entries({móvil: {width: 390, height: 844}, portátil: {width: 1366, height: 768}})) {
+  await check(`en el ${device}, la sección en la que estás se ve marcada en el menú`, async () => {
+    for (const path of ['compra', 'documentos', 'tiempo', 'ajustes']) {
+      const page = await openPanel(`/?section=${path}`);
+      await page.setViewportSize(size);
+      if (device === 'móvil') await page.getByRole('button', {name: 'Abrir menú'}).click();
+      await page.waitForTimeout(500);
+      const {item, nav} = await page.locator('.sidebar nav').evaluate((element) => ({
+        nav: element.getBoundingClientRect().bottom, item: element.querySelector('[aria-current="page"]').getBoundingClientRect().bottom,
+      }));
+      assert.ok(item > 0 && item <= nav, `${path}: ${item} de ${nav}`);
+      await page.close();
+    }
+  });
+}
 
 await closeBrowser();
