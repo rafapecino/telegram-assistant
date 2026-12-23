@@ -3,6 +3,8 @@ import {moonPhase} from './astronomy';
 import {weatherScene,type FestiveTheme,type Hat} from './festive';
 import {moon,nightStars,SCENES} from './festive-scene';
 import {skyPhase} from './sky';
+import chatbotLogo from './assets/chatbot-logo.png';
+import santaLogo from './assets/chatbot-logo-navidad.png';
 
 // Todos ocupan 64×48 y se apoyan en el borde inferior, para colocarlos igual en la tarjeta y en el avatar.
 const HATS:Record<Hat,ReactNode>={
@@ -18,6 +20,12 @@ const BULBS=Array.from({length:30},(_,i)=>i);
 export function FestiveHat({theme}:{theme:FestiveTheme|null}){
   if(!theme?.hat)return null;
   return <span className="festive-hat" aria-hidden="true"><svg viewBox="0 0 64 48">{HATS[theme.hat]}</svg></span>;
+}
+
+/** Avatar del asistente. En Navidad es un PNG con el gorro ya puesto: el gorro suelto de SVG, a 27 px, salía borroso y descolocado. Con otros gorros, la imagen de siempre y el gorro encima. */
+export function ChatAvatar({theme,isLarge=false}:{theme:FestiveTheme|null;isLarge?:boolean}){
+  const isSanta=theme?.hat==='santa',size=isLarge?'chat-avatar large':'chat-avatar';
+  return <span className={isLarge?'chat-avatar-frame large':'chat-avatar-frame'}><img className={isSanta?`${size} is-santa`:size} src={isSanta?santaLogo:chatbotLogo} alt=""/>{!isSanta&&<FestiveHat theme={theme}/>}</span>;
 }
 
 /** Gorro en la esquina del chat y tira de luces en su borde. */
