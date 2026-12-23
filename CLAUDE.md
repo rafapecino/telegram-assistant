@@ -289,7 +289,7 @@ panel; si cambias su versión en local, cambia también la del workflow.
 - Menú lateral: tres secciones fijas (`MAIN_SECTIONS`: Inicio, Agenda y Finanzas; el usuario lo quiere así de corto) y el
   resto en `NAV_GROUPS`, plegados y de uno en uno: Personal (recordatorios, hábitos, cumpleaños, peso, notas, objetivos,
   documentos y coche), Compras (lista de la compra, que apenas usa, pedidos, precios), Información (tiempo, transporte,
-  noticias, mercados) y Asistente (memoria, automatizaciones, compartido, ajustes). Cerrado, el menú cabe sin desplazarse en
+  noticias, mercados, palabra del día) y Asistente (memoria, automatizaciones, compartido, ajustes). Cerrado, el menú cabe sin desplazarse en
   un móvil de 667 px de alto y en un portátil de 720. Una sección nueva va en un grupo.
 - Animaciones: solo CSS, al final de `styles.css`, con `transform` y `opacity`. El desplazamiento sale de `--rise` y el
   hundido al pulsar de `--press`: «reducir movimiento» los anula y quedan los fundidos. No animes `.chat-row`: el chat

@@ -87,6 +87,7 @@ import { replyToRuleList } from "./rules.ts";
 import { applySuggestionButton, parseSuggestionButton } from "./suggestions.ts";
 import type { BotReply } from "./telegram.ts";
 import { matchByName } from "./text.ts";
+import { formatWordOfTheDay, wordForDate } from "./word-of-the-day.ts";
 import { describeSavedWeight, formatWeightTrend, listWeights, saveWeight, type WeightRequest } from "./weight.ts";
 
 async function replyToShopping(db: SupabaseClient, request: ShoppingRequest): Promise<BotReply> {
@@ -289,6 +290,7 @@ export async function replyToPersonalIntent(
     return { text: await replyToRuleList(buildContext(db, await loadOwnerId(db), now)) };
   }
   if (intent.kind === "weather") return { text: await replyToWeather(intent, today) };
+  if (intent.kind === "word_of_day") return { text: formatWordOfTheDay(wordForDate(today)) };
   return null;
 }
 

@@ -29,6 +29,7 @@ import { parseReminderRequest, REMINDER_INTENT_FORMAT, type ReminderRequest } fr
 import { parseShoppingRequest, SHOPPING_INTENT_FORMAT, type ShoppingRequest } from "./shopping.ts";
 import { parseWeatherRequest, WEATHER_INTENT_FORMAT, type WeatherRequest } from "./weather.ts";
 import { parseWeightRequest, WEIGHT_INTENT_FORMAT, type WeightRequest } from "./weight.ts";
+import { parseWordRequest, WORD_INTENT_FORMAT, type WordRequest } from "./word-of-the-day.ts";
 
 // Para añadir una funcionalidad: su formato va en buildIntentPrompt y su validación en parseMessageIntent.
 export type MessageIntent =
@@ -58,6 +59,7 @@ export type MessageIntent =
   | PatternRequest
   | ExpiryRequest
   | VehicleRequest
+  | WordRequest
   | { kind: "commitment"; raw: Record<string, unknown> }
   // Se guardan como operaciones que se pueden deshacer (ver operations.ts), así que se conservan sin interpretar.
   | { kind: "entry"; raw: Record<string, unknown> }
@@ -107,6 +109,7 @@ export function buildIntentPrompt(clock: MadridClock): string {
     `- ${PATTERN_INTENT_FORMAT}`,
     `- ${EXPIRY_INTENT_FORMAT}`,
     `- ${VEHICLE_INTENT_FORMAT}`,
+    `- ${WORD_INTENT_FORMAT}`,
     `- ${MULTIPLE_INTENT_FORMAT}`,
     '- Cualquier otra cosa: {"intent": "unknown"}',
     `Ahora en Madrid es ${clock.weekday} ${clock.localDateTime}.`,
@@ -145,6 +148,7 @@ export function parseMessageIntent(raw: unknown, now: Date): MessageIntent {
   if (isOwnedIntent(intent)) return { kind: intent, raw: raw as Record<string, unknown> };
   if (intent === "day_plan") return parseDayPlanRequest(raw as Record<string, unknown>);
   if (intent === "rule") return parseRuleRequest(raw as Record<string, unknown>);
+  if (intent === "word_of_day") return parseWordRequest();
   return { kind: "unknown" };
 }
 

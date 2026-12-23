@@ -91,6 +91,21 @@ await check('en el Inicio, la noticia de IA va antes que la curiosidad del día'
   await page.close();
 });
 
+await check('la palabra del día tiene su sección en Información y no sale en el Inicio', async () => {
+  const word = {word: 'zascandil', meaning: 'Significado inventado para la prueba.', example: 'Frase inventada.'};
+  const home = await openPanel('/', async () => DATA, {word_of_day: word});
+  await home.locator('.nav-more summary', {hasText: 'Información'}).click();
+  await home.getByRole('link', {name: 'Palabra del día'}).waitFor();
+  assert.equal(await home.getByText('zascandil').count(), 0);
+  await home.close();
+  const page = await openPanel('/?section=palabra', async () => DATA, {word_of_day: word});
+  await page.getByText('zascandil').waitFor();
+  assert.ok((await page.locator('main').innerText()).includes('Significado inventado para la prueba.'));
+  await page.setViewportSize({width: 390, height: 844});
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  await page.close();
+});
+
 await check('«Añadir…» ya no tiene la pestaña Nota', async () => {
   const page = await openPanel('/?section=recordatorios');
   await page.getByRole('button', {name: /Añadir/}).first().click();

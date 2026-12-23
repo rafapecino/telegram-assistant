@@ -55,6 +55,7 @@ const CAPABILITIES = [
   "plan del día con la hora a la que salir a cada cita",
   "automatizaciones que avisan cuando se cumple una condición de gasto, lluvia, ingreso, hábito, transporte o precio",
   "un repaso de la semana los domingos a las 19:00, o cuando se pida con /repaso",
+  "la palabra del día, una palabra curiosa o rara con su significado",
   "un resumen cada mañana a las 8:00 con el tiempo, avisos, recordatorios, eventos, correo, cumpleaños y una curiosidad",
 ].join("; ");
 
