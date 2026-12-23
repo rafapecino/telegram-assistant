@@ -84,4 +84,29 @@ await check('Objetivos: progreso, dar por cumplido y crear uno de un hábito', a
   await page.close();
 });
 
+await check('Finanzas explica los dos balances y en el móvil pliega lo secundario sin quitarlo', async () => {
+  const bank = {available: 1234.5, booked: 1300, fetchedAt: '2026-12-09T08:00:00Z', currency: 'EUR'};
+  const open = async (width) => {
+    const page = await openPanel('/?section=finanzas', async () => ({...DATA, bank_balance: bank}), {money_plan: MONEY});
+    await page.setViewportSize({width, height: 900});
+    await page.reload();
+    await page.getByText('Balance de caja').waitFor();
+    return page;
+  };
+  const mobile = await open(390);
+  assert.equal(await mobile.getByText('Lo que hay ahora en la cuenta').count(), 1);
+  assert.equal(await mobile.getByText(/no es el saldo de la cuenta/).count(), 1);
+  const folds = ['Tabaco y energéticas', 'Buscar movimientos'].map((name) => mobile.locator('details.finance-detail', {has: mobile.locator('summary', {hasText: name})}));
+  for (const fold of folds) assert.equal(await fold.evaluate((element) => element.open), false);
+  await folds[0].locator('summary').click();
+  await mobile.getByRole('heading', {name: 'Tabaco'}).waitFor();
+  assert.equal(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await mobile.close();
+  // En escritorio no hay envoltorio ni resumen: las tarjetas se ven como siempre.
+  const desktop = await open(1280);
+  assert.equal(await desktop.locator('summary', {hasText: /Tabaco y energéticas|Buscar movimientos/}).count(), 0);
+  await desktop.getByRole('heading', {name: 'Tabaco'}).waitFor();
+  await desktop.close();
+});
+
 await closeBrowser();
