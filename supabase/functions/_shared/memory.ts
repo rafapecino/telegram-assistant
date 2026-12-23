@@ -163,8 +163,15 @@ export async function inventFunnyLine(db: SupabaseClient, now: Date, maxWords: n
     "Que haga gracia de verdad: una sola idea, concreta y con remate, como la diría un amigo por WhatsApp. Nada de " +
     "frases motivacionales, rimas, refranes gastados, juegos de palabras forzados ni preguntas de cortesía. Como " +
     "mucho un mote y un emoji. Nada ofensivo de verdad.",
+    "Debe entenderse a la primera, sin saber nada más. Si tienes que explicarla, no vale.",
+    "Usa como mucho UN dato de lo que sabes de Rafa, tal cual está escrito. No mezcles dos datos ni los fuerces a " +
+    "encajar: si ninguno viene a cuento, haz la gracia con el día que es y no con su vida.",
     "Temas prohibidos: la tesis y el doctorado (ya la terminó) y el café (no le gusta).",
-    "No te inventes datos suyos, planes, citas ni el tiempo que hace, y no recites la fecha ni la hora.",
+    "No te inventes datos suyos, familiares, planes, citas ni el tiempo que hace, ni le mandes hacer cosas ni le " +
+    "montes escenas absurdas: la gracia sale de lo que sabes de verdad o del día, nunca de algo que te sacas de la " +
+    "manga. No recites la fecha ni la hora.",
+    "Ejemplos del tono, inventados y sin relación con hoy; no los copies: «Petzi, otro lunes y tú tan fresco.» · " +
+    "«Ya era hora, fiera: el sofá empezaba a pensar que te habías mudado.»",
     'Responde solo con JSON {"line": "<la frase>"}.',
   ].join("\n");
   const context = [
