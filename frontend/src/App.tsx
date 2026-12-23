@@ -48,9 +48,9 @@ const MAIN_SECTIONS:Section[]=['overview','calendar','reminders','shopping_items
 // Alto del difuminado inferior del menú en el móvil: lo que cae dentro no se lee bien.
 const NAV_FADE=36;
 const NAV_GROUPS:{label:string;sections:Section[]}[]=[
-  {label:'Personal',sections:['birthdays','weight','goals','deliveries','documents','spaces']},
-  {label:'Información',sections:['weather','news','markets','prices','transit']},
-  {label:'Asistente',sections:['notes','memory','automations','settings']}
+  {label:'Personal',sections:['birthdays','weight','goals','notes','documents','deliveries']},
+  {label:'Información',sections:['weather','transit','news','markets','prices']},
+  {label:'Asistente',sections:['memory','automations','spaces','settings']}
 ];
 const resources = ['expenses','incomes','budgets','reminders','shopping_items','birthdays','habits','habit_checks','weight_entries','calendar','bank_connection','memory','weather','weather_alerts','debt_settlements','bank_balance','home','features'] as const;
 const euro = (v:number) => new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'}).format(v);

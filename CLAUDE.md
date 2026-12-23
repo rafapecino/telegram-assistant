@@ -269,8 +269,10 @@ Algunos ficheros ya no cumplen `deno fmt` (`calendar.ts`); no los reformatees en
   la escena del día. En un día normal el cielo sigue el tiempo de Madrid (`current_weather`, que `App.tsx` pide cada cuarto de
   hora; si falla, queda el cielo de siempre). Una fiesta manda sobre el tiempo; con el cielo cubierto no se ven la luna llena ni
   las estrellas fugaces. Los relámpagos son un solo destello suave: no los hagas parpadear, por la epilepsia fotosensible.
-- Menú lateral: seis secciones fijas (`MAIN_SECTIONS`) y el resto en `NAV_GROUPS`, plegados y de uno en uno. Una sección
-  nueva va en un grupo.
+- Menú lateral: seis secciones fijas (`MAIN_SECTIONS`) y el resto en `NAV_GROUPS`, plegados y de uno en uno: Personal
+  (cumpleaños, peso, objetivos, notas, documentos y coche, pedidos), Información (tiempo, transporte, noticias, mercados,
+  precios) y Asistente (memoria, automatizaciones, compartido, ajustes). Con tres grupos el menú cabe sin desplazarse en un
+  portátil de 720 px de alto; con cuatro, no. Una sección nueva va en un grupo.
 - Animaciones: solo CSS, al final de `styles.css`, con `transform` y `opacity`. El desplazamiento sale de `--rise` y el
   hundido al pulsar de `--press`: «reducir movimiento» los anula y quedan los fundidos. No animes `.chat-row`: el chat
   mide la fila para colocarse. En el móvil la barra superior es transparente y `is-scrolled` la oscurece y enseña el
