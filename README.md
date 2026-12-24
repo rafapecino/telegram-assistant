@@ -249,7 +249,7 @@ la PS5 baja de 400 €», «deja de vigilar la PS5». Las tiendas bloquean que s
 
 La curiosidad del día es un suceso de un día como hoy, de la Wikipedia en español; sale en el Inicio.
 
-La palabra del día es una palabra curiosa o rara con su significado y un ejemplo. Sale de una lista propia en
+La palabra del día es una palabra en desuso y enrevesada con su significado y un ejemplo. Sale de una lista propia en
 `_shared/word-of-the-day.ts` (sin Groq ni servicios externos): cada día toca la siguiente y se recorre toda la lista
 antes de repetir. Tiene su sección en Información (`?section=palabra`, recurso `word_of_day` de `panel-api`) y se
 pide desde el chat del panel y de Telegram («¿cuál es la palabra del día?»). A propósito no sale en el Inicio ni en
