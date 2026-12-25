@@ -316,4 +316,4 @@ Ajustes de Supabase que debe hacer el usuario a mano:
 
 Hallazgos de la auditoría de UX, accesibilidad y seguridad del 29 de octubre de 2026 que siguen abiertos, por
 prioridad:
-1. Las sesiones abiertas no se pueden listar (Supabase no lo permite desde el cliente): solo se cierran las demás. La verificación en dos pasos está hecha (Ajustes → Seguridad); falta activarla en la cuenta y comprobar que TOTP está activado en Supabase.
+1. Las sesiones abiertas no se pueden listar (Supabase no lo permite desde el cliente): solo se cierran las demás. La verificación en dos pasos está hecha (Ajustes → Seguridad), pero el usuario no quiere activarla (25 de diciembre de 2026): no se la propongas.
