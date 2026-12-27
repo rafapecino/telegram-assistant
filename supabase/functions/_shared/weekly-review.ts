@@ -246,9 +246,10 @@ export function describeComparison(expenses: Expenses, period: ReviewPeriod): st
   return `${Math.abs(expenses.percent)} % ${direction} que ${reference} (${euros.format(expenses.previous)})`;
 }
 
-function block(title: string, lines: string[] | null, emptyText: string): string {
+/** Un bloque sin nada que contar no se muestra: "ninguna" no aporta. Si falló la consulta sí se avisa. */
+function block(title: string, lines: string[] | null): string {
   if (lines === null) return `${title}: no se ha podido consultar.`;
-  return lines.length ? [`${title}:`, ...lines.map((line) => `• ${line}`)].join("\n") : `${title}: ${emptyText}`;
+  return lines.length ? [`${title}:`, ...lines.map((line) => `• ${line}`)].join("\n") : "";
 }
 
 function describeCommitment({ at, isAllDay, text }: Commitment): string {
@@ -260,7 +261,7 @@ function describeCommitment({ at, isAllDay, text }: Commitment): string {
 export function formatWeeklyReview(review: WeeklyReview): string {
   const { expenses, period } = review;
   const spending = expenses
-    ? expenses.total === 0 && expenses.previous === 0 ? "💶 Gastos: ninguno registrado." : [
+    ? expenses.total === 0 && expenses.previous === 0 ? "" : [
       `💶 Gastos: ${euros.format(expenses.total)}, ${describeComparison(expenses, period)}.`,
       ...expenses.categories.map((category) => `• ${category.name}: ${euros.format(category.amount)}`),
     ].join("\n")
@@ -278,12 +279,10 @@ export function formatWeeklyReview(review: WeeklyReview): string {
     block(
       "🔥 Hábitos",
       first(review.habits, (habit) => `${habit.name}: ${habit.done} de ${habit.scheduled} días`),
-      "ninguno programado.",
     ),
     block(
       "📌 Tareas vencidas",
       first(review.overdueTasks, (task) => `${task.text} (${describeDate(task.scheduled_on)})`),
-      "ninguna.",
     ),
     block(
       "🤝 Deudas pendientes",
@@ -292,16 +291,16 @@ export function formatWeeklyReview(review: WeeklyReview): string {
         (debt) =>
           `${debt.person}: ${debt.direction === "receivable" ? "te debe" : "le debes"} ${euros.format(debt.amount)}`,
       ),
-      "ninguna.",
     ),
-    block("🗓️ Próximos 7 días", first(review.commitments, describeCommitment), "nada apuntado.") +
-    (review.isCalendarConnected ? "" : "\nEl calendario está sin conectar."),
+    [
+      block("🗓️ Próximos 7 días", first(review.commitments, describeCommitment)),
+      review.isCalendarConnected ? "" : "El calendario está sin conectar.",
+    ].filter(Boolean).join("\n"),
     review.priceDrops?.length
       ? block(
         "🏷️ Bajadas de precio",
         first(review.priceDrops, (drop) =>
           `${drop.query}: ${euros.format(drop.oldPrice)} → ${euros.format(drop.newPrice)}`),
-        "",
       )
       : "",
   ].filter(Boolean).join("\n\n").slice(0, MAX_TELEGRAM_LENGTH);

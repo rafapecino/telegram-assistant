@@ -94,13 +94,23 @@ Deno.test("repaso tolera un origen caído sin inventar ceros ni perder otros blo
   assertEquals([review.expenses, review.debts, review.actions], [null, [], []]);
   const text = formatWeeklyReview(review);
   assertStringIncludes(text, "Gastos: no se han podido consultar");
-  assertStringIncludes(text, "Deudas pendientes: ninguna.");
+  assertEquals(text.includes("Deudas pendientes"), false);
   assertStringIncludes(text, "calendario está sin conectar");
 });
 
 Deno.test("una semana vacía no saca conclusiones ni acciones", async () => {
   const { db } = fakeDb(() => ({ data: [], error: null }));
   const text = formatWeeklyReview(await buildWeeklyReview(db, SUNDAY_EVENING));
-  assertStringIncludes(text, "Gastos: ninguno registrado.");
   assertEquals(text.includes("%") || text.includes("Para hacer"), false);
+});
+
+Deno.test("las secciones sin nada que contar no salen en el mensaje", async () => {
+  const { db } = fakeDb(() => ({ data: [], error: null }));
+  const review = { ...(await buildWeeklyReview(db, SUNDAY_EVENING)), isCalendarConnected: true };
+  const text = formatWeeklyReview(review);
+  assertEquals(/ninguna|ninguno|nada apuntado/.test(text), false);
+  for (const title of ["Gastos", "Hábitos", "Tareas vencidas", "Deudas pendientes", "Próximos 7 días"]) {
+    assertEquals(text.includes(title), false, title);
+  }
+  assertStringIncludes(text, "Tu semana");
 });
