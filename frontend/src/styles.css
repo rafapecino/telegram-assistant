@@ -416,3 +416,5 @@ button:active:not(:disabled),.metric-link:active,.nav-item:active,.today-weather
 @media(max-width:850px),(pointer:coarse){.overview-layout .chat-card .chat-failed .text-link{font-size:12px;min-height:44px}}
 .reminder-postpone{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .reminder-postpone .secondary{padding:6px 11px}
+.movements-table select{max-width:150px;padding:6px 8px;font-size:12px}
+@media(max-width:850px),(pointer:coarse){.movements-table select{min-height:44px}}

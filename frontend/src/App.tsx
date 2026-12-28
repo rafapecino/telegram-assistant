@@ -757,7 +757,7 @@ function MovementSearch({token}:{token:string}) {
   const today=todayInMadrid();
   const [visibleCount,setVisibleCount]=useState(10);
   const [text,setText]=useState(''),[category,setCategory]=useState(''),[from,setFrom]=useState(()=>periodStart(90)),[to,setTo]=useState(today);
-  const [categories,setCategories]=useState<string[]>([]),[results,setResults]=useState<{items:Row[];totals:Row}|null>(null),[busy,setBusy]=useState(false),[problem,setProblem]=useState('');
+  const [categories,setCategories]=useState<string[]>([]),[results,setResults]=useState<{items:Row[];totals:Row}|null>(null),[busy,setBusy]=useState(false),[problem,setProblem]=useState(''),[saved,setSaved]=useState('');
   useEffect(()=>{api('expense_categories',token).then(setCategories).catch(e=>setProblem(e instanceof Error?e.message:'No se pudieron cargar las categorías.'))},[token]);
   const search=useCallback(async()=>{
     setBusy(true);setProblem('');
@@ -765,6 +765,12 @@ function MovementSearch({token}:{token:string}) {
     catch(e){setProblem(e instanceof Error?e.message:'No se pudo buscar.')}
     finally{setBusy(false)}
   },[token,text,category,from,to]);
+  // El servidor cambia la categoría de ese gasto y la recuerda para su comercio: los próximos que lleguen del banco la llevarán.
+  const changeCategory=useCallback(async(row:Row,category:string)=>{
+    setProblem('');setSaved('');
+    try{await api('expense_category',token,'POST',{id:row.id,category});setSaved(`Categoría guardada: «${row.description}» pasa a ${category}. La usaré en los próximos gastos de ese comercio.`);await search()}
+    catch(e){setProblem(e instanceof Error?e.message:'No se pudo cambiar la categoría.')}
+  },[token,search]);
   // La primera vez enseña los últimos 90 días; después, solo al pulsar Buscar (los filtros se quedan si falla).
   useEffect(()=>{void search()},[token]);
   // Los totales los calcula el servidor sobre todo el periodo: la lista solo trae los 300 más recientes.
@@ -779,9 +785,10 @@ function MovementSearch({token}:{token:string}) {
         {hasFilters&&<button className="secondary" type="button" onClick={()=>{setText('');setCategory('');setFrom(periodStart(90));setTo(today)}}>Quitar filtros</button>}</div>
     </form>
     {problem&&<div className="alert" role="alert"><AlertCircle size={18}/><span>{problem}</span><button className="retry" onClick={()=>void search()}>Reintentar</button></div>}
+    {saved&&<p className="form-hint" role="status">{saved}</p>}
     {results===null?<Empty>{busy?'Buscando…':'Elige los filtros y pulsa Buscar.'}</Empty>:<>
       <p className="search-summary" role="status"><strong>{movementCount===1?'1 movimiento':`${movementCount} movimientos`}</strong> · Gastos {euro(spent)} · Ingresos <span className="positive">{euro(earned)}</span> · Balance <span className={earned-spent>=0?'positive':'negative'}>{euro(earned-spent)}</span>{movementCount>items.length&&` · Los totales cuentan todos; la lista enseña los ${items.length} más recientes: acota las fechas para ver el resto.`}</p>
-      {items.length?<div className="table-wrap" tabIndex={0} role="region" aria-label="Resultados (desliza para ver todas las columnas)"><table className="movements-table"><thead><tr><th>Fecha</th><th>Concepto</th><th>Categoría</th><th>Importe</th></tr></thead><tbody>{items.slice(0,visibleCount).map(r=><tr key={`${r.kind}-${r.id}`}><td>{dayMonthYear(r.booking_date)}</td><td>{r.description}</td><td>{r.category}</td><td className={r.kind==='income'?'positive':''}>{r.kind==='income'?'+':'−'}{euro(r.amount)}</td></tr>)}</tbody></table></div>
+      {items.length?<div className="table-wrap" tabIndex={0} role="region" aria-label="Resultados (desliza para ver todas las columnas)"><table className="movements-table"><thead><tr><th>Fecha</th><th>Concepto</th><th>Categoría</th><th>Importe</th></tr></thead><tbody>{items.slice(0,visibleCount).map(r=><tr key={`${r.kind}-${r.id}`}><td>{dayMonthYear(r.booking_date)}</td><td>{r.description}</td><td>{r.kind==='expense'?<select value={r.category} aria-label={`Categoría de ${r.description}`} onChange={e=>void changeCategory(r,e.target.value)}>{(categories.includes(r.category)?categories:[r.category,...categories]).map(c=><option key={c}>{c}</option>)}</select>:r.category}</td><td className={r.kind==='income'?'positive':''}>{r.kind==='income'?'+':'−'}{euro(r.amount)}</td></tr>)}</tbody></table></div>
       :<Empty>No hay movimientos con esos filtros. Prueba a ampliar las fechas o a quitar la categoría.</Empty>}
       {items.length>visibleCount&&<button className="secondary" onClick={()=>setVisibleCount(n=>n+10)}>Ver más movimientos · {Math.min(visibleCount,items.length)} de {items.length}</button>}
     </>}

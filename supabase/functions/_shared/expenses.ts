@@ -3,6 +3,8 @@ import { getActiveBankSession, hasBankConnections } from "./bank-connection.ts";
 import { type BankTransaction, fetchTransactions } from "./enable-banking.ts";
 import { askGroqForJson } from "./groq.ts";
 import { madridDateDaysAgo } from "./madrid-time.ts";
+import { knownCategoriesFor, loadMerchantCategories } from "./merchant-categories.ts";
+import { loadOwnerId } from "./owner.ts";
 import { sendTelegramMessage } from "./telegram.ts";
 
 export const EXPENSE_CATEGORIES = [
@@ -119,6 +121,18 @@ async function categorizeExpenses(expenses: NewExpense[]): Promise<string[]> {
   return parseCategories(raw, expenses.length);
 }
 
+/** Lo que el usuario ya corrigió para un comercio manda; el modelo solo clasifica el resto (y no se le llama si no hay). */
+async function categorizeWithMemory(db: SupabaseClient, expenses: NewExpense[]): Promise<string[]> {
+  const known = knownCategoriesFor(
+    expenses.map((expense) => expense.description),
+    await loadMerchantCategories(db, await loadOwnerId(db)),
+  );
+  const unknownExpenses = expenses.filter((_, index) => known[index] === null);
+  const asked = unknownExpenses.length > 0 ? await categorizeExpenses(unknownExpenses) : [];
+  let nextAsked = 0;
+  return known.map((category) => category ?? asked[nextAsked++]);
+}
+
 /** Mayúsculas, sin acentos, signos ni espacios repetidos: «CONCEPTO: Cena» y «CONCEPTO Cena» quedan iguales. */
 export function normalizeDescription(description: string): string {
   return description.normalize("NFD").replace(/\p{M}/gu, "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
@@ -223,7 +237,7 @@ export async function importRecentExpenses(db: SupabaseClient, now: Date): Promi
   const newExpenses = await excludeAlreadyImported(db, "expenses", expenses, dateFrom);
   if (newExpenses.length === 0) return 0;
 
-  const categories = await categorizeExpenses(newExpenses);
+  const categories = await categorizeWithMemory(db, newExpenses);
   const { error } = await db.from("expenses").upsert(
     newExpenses.map((expense, index) => ({ ...expense, category: categories[index] })),
     { onConflict: "transaction_key", ignoreDuplicates: true },
