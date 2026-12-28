@@ -11,6 +11,7 @@ export const TOPICS = {
   tasks: "Tareas que se han quedado atrás",
   departures: "Hora de salir a tus citas",
   habit_gaps: "Huecos libres para tus hábitos",
+  conflicts: "Citas que se pisan en tu agenda",
   goals: "Objetivos cerca de su plazo o de su límite",
   restock: "Compras que sueles reponer",
   birthdays: "Cumpleaños y lo que sueles gastar",
@@ -33,9 +34,9 @@ export type Mode = keyof typeof MODES;
 // y recordatorios) no pasa por aquí: ningún modo lo calla.
 const MODE_LIMITS: Record<Mode, { topics: readonly Topic[]; maxDaily: number }> = {
   normal: { topics: Object.keys(TOPICS) as Topic[], maxDaily: Infinity },
-  work: { topics: ["tasks", "departures", "orders", "goals"], maxDaily: Infinity },
+  work: { topics: ["tasks", "departures", "conflicts", "orders", "goals"], maxDaily: Infinity },
   weekend: {
-    topics: ["departures", "habit_gaps", "restock", "birthdays", "news", "weight", "patterns"],
+    topics: ["departures", "habit_gaps", "conflicts", "restock", "birthdays", "news", "weight", "patterns"],
     maxDaily: 1,
   },
   vacation: { topics: ["departures", "orders"], maxDaily: 1 },

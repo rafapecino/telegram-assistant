@@ -1,5 +1,6 @@
 // De dónde salen las sugerencias que se notifican. Cada fuente calcula con los datos de ahora; el motor decide si se
 // envían. El prefijo dice a qué fuente pertenece cada clave guardada.
+import { conflictNotices } from "./agenda-conflicts.ts";
 import { bankConsentNotices } from "./bank-connection.ts";
 import { birthdayNotices, newsNotices, restockNotices, weightNotices } from "./crossed-notices.ts";
 import { departureNotices, gapNotices } from "./day-plan.ts";
@@ -32,6 +33,7 @@ export const SUGGESTION_SOURCES: NamedGenerator[] = [
   { name: "automatizaciones", topic: "explicit", prefix: "rule:", generate: ruleNotices },
   { name: "salidas", topic: "departures", prefix: "departure:", generate: departureNotices },
   { name: "huecos", topic: "habit_gaps", prefix: "habit_gap:", generate: gapNotices },
+  { name: "choques de agenda", topic: "conflicts", prefix: "conflict:", generate: conflictNotices },
   { name: "vencimientos", topic: "explicit", prefix: "document:", generate: expiryNotices },
   { name: "permiso del banco", topic: "explicit", prefix: "bank-consent:", generate: bankConsentNotices },
   { name: "pedidos", topic: "orders", prefix: "order:", generate: orderNotices },
