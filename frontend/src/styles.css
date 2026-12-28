@@ -407,3 +407,10 @@ button:active:not(:disabled),.metric-link:active,.nav-item:active,.today-weather
  .movements-table td:nth-child(3){grid-area:category;font-size:12px;color:#5b6b82;text-align:right}
  .movements-table td:nth-child(4){grid-area:amount;text-align:right;font-weight:700;white-space:nowrap}
 }
+
+/* Mensaje que no llegó: se queda en la conversación, con el motivo y la forma de reintentarlo. */
+.chat-message.user.is-failed{background:#fff;color:#19272b;border:1px solid #e3a99c}
+.chat-failed{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-top:8px;font-size:12px;line-height:1.4;color:#9a2c1b}
+.chat-failed-actions{display:flex;align-items:center;gap:6px}
+.chat-failed .secondary{background:#fff;padding:5px 11px}
+@media(max-width:850px),(pointer:coarse){.overview-layout .chat-card .chat-failed .text-link{font-size:12px;min-height:44px}}

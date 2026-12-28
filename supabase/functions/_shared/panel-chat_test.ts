@@ -21,6 +21,18 @@ Deno.test("acepta un mensaje sin espacios de más; el historial lo pone el servi
   });
 });
 
+const REQUEST_ID = "3f2b8c1e-5d4a-4c7b-9e1f-0a1b2c3d4e5f";
+
+Deno.test("el identificador del mensaje es opcional, pero si llega tiene que ser un UUID", () => {
+  assertEquals(parseChatInput({ message: "hola", request_id: REQUEST_ID.toUpperCase() }), {
+    kind: "message",
+    message: "hola",
+    requestId: REQUEST_ID,
+  });
+  assertThrows(() => parseChatInput({ message: "hola", request_id: "1; drop table" }), Error, "identificador");
+  assertThrows(() => parseChatInput({ message: "hola", request_id: 7 }), Error, "identificador");
+});
+
 Deno.test("rechaza mensajes vacíos o enormes", () => {
   assertThrows(() => parseChatInput({ message: "  " }), Error, "Escribe un mensaje");
   assertThrows(() => parseChatInput({ message: "a".repeat(1001) }), Error, "Escribe un mensaje");
@@ -78,9 +90,11 @@ Deno.test("al pulsar un botón, el mensaje guardado que lo tenía cambia igual q
 
 Deno.test("los botones se guardan con la respuesta y vuelven al cargar la conversación", async () => {
   const buttons = [[{ text: "☐ leche", callback_data: "shop:done:1" }]];
-  const { db, queries } = fakeDb(withoutPendingReminder((query) =>
-    query[0] === 'from("shopping_items")' ? { data: [{ id: 1, text: "leche" }] } : { data: [] }
-  ));
+  const { db, queries } = fakeDb(
+    withoutPendingReminder((query) =>
+      query[0] === 'from("shopping_items")' ? { data: [{ id: 1, text: "leche" }] } : { data: [] }
+    ),
+  );
   const listIntent = { choices: [{ message: { content: '{"intent": "shopping", "action": "list"}' } }] };
   await withFakeFetch({ GROQ_API_KEY: "g" }, () => Response.json(listIntent), async () => {
     await replyToChat(db, parseChatInput({ message: "¿qué hay en la compra?" }), NOW);
@@ -121,11 +135,13 @@ Deno.test("un «sí» escrito contesta la pregunta de hábitos pendiente sin lla
 });
 
 Deno.test("la conversación guardada da contexto al modelo y se guarda con la respuesta", async () => {
-  const { db, queries } = fakeDb(withoutPendingReminder((query) =>
-    query[1].startsWith("select(") && query[0] === 'from("chat_messages")'
-      ? { data: [{ role: "assistant", text: "No tienes gastos." }, { role: "user", text: "¿Cuánto gasté ayer?" }] }
-      : { data: { content: "" } }
-  ));
+  const { db, queries } = fakeDb(
+    withoutPendingReminder((query) =>
+      query[1].startsWith("select(") && query[0] === 'from("chat_messages")'
+        ? { data: [{ role: "assistant", text: "No tienes gastos." }, { role: "user", text: "¿Cuánto gasté ayer?" }] }
+        : { data: { content: "" } }
+    ),
+  );
   let call = 0;
   const contents = [{ intent: "unknown" }, { answer: "¡Hola!", remember: null }];
   await withFakeFetch(
@@ -141,7 +157,7 @@ Deno.test("la conversación guardada da contexto al modelo y se guarda con la re
   );
   assertEquals(queries[0], [
     'from("chat_messages")',
-    'select("role,text,buttons,created_at")',
+    'select("role,text,buttons,created_at,request_id")',
     'order("id", {"ascending":false})',
     `limit(${MAX_HISTORY_TURNS})`,
   ]);
@@ -178,4 +194,72 @@ Deno.test("enseña los últimos mensajes en orden y «Nueva conversación» los 
   assertEquals(queries[0].at(-1), `limit(${MAX_SHOWN_MESSAGES})`);
   await clearChatMessages(db);
   assertEquals(queries[1], ['from("chat_messages")', "delete()", 'gt("id", 0)']);
+});
+
+Deno.test("un mensaje reenviado que ya se atendió devuelve su respuesta guardada sin repetir nada", async () => {
+  const buttons = [[{ text: "☐ leche", callback_data: "shop:done:1" }]];
+  const { db, queries } = fakeDb((query) => {
+    if (query[1] === 'select("id")') return { data: { id: 41 }, error: null };
+    if (query[1] === 'select("text,buttons")') return { data: [{ text: "Apuntado", buttons }], error: null };
+    return { data: [] };
+  });
+  const groqDown = () => new Response("no debería llamarse", { status: 500 });
+  await withFakeFetch({ GROQ_API_KEY: "g" }, groqDown, async (requests) => {
+    const reply = await replyToChat(db, parseChatInput({ message: "apunta leche", request_id: REQUEST_ID }), NOW);
+    assertEquals(reply, { text: "Apuntado", buttons });
+    assertEquals(requests.length, 0);
+  });
+  assertEquals(queries[0], [
+    'from("chat_messages")',
+    'select("id")',
+    `eq("request_id", "${REQUEST_ID}")`,
+    "maybeSingle()",
+  ]);
+  assertEquals(queries[1], [
+    'from("chat_messages")',
+    'select("text,buttons")',
+    'eq("role", "assistant")',
+    'gt("id", 41)',
+    'order("id", {"ascending":true})',
+    "limit(1)",
+  ]);
+  assertEquals(queries.some((query) => query[1].startsWith("insert(")), false);
+});
+
+Deno.test("un mensaje con identificador nuevo se atiende y queda guardado con él", async () => {
+  const { db, queries } = fakeDb(
+    withoutPendingReminder((query) => query[1] === 'select("id")' ? { data: null, error: null } : { data: [] }),
+  );
+  const help = (await replyToChat(db, parseChatInput({ message: "/ayuda" }), NOW)).text;
+  const reply = await replyToChat(db, parseChatInput({ message: "/ayuda", request_id: REQUEST_ID }), NOW);
+  assertEquals(reply.text, help);
+  assertEquals(
+    queries.at(-1)?.[1],
+    `insert([{"role":"user","text":"/ayuda","request_id":"${REQUEST_ID}"},{"role":"assistant","text":${
+      JSON.stringify(help)
+    }}])`,
+  );
+});
+
+Deno.test("un mensaje guardado sin respuesta no cuenta como atendido", async () => {
+  const { db, queries } = fakeDb(withoutPendingReminder((query) => {
+    if (query[1] === 'select("id")') return { data: { id: 41 }, error: null };
+    return { data: [] };
+  }));
+  await replyToChat(db, parseChatInput({ message: "/ayuda", request_id: REQUEST_ID }), NOW);
+  assertEquals(queries.some((query) => query[1].startsWith("insert(")), true);
+});
+
+Deno.test("la conversación cargada lleva el identificador de los mensajes enviados desde el panel", async () => {
+  const created_at = "2026-10-22T10:00:00Z";
+  const { db } = fakeDb(() => ({
+    data: [
+      { role: "assistant", text: "b", buttons: null, created_at, request_id: null },
+      { role: "user", text: "a", buttons: null, created_at, request_id: REQUEST_ID },
+    ],
+  }));
+  assertEquals(await loadChatMessages(db), [
+    { role: "user", text: "a", created_at, request_id: REQUEST_ID },
+    { role: "assistant", text: "b", created_at },
+  ]);
 });

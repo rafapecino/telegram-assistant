@@ -30,6 +30,7 @@ import {weekRangeTitle} from './agenda-title';
 import {Loading} from './Loading';
 import {Emoji} from './Emoji';
 import {ChatAvatar,FestiveCorner,FestiveSky} from './FestiveDecor';
+import {readOutgoing,withoutSaved,writeOutgoing,type OutgoingMessage} from './chat-outgoing';
 import {festiveTheme,type FestiveTheme} from './festive';
 import {HabitRing} from './HabitRing';
 
@@ -192,7 +193,7 @@ function linkify(text:string):ReactNode[]{
 }
 
 // Los mensajes guardados vuelven sin botones: los de una respuesta antigua ya no valdrían.
-type ChatMessage = {role:'user'|'assistant'; text:string; buttons?:{text:string;callback_data:string}[][]; created_at?:string};
+type ChatMessage = {role:'user'|'assistant'; text:string; buttons?:{text:string;callback_data:string}[][]; created_at?:string; request_id?:string};
 // Igual que en el bot de Telegram, las notas de voz no pasan de 2 minutos.
 const MAX_RECORDING_MS = 120_000;
 
@@ -236,19 +237,25 @@ const CHAT_SHORTCUTS=[
 function AssistantChat({token,onChange,theme}:{token:string;onChange:()=>Promise<void>;theme:FestiveTheme|null}) {
   const avatar=<ChatAvatar theme={theme}/>;
   const [messages,setMessages]=useState<ChatMessage[]>([]),[draft,setDraft]=useState(''),[busy,setBusy]=useState(false),[chatError,setChatError]=useState(''),[proposal,setProposal]=useState<{draft:Draft;message:string}|null>(null),[isEditingProposal,setIsEditingProposal]=useState(false),[proposalNotice,setProposalNotice]=useState('');
+  const [outgoing,setOutgoing]=useState<OutgoingMessage[]>(readOutgoing),loadSequence=useRef(0);
   const chatLog=useRef<HTMLDivElement>(null),recorder=useRef<MediaRecorder|null>(null),[recording,setRecording]=useState(false),[isExpanded,setIsExpanded]=useState(false);
   const fileInput=useRef<HTMLInputElement>(null),[file,setFile]=useState<File|null>(null),upload=useCallback((chosen:File)=>uploadDocument(chosen,token),[token]);
   // Desplaza solo el historial: scrollIntoView también arrastraba la página de Inicio. Una respuesta más alta que el
   // historial (un resumen de la semana) se enseña desde su principio, no desde el final.
   useEffect(()=>{const log=chatLog.current;if(!log)return;const last=log.lastElementChild;
     if(!busy&&last&&last.getBoundingClientRect().height>log.clientHeight)log.scrollTop+=last.getBoundingClientRect().top-log.getBoundingClientRect().top;
-    else log.scrollTop=log.scrollHeight},[messages,busy,proposal,isExpanded]);
+    else log.scrollTop=log.scrollHeight},[messages,outgoing,busy,proposal,isExpanded]);
   // La conversación se guarda en el servidor: al volver al panel sigue donde se dejó.
-  useEffect(()=>{api('chat_messages',token).then(setMessages).catch(e=>setChatError(e instanceof Error?e.message:'No se pudo cargar la conversación.'))},[token]);
+  // Solo vale la última lectura: una más lenta, pedida antes, devolvería la conversación sin lo último y lo borraría de la vista.
+  async function reloadMessages(){const sequence=++loadSequence.current;const loaded:ChatMessage[]=await api('chat_messages',token);if(sequence===loadSequence.current)setMessages(loaded)}
+  useEffect(()=>{reloadMessages().catch(e=>setChatError(e instanceof Error?e.message:'No se pudo cargar la conversación.'))},[token]);
+  // Lo pendiente que el servidor ya guardó (por ejemplo, tras perderse la respuesta) deja de estar pendiente.
+  useEffect(()=>{setOutgoing(current=>{const pending=withoutSaved(current,messages);return pending.length===current.length?current:pending})},[messages]);
+  useEffect(()=>writeOutgoing(outgoing),[outgoing]);
   // Tras cada respuesta se relee la conversación: un «sí» escrito o un botón también cambian la pregunta que contestan.
   async function ask(payload:object){
     setBusy(true);setChatError('');
-    try{await api('chat',token,'POST',payload);setMessages(await api('chat_messages',token));await onChange()}
+    try{await api('chat',token,'POST',payload);await reloadMessages();await onChange()}
     catch(e){setChatError(e instanceof Error?e.message:'No se pudo hablar con el asistente.')}
     finally{setBusy(false)}
   }
@@ -257,9 +264,28 @@ function AssistantChat({token,onChange,theme}:{token:string;onChange:()=>Promise
     setBusy(true);setChatError('');setProposalNotice('');setProposal(null);
     try{if(isDraftCandidate(message)){const prepared=await api('chat_draft',token,'POST',{message});
       if(prepared.proposal){setProposal({draft:prepared.proposal,message});setIsEditingProposal(false);setDraft('');return}}
-      setDraft('');setMessages(m=>[...m,{role:'user',text:message}]);await ask({message});
+      // El identificador viaja con cada reintento: si el servidor ya lo atendió, devuelve su respuesta en vez de repetir la acción.
+      const entry:OutgoingMessage={requestId:crypto.randomUUID(),text:message,status:'sending',canRetry:true};
+      setDraft('');setOutgoing(current=>[...current,entry]);await deliver(entry);
     }catch(e){setChatError(e instanceof Error?e.message:'No se pudo preparar el mensaje. No se ha enviado.')}finally{setBusy(false)}
   }
+  // Si falla, el mensaje se queda en pantalla con su error y un «Reintentar»; no se pierde ni vuelve a empezar de cero.
+  async function deliver(entry:OutgoingMessage){
+    setChatError('');setOutgoing(current=>current.map(item=>item.requestId===entry.requestId?{...item,status:'sending'}:item));
+    let reply:{text:string;buttons?:ChatMessage['buttons']};
+    try{reply=await api('chat',token,'POST',{message:entry.text,request_id:entry.requestId})}
+    catch(e){
+      const status=(e as {status?:number}).status;
+      setOutgoing(current=>current.map(item=>item.requestId===entry.requestId?{...item,status:'failed',error:e instanceof Error?e.message:'No se pudo hablar con el asistente.',canRetry:status!==400}:item));
+      return;
+    }
+    // Ya está en el servidor: se enseña con su respuesta aunque falle releer la conversación.
+    setMessages(current=>[...current,{role:'user',text:entry.text,request_id:entry.requestId},{role:'assistant',text:reply.text,...(reply.buttons&&{buttons:reply.buttons})}]);
+    setOutgoing(current=>current.filter(item=>item.requestId!==entry.requestId));
+    try{await reloadMessages();await onChange()}
+    catch(e){setChatError(e instanceof Error?e.message:'No se pudo actualizar la conversación.')}
+  }
+  async function retry(entry:OutgoingMessage){setBusy(true);try{await deliver(entry)}finally{setBusy(false)}}
   // Lo dicho se manda como si se hubiera escrito, así se ve lo que ha entendido.
   async function sendAudio(audio:Blob){
     recorder.current=null;setRecording(false);setBusy(true);setChatError('');
@@ -280,7 +306,7 @@ function AssistantChat({token,onChange,theme}:{token:string;onChange:()=>Promise
     if(busy)return;
     setChatError('');setProposalNotice('');setProposal(null);setIsExpanded(true);
     setMessages(m=>[...m,{role:'user',text:shortcut.question}]);setBusy(true);
-    try{await api('chat',token,'POST',{shortcut:shortcut.id});setMessages(await api('chat_messages',token))}
+    try{await api('chat',token,'POST',{shortcut:shortcut.id});await reloadMessages()}
     catch(e){setChatError(e instanceof Error?e.message:'No se pudo preparar el resumen.')}
     finally{setBusy(false)}
   }
@@ -288,17 +314,18 @@ function AssistantChat({token,onChange,theme}:{token:string;onChange:()=>Promise
   async function press(data:string){await ask({button:data})}
   async function clear(){
     setChatError('');
-    try{await api('chat_messages',token,'DELETE');setMessages([]);setProposal(null);setIsExpanded(false)}
+    try{await api('chat_messages',token,'DELETE');setMessages([]);setOutgoing([]);setProposal(null);setIsExpanded(false)}
     catch(e){setChatError(e instanceof Error?e.message:'No se pudo borrar la conversación.')}
   }
   const history=splitChatHistory(messages,todayInMadrid());
   const chatRow=(m:ChatMessage,i:number)=><div key={i} className={`chat-row ${m.role}`}>{m.role==='assistant'&&avatar}<div className={`chat-message ${m.role}`}><p>{linkify(m.text)}</p>{m.buttons&&<div className="chat-buttons">{m.buttons.flat().map(b=><button key={b.callback_data} className="secondary" onClick={()=>void press(b.callback_data)} disabled={busy}>{b.text}</button>)}</div>}</div></div>;
   return <><Card title="Pregúntale a tu asistente" aside={messages.length?<button className="text-link" onClick={()=>void clear()} disabled={busy}>Nueva conversación</button>:undefined} className="chat-card"><FestiveCorner theme={theme}/>
     <div ref={chatLog} className={`chat-log ${isExpanded?'is-expanded':''}`} aria-live="polite">
-      {!history.recent.length&&!proposal&&<div className="chat-welcome"><ChatAvatar theme={theme} isLarge/><p>Dime, que para eso estoy.</p></div>}
+      {!history.recent.length&&!proposal&&!outgoing.length&&<div className="chat-welcome"><ChatAvatar theme={theme} isLarge/><p>Dime, que para eso estoy.</p></div>}
       {history.olderCount>0&&<details className="chat-older"><summary>Días anteriores · {history.olderCount} {history.olderCount===1?'mensaje':'mensajes'}</summary>{history.days.map(day=><div key={day.date} role="group" aria-label={longDay(day.date)}><p className="chat-day">{longDay(day.date)}</p>{day.messages.map(chatRow)}</div>)}</details>}
       {history.recent.map(chatRow)}
       {proposal&&<><div className="chat-row user"><div className="chat-message user"><p>{proposal.message}</p></div></div><div className="chat-row assistant">{avatar}<div className="chat-message assistant"><ProposalConfirm draft={proposal.draft} api={(r,m,d,p)=>api(r,token,m,d,p)} onEdit={()=>setIsEditingProposal(true)} onSaved={proposalSaved} onDismiss={()=>{setProposal(null);setProposalNotice('Vale, no guardo nada.')}}/></div></div></>}
+      {withoutSaved(outgoing,messages).map(item=><div key={item.requestId} className="chat-row user"><div className={`chat-message user ${item.status==='failed'?'is-failed':''}`}><p>{item.text}</p>{item.status==='failed'&&<div className="chat-failed" role="alert"><span>No se ha podido enviar. {item.error}</span><span className="chat-failed-actions">{item.canRetry&&<button type="button" className="secondary" onClick={()=>void retry(item)} disabled={busy}>Reintentar</button>}<button type="button" className="text-link" onClick={()=>setOutgoing(current=>current.filter(other=>other.requestId!==item.requestId))} disabled={busy}>Descartar</button></span></div>}</div></div>)}
       {busy&&<div className="chat-row assistant">{avatar}<div className="chat-message assistant typing"><span className="sr-only">Pensando…</span><i/><i/><i/></div></div>}
     </div>
     {proposalNotice&&<p className="inline-success" role="status">{proposalNotice}</p>}
@@ -1100,7 +1127,7 @@ export function App(){
     try{const {message}=await api('attention',token,'POST',{key,resolution});await refresh();setNotice(message);return true}
     catch(e){setError(e instanceof Error?e.message:'No se ha podido completar.');return false}
   }
-  function logout(){requestSequence.current++;removalQueue.clear();void supabase.auth.signOut();setToken('');setData({});setError('')}
+  function logout(){requestSequence.current++;removalQueue.clear();writeOutgoing([]);void supabase.auth.signOut();setToken('');setData({});setError('')}
   const rows=(key:string):Row[]=>(Array.isArray(data[key])?data[key]:[]).filter((row:Row)=>!removalQueue.pending.some(p=>p.id===`${key}:${key==='budgets'?row.budget?.category:row.id}`));
   // El calendario llega desde el día 1 del mes: sin esto, «En tu calendario» se llenaba de días ya pasados.
   const upcomingEvents:Row[]=(data.calendar?.events??[]).filter((e:Row)=>(e.date??madridDateOf(e.start))>=todayInMadrid());
