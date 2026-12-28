@@ -161,7 +161,7 @@ proveedor, vacaciones, dos cuentas), `weekly-review_test.ts`, `preferences_test.
 ## E1 · Automatizaciones
 
 - Migración `20261222210000_rules.sql`: `rules` y `rule_runs`. La base solo admite seis disparadores (gasto, lluvia, ingreso,
-  hábito, transporte y precio) y tres acciones (aviso, propuesta de tarea y resumen de la mañana).
+  hábito, transporte y precio; el séptimo, saldo previsto bajo, llegó después) y tres acciones (aviso, propuesta de tarea y resumen de la mañana).
 - Por chat, voz o Telegram se propone con su interpretación, la próxima comprobación y una simulación; no existe hasta pulsar
   «Activar». En el panel, «Ver qué haría» es obligatorio antes de activar y cualquier cambio obliga a verlo otra vez.
 - Las comprueba el motor cada 10 minutos. Cada ocasión (el mes, el día, el ingreso, la racha, la bajada) avisa una sola vez y
@@ -172,6 +172,17 @@ proveedor, vacaciones, dos cuentas), `weekly-review_test.ts`, `preferences_test.
   racha. Lluvia y transporte avisan a la hora elegida aunque sea hora de silencio. Máximo, 30 por cuenta.
 - **Volver atrás:** restaurar funciones y panel; las tablas pueden quedarse.
 - **Pruebas:** `supabase/tests/rules_test.ts` (los seis casos del SDD) y `frontend/tests/rules-visual.mjs`.
+
+### Saldo previsto bajo (séptimo disparador)
+
+- Migración `20261228160000_rules_balance_low.sql`: solo amplía la lista de disparadores que admite `rules.config`.
+- «Avísame si mi saldo previsto baja de 300 €»: cada 10 minutos se calcula el plan de dinero a 30 días (`loadMoneyPlan`: saldo
+  del banco + cobros y pagos apuntados + suscripciones − gasto habitual estimado) y se avisa si el resultado queda por debajo del
+  límite. El aviso dice las cuentas. Es del tipo «explícito»: ni el cupo diario ni los modos lo callan, solo el silencio nocturno.
+- **Supuestos:** compara el saldo previsto dentro de 30 días, no el punto más bajo del periodo; no resta las reservas. Si la nómina
+  no está apuntada como cobro mensual en el plan de dinero, el aviso puede saltar antes de cobrar. Un aviso al mes como mucho.
+  Sin saldo del banco de menos de 48 h no afirma nada y lo apunta.
+- **Pruebas:** `supabase/functions/_shared/rule-evaluation_test.ts` y el caso nuevo de `frontend/tests/rules-visual.mjs`.
 
 ## F1 · Plan del día
 

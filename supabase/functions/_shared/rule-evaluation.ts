@@ -16,10 +16,11 @@ import {
   madridMonthStart,
 } from "./madrid-time.ts";
 import { merchantKey, type Movement } from "./merchants.ts";
-import { loadMoneyPlan } from "./money-plan.ts";
+import { loadMoneyPlan, type MoneyPlan } from "./money-plan.ts";
 import { listOwned } from "./owned.ts";
 import { listWatches } from "./prices.ts";
 import {
+  BALANCE_FORECAST_DAYS,
   changeRule,
   createRule,
   describeRule,
@@ -188,6 +189,44 @@ async function checkPrice(context: Context, config: ConfigOf<"price">, since: st
   };
 }
 
+/** Con lo que dice el plan de dinero, sin tocar la base: así se prueba con cualquier saldo. */
+export function evaluateLowBalance(
+  plan: MoneyPlan,
+  { amount }: ConfigOf<"balance_low">,
+  { now, today }: Pick<Context, "now" | "today">,
+): Evaluation {
+  if (plan.forecast === null || plan.balance === null) {
+    return noData("No tengo un saldo reciente del banco, así que no puedo prever cuánto tendrás.");
+  }
+  const until = describeDate(plan.until), forecast = euros.format(plan.forecast);
+  if (plan.forecast >= amount) {
+    return waiting(`Saldo previsto hasta el ${until}: ${forecast}. El aviso salta si baja de ${euros.format(amount)}.`);
+  }
+  const parts = [
+    `Ahora hay ${euros.format(plan.balance.amount)} en la cuenta`,
+    ...(plan.income ? [`cobros previstos: +${euros.format(plan.income)}`] : []),
+    ...(plan.payments ? [`pagos previstos: −${euros.format(plan.payments)}`] : []),
+    plan.variable === null
+      ? "no cuento el gasto del día a día porque falta historial"
+      : `gasto del día a día estimado: −${euros.format(plan.variable)}`,
+  ];
+  return {
+    outcome: "fired",
+    occurrence: today.slice(0, 7),
+    title: `Tu saldo previsto hasta el ${until} es ${forecast}, por debajo de tu límite de aviso (${
+      euros.format(amount)
+    }).`,
+    reason: `${parts.join("; ")}.`,
+    validUntil: new Date(now.getTime() + NOTICE_DAYS * 24 * MS_PER_HOUR),
+  };
+}
+
+async function checkLowBalance(context: Context, config: ConfigOf<"balance_low">): Promise<Evaluation> {
+  const until = addDaysToDate(context.today, BALANCE_FORECAST_DAYS);
+  const { plan } = await loadMoneyPlan(context, { until });
+  return evaluateLowBalance(plan, config, context);
+}
+
 /** `since`: desde cuándo cuentan los ingresos y las bajadas de precio. Los de antes de activarla no avisan. */
 async function evaluate(context: Context, { config, message }: RuleDraft, since: Date): Promise<Evaluation> {
   const result = await runCheck(context, config, since);
@@ -208,6 +247,8 @@ async function runCheck(context: Context, config: RuleConfig, since: Date): Prom
       return await checkTransit(context, config);
     case "price":
       return await checkPrice(context, config, since.toISOString());
+    case "balance_low":
+      return await checkLowBalance(context, config);
   }
 }
 
@@ -279,6 +320,7 @@ const SECTIONS: Record<RuleConfig["trigger"], string> = {
   habit_missed: "habits",
   transit: "transit",
   price: "prices",
+  balance_low: "finances",
 };
 const SOURCES: Record<RuleConfig["trigger"], string[]> = {
   spending: ["tus gastos"],
@@ -287,6 +329,7 @@ const SOURCES: Record<RuleConfig["trigger"], string[]> = {
   habit_missed: ["tus hábitos"],
   transit: ["tu parada guardada"],
   price: ["tus precios vigilados", "tu dinero disponible"],
+  balance_low: ["tu saldo del banco", "tus pagos previstos", "tus gastos"],
 };
 
 function toCandidate(rule: Rule, run: RuleRun, today: string): Candidate {
