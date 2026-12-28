@@ -157,6 +157,7 @@ Deno.test("la importación guarda también los ingresos de los mismos movimiento
     if (query[0] === 'from("bank_sessions")') {
       return { data: { session_id: "s", account_uids: ["account-1"], valid_until: "2027-01-01T00:00:00+00:00" } };
     }
+    if (query[0] === 'from("panel_users")') return { data: [{ user_id: "dueño" }] };
     return query.some((step) => step.startsWith("select(")) ? { data: [] } : {};
   });
   const respond = (request: Request) =>
@@ -239,6 +240,7 @@ Deno.test("la importación apunta en el registro cuántos movimientos llegan de 
     if (query[0] === 'from("bank_sessions")') {
       return { data: { session_id: "s", account_uids: ["account-1"], valid_until: "2027-01-01T00:00:00+00:00" } };
     }
+    if (query[0] === 'from("panel_users")') return { data: [{ user_id: "dueño" }] };
     return query.some((step) => step.startsWith("select(")) ? { data: [] } : {};
   });
   const respond = (request: Request) =>
@@ -256,4 +258,60 @@ Deno.test("la importación apunta en el registro cuántos movimientos llegan de 
     console.log = originalLog;
   }
   assertEquals(logged, ["Estados de los movimientos del banco: BOOK 2, PDNG 1"]);
+});
+
+Deno.test("un comercio ya corregido por el usuario no se pregunta al modelo", async () => {
+  const { db, queries } = fakeDb((query) => {
+    if (query[0] === 'from("bank_sessions")') {
+      return { data: { session_id: "s", account_uids: ["account-1"], valid_until: "2027-01-01T00:00:00+00:00" } };
+    }
+    if (query[0] === 'from("panel_users")') return { data: [{ user_id: "dueño" }] };
+    if (query[0] === 'from("merchant_categories")') return { data: [{ merchant_key: "mercadona", category: "Hogar" }] };
+    return query.some((step) => step.startsWith("select(")) ? { data: [] } : {};
+  });
+  const requestedHosts: string[] = [];
+  const respond = (request: Request) => {
+    requestedHosts.push(new URL(request.url).hostname);
+    return Response.json({ transactions: [CARD_PAYMENT] });
+  };
+  await withFakeFetch({ ...(await enableBankingEnv()), GROQ_API_KEY: "groq-de-prueba" }, respond, async () => {
+    assertEquals(await importRecentExpenses(db, new Date("2026-10-22T06:00:00Z")), 1);
+  });
+  assertEquals(requestedHosts.some((host) => host.includes("groq")), false);
+  const saved = queries.find((query) => query[0] === 'from("expenses")' && query[1].startsWith("upsert("));
+  assertStringIncludes(saved![1], '"category":"Hogar"');
+});
+
+Deno.test("solo se pregunta al modelo por los gastos de comercios sin corregir, y cada categoría va a su gasto", async () => {
+  const { db, queries } = fakeDb((query) => {
+    if (query[0] === 'from("bank_sessions")') {
+      return { data: { session_id: "s", account_uids: ["account-1"], valid_until: "2027-01-01T00:00:00+00:00" } };
+    }
+    if (query[0] === 'from("panel_users")') return { data: [{ user_id: "dueño" }] };
+    if (query[0] === 'from("merchant_categories")') return { data: [{ merchant_key: "mercadona", category: "Hogar" }] };
+    return query.some((step) => step.startsWith("select(")) ? { data: [] } : {};
+  });
+  const other = {
+    ...CARD_PAYMENT,
+    creditor: { name: "CINES PRUEBA" },
+    transaction_amount: { amount: "9.00", currency: "EUR" },
+  };
+  let askedItems = 0;
+  const respond = async (request: Request) => {
+    if (!request.url.includes("groq.com")) return Response.json({ transactions: [CARD_PAYMENT, other] });
+    const messages = (await request.json()).messages as { content: string }[];
+    askedItems = JSON.parse(messages.at(-1)!.content).length;
+    return Response.json({ choices: [{ message: { content: '{"categories": ["Ocio"]}' } }] });
+  };
+  await withFakeFetch({ ...(await enableBankingEnv()), GROQ_API_KEY: "groq-de-prueba" }, respond, async () => {
+    assertEquals(await importRecentExpenses(db, new Date("2026-10-22T06:00:00Z")), 2);
+  });
+  assertEquals(askedItems, 1);
+  const saved = queries.find((query) => query[0] === 'from("expenses")' && query[1].startsWith("upsert("))![1];
+  assertEquals(
+    JSON.parse(saved.slice("upsert(".length, saved.indexOf("], {") + 1)).map((row: { category: string }) =>
+      row.category
+    ),
+    ["Hogar", "Ocio"],
+  );
 });

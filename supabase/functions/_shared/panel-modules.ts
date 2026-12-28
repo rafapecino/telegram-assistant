@@ -4,9 +4,11 @@ import type { Context } from "./candidates.ts";
 import { resolveCapture } from "./captures.ts";
 import { loadDayPlan, writeTravelPlace } from "./day-plan.ts";
 import { loadEmailImport, writeEmailImport } from "./email-import.ts";
+import { EXPENSE_CATEGORIES } from "./expenses.ts";
 import { loadExpiries, writeExpiry } from "./expiries.ts";
-import type { Input } from "./fields.ts";
+import { type Input, readChoice, readId } from "./fields.ts";
 import { loadGoals, writeGoal } from "./goals.ts";
+import { changeExpenseCategory } from "./merchant-categories.ts";
 import {
   listPlannedOccurrenceDecisions,
   loadMoneyPlan,
@@ -58,4 +60,12 @@ export const MODULE_WRITES: Record<string, Write> = {
   email_import: writeEmailImport,
   learning: async (context, input) => ({ message: await changePattern(context, input) }),
   capture_result: resolveCapture,
+  expense_category: async ({ db, ownerId }, input) => {
+    await changeExpenseCategory(
+      db,
+      ownerId,
+      readId(input.id),
+      readChoice(input.category, EXPENSE_CATEGORIES, "una categoría de la lista"),
+    );
+  },
 };

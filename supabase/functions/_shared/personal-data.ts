@@ -22,6 +22,7 @@ export const DATA_CATEGORIES: Record<string, DataCategory> = {
       { name: "incomes", key: "id" },
       { name: "budgets", key: "id" },
       { name: "budget_alerts", key: "budget_id", isDeletedWithParent: true },
+      { name: "merchant_categories", key: "id" },
     ],
   },
   money_plan: {

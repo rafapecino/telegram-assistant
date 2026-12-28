@@ -93,6 +93,8 @@ El detalle, los supuestos y cómo volver atrás de cada función están en `docs
   `user.id`; en Telegram y en las tareas, `loadOwnerId`. `buildContext` (`home.ts`) junta `{db, ownerId, now, today}`.
 - **Recursos del panel:** se registran en `panel-modules.ts` (`MODULE_READS` y `MODULE_WRITES`), no en `panel-api/index.ts`.
   Una tabla nueva se añade también a `DATA_CATEGORIES` (`personal-data.ts`).
+- **Categorías de gasto:** lo que el usuario corrige en Movimientos se recuerda por comercio (`merchant-categories.ts`, clave `merchantKey`) y
+  manda sobre Groq en la importación del banco.
 - **Mensajes automáticos:** pasan por `deliveries.ts`, que evita repetirlos aunque dos tareas coincidan.
 - **Sugerencias:** cada 10 minutos `suggestion-engine.ts` recorre `SUGGESTION_SOURCES`. Lo que un generador deja de devolver se
   retira de Telegram. Todos los temas nacen apagados; máximo 2 al día y silencio de 22:00 a 8:00 (`preferences.ts`).

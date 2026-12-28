@@ -368,6 +368,9 @@ El resumen incluye recordatorios, calendario, hábitos pendientes y los cumplea�
   las 19:00, si no queda nada pendiente, prepara el día siguiente, con su previsión meteorológica.
 - Finanzas: compara el mes hasta hoy con el mismo tramo del mes anterior. Sugiere posibles cargos recurrentes
   solo con tres meses de importes estables e intervalos mensuales. La comparativa marca las cargas parciales.
+- Finanzas > Movimientos: la categoría de cada gasto se puede cambiar. Se guarda por comercio (`merchant_categories`): la
+  importación del banco la usa antes de preguntar a Groq, que ya solo clasifica los comercios sin corregir. Los gastos
+  ya guardados de ese comercio no se tocan.
 - Precios: permite editar el precio objetivo del seguimiento existente y muestra la última comprobación.
 - Actualización: el panel indica la última carga completa y conserva datos previos ante un fallo parcial.
   No guarda información personal ni borrados pendientes en almacenamiento local.
