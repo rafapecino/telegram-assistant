@@ -1,4 +1,5 @@
-import { assertEquals, assertStringIncludes } from "jsr:@std/assert@1.0.19";
+import { assertEquals, assertRejects, assertStringIncludes } from "jsr:@std/assert@1.0.19";
+import { UserFacingError } from "./errors.ts";
 import {
   applyReminderButton,
   listRemindersBetween,
@@ -6,6 +7,8 @@ import {
   nextOccurrenceAfter,
   parseReminderButton,
   parseReminderRequest,
+  postponedTime,
+  postponeReminder,
   saveReminder,
   describeSavedReminder,
   sendDueReminders,
@@ -146,6 +149,47 @@ Deno.test("posponer crea un recordatorio nuevo de una sola vez y el aviso lo dic
   assertEquals(queries[1][0], 'from("reminders")');
   assertStringIncludes(queries[1][1], '"text":"llamar a Juan","remind_at":"2026-10-21T11:00:00.000Z"');
   assertStringIncludes(queries[1][1], '"repeat":null');
+});
+
+const postponable = (reminder: Record<string, unknown> | null, movedRows = [{ id: 3 }]) =>
+  fakeDb((query) =>
+    query.some((step) => step.startsWith("update(")) ? { data: movedRows, error: null } : { data: reminder, error: null }
+  );
+
+Deno.test("posponer desde el panel suma a la hora del recordatorio; si ya pasó, a la actual", () => {
+  const upcoming = new Date("2026-10-21T15:00:00Z");
+  assertEquals(postponedTime(upcoming, "1h", NOW), new Date("2026-10-21T16:00:00Z"));
+  assertEquals(postponedTime(new Date("2026-10-21T08:00:00Z"), "1h", NOW), new Date("2026-10-21T11:00:00Z"));
+  assertEquals(postponedTime(upcoming, "tomorrow", NOW), new Date("2026-10-22T07:00:00Z"));
+});
+
+Deno.test("posponer mueve la misma fila y recalcula el aviso previo", async () => {
+  const { db, queries } = postponable({ remind_at: "2026-10-21T15:00:00Z", repeat: null, advance_minutes: 30 });
+  assertEquals(await postponeReminder(db, 3, "1h", NOW), new Date("2026-10-21T16:00:00Z"));
+  const update = queries[1];
+  assertStringIncludes(update[1], '"remind_at":"2026-10-21T16:00:00.000Z"');
+  assertStringIncludes(update[1], '"advance_at":"2026-10-21T15:30:00.000Z"');
+  assertStringIncludes(update[1], '"advance_notified_at":null');
+  // Con `sent_at is null`: uno que acaba de sonar no se mueve.
+  assertEquals(update.slice(2), ['eq("id", 3)', 'is("sent_at", null)', 'select("id")']);
+});
+
+Deno.test("un recordatorio que se repite no se pospone: se movería toda la serie", async () => {
+  const { db, queries } = postponable({ remind_at: "2026-10-21T15:00:00Z", repeat: "weekly", advance_minutes: 30 });
+  await assertRejects(() => postponeReminder(db, 3, "1h", NOW), UserFacingError, "se repite");
+  assertEquals(queries.length, 1);
+});
+
+Deno.test("posponer hasta mañana no adelanta uno que ya está más lejos", async () => {
+  const { db, queries } = postponable({ remind_at: "2026-10-30T15:00:00Z", repeat: null, advance_minutes: 0 });
+  await assertRejects(() => postponeReminder(db, 3, "tomorrow", NOW), UserFacingError, "después de esa hora");
+  assertEquals(queries.length, 1);
+});
+
+Deno.test("posponer uno que ya sonó, o que suena justo ahora, dice que ya no está pendiente", async () => {
+  await assertRejects(() => postponeReminder(postponable(null).db, 3, "1h", NOW), UserFacingError, "ya ha sonado");
+  const reminder = { remind_at: "2026-10-21T15:00:00Z", repeat: null, advance_minutes: 0 };
+  await assertRejects(() => postponeReminder(postponable(reminder, []).db, 3, "1h", NOW), UserFacingError, "ya ha sonado");
 });
 
 Deno.test("el aviso lleva botones y los que se repiten se reprograman para la siguiente vez", async () => {

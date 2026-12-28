@@ -414,3 +414,5 @@ button:active:not(:disabled),.metric-link:active,.nav-item:active,.today-weather
 .chat-failed-actions{display:flex;align-items:center;gap:6px}
 .chat-failed .secondary{background:#fff;padding:5px 11px}
 @media(max-width:850px),(pointer:coarse){.overview-layout .chat-card .chat-failed .text-link{font-size:12px;min-height:44px}}
+.reminder-postpone{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.reminder-postpone .secondary{padding:6px 11px}

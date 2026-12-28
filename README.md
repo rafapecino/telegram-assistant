@@ -353,6 +353,8 @@ El resumen incluye recordatorios, calendario, hábitos pendientes y los cumplea�
 ## Mejoras de uso del panel
 
 - Notas: guardar texto y enlaces, buscar en las notas cargadas, editar y eliminar con margen para deshacer.
+- Recordatorios: posponer uno pendiente una hora o hasta mañana a las 9:00 (como los botones de Telegram, pero moviendo el
+  mismo recordatorio). Los que se repiten no se pueden posponer: se movería toda la serie.
   La búsqueda global también incluye notas. El botón Añadir permite crear una nota.
 - Chat: las peticiones de creación compatibles preparan un formulario editable. La preparación no escribe
   datos; los endpoints habituales vuelven a validar todo al confirmar. Las consultas y respuestas cortas
