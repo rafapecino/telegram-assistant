@@ -50,6 +50,7 @@ Deno.test("limita a 300 peticiones por minuto y a 10 las que gastan cuota de Gro
   assertEquals(await isOverRateLimit(dbCounting({ "quota:": 10 }).db, "u1", "POST", "transcribe"), false);
   assertEquals(await isOverRateLimit(dbCounting({ "quota:": 11 }).db, "u1", "GET", "greeting"), true);
   assertEquals(await isOverRateLimit(dbCounting({ "quota:": 11 }).db, "u1", "GET", "prices"), true);
+  assertEquals(await isOverRateLimit(dbCounting({ "quota:": 11 }).db, "u1", "GET", "price_link"), true);
 });
 
 Deno.test("cada usuario tiene su contador, por minuto", async () => {

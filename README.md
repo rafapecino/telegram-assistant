@@ -250,6 +250,9 @@ quita lo que cuesta menos del 40 % de la mediana. Lo de segunda mano (Wallapop, 
 Telegram si bajan del precio indicado o, sin precio, si bajan un 5 % o más. Las búsquedas a mano se paran cuando
 quedan pocas, para no dejar sin ellas a la vigilancia. Desde el chat: «¿dónde está más barata la PS5?», «avísame si
 la PS5 baja de 400 €», «deja de vigilar la PS5». Las tiendas bloquean que se lean sus webs, por eso hace falta SerpApi.
+Lo nuevo y lo de segunda mano van por separado, y «Ver tienda» abre el anuncio de la tienda, no una búsqueda de Google. SerpApi solo da ese enlace con una búsqueda
+aparte (`google_immersive_product`), así que se pide al pulsar y, en la vigilancia, solo cuando cambia la mejor oferta o hay un aviso
+(la mejor nueva y la mejor de segunda mano de cada producto se guardan en `price_watches`). Telegram contesta con esas dos y sus enlaces.
 
 La curiosidad del día es un suceso de un día como hoy, de la Wikipedia en español; sale en el Inicio.
 

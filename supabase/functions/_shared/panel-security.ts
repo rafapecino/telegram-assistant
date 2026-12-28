@@ -32,13 +32,14 @@ export function corsHeaders(origin: string | null): Record<string, string> {
 
 // Abrir el panel o guardar algo recarga todo: unas 16 peticiones de golpe. 300 deja margen para usarlo con prisa.
 const GENERAL_LIMIT_PER_MINUTE = 300;
-// Chat, notas de voz y la frase del saludo gastan cuota de Groq; comparar precios, búsquedas de SerpApi.
+// Chat, notas de voz y la frase del saludo gastan cuota de Groq; comparar precios y abrir el enlace de una oferta,
+// búsquedas de SerpApi.
 const QUOTA_LIMIT_PER_MINUTE = 10;
 
 export function usesExternalQuota(method: string, resource: string): boolean {
   return (method === "POST" && (resource === "chat" || resource === "chat_draft" || resource === "transcribe" ||
     resource === "capture" || resource === "rule_draft")) ||
-    (method === "GET" && (resource === "greeting" || resource === "prices"));
+    (method === "GET" && (resource === "greeting" || resource === "prices" || resource === "price_link"));
 }
 
 /** Suma una petición a `bucket` en la ventana actual y devuelve cuántas lleva. */

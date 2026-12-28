@@ -36,7 +36,7 @@ import { loadNews, loadTopStory, NEWS_TOPICS } from "../_shared/news.ts";
 import { fetchCuriosity } from "../_shared/curiosity.ts";
 import { wordForDate } from "../_shared/word-of-the-day.ts";
 import { fetchQuotes, followAsset, loadWatchlist, type MarketKind, unfollowAsset } from "../_shared/markets.ts";
-import { addWatch, comparePrices, listWatches, removeWatch } from "../_shared/prices.ts";
+import { addWatch, comparePrices, listWatches, openOfferLink, removeWatch } from "../_shared/prices.ts";
 import { loadTransit } from "../_shared/emt.ts";
 import { parseMovementFilters, searchEverything, searchMovements, totalMovements } from "../_shared/search.ts";
 import { UserFacingError } from "../_shared/errors.ts";
@@ -191,6 +191,7 @@ async function readResource(db: ReturnType<typeof createAdminClient>, ownerId: s
     return { assets, ...await fetchQuotes(assets, now) };
   }
   if (resource === "prices") return await comparePrices(params.get("q"));
+  if (resource === "price_link") return await openOfferLink(params.get("token"), params.get("source"), params.get("price"));
   if (resource === "transit") return await loadTransit(db, now);
   if (resource === "price_watches") return await listWatches(db);
   if (resource === "curiosity") return await fetchCuriosity(today);
