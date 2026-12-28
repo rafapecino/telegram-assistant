@@ -1,12 +1,16 @@
-import { assertEquals, assertStringIncludes } from "jsr:@std/assert@1.0.19";
+import { assertEquals, assertRejects, assertStringIncludes } from "jsr:@std/assert@1.0.19";
+import { fakeDb } from "./testing.ts";
 import type { Movement } from "./merchants.ts";
 import {
   calculatePlan,
   formatPlan,
+  generatedOccurrences,
+  isGeneratedOccurrence,
   parseMoneyRequest,
   type PlanData,
   weeklySpending,
   withoutOwnTransfers,
+  writePlannedOccurrenceDecision,
 } from "./money-plan.ts";
 import { addDaysToDate } from "./madrid-time.ts";
 
@@ -82,6 +86,27 @@ Deno.test("un cobro o un pago que ya está en el banco no se cuenta otra vez", (
   assertStringIncludes(plan.notes.join(" "), "Ya está en el saldo");
 });
 
+Deno.test("un pago de hace más de siete días sigue restándose hasta resolver su ocurrencia", () => {
+  const rent = planned("out", 300, "2026-12-10", "Alquiler");
+  const pending = calculatePlan(data({ planned: [rent] }));
+  const paid = calculatePlan(data({
+    planned: [rent],
+    occurrenceDecisions: [{ planned_movement_id: rent.id, occurrence_on: rent.planned_on, status: "paid" }],
+  }));
+  assertEquals([pending.payments, paid.payments], [300, 0]);
+});
+
+Deno.test("un pago de 85 días sigue pendiente y su decisión no liquida otra previsión", () => {
+  const first = planned("out", 300, addDaysToDate(TODAY, -85), "Alquiler");
+  const second = planned("out", 300, first.planned_on, "Alquiler");
+  const plan = calculatePlan(data({
+    planned: [first, second],
+    occurrenceDecisions: [{ planned_movement_id: first.id, occurrence_on: first.planned_on, status: "paid" }],
+  }));
+  assertEquals(plan.payments, 300);
+  assertEquals(plan.items, [{ date: first.planned_on, description: "Alquiler", amount: -300, source: "planned" }]);
+});
+
 Deno.test("un cobro que no ha llegado en su día no se da por seguro y un pago retrasado se sigue restando", () => {
   const plan = calculatePlan(data({
     planned: [planned("in", 500, "2026-12-20", "Cliente"), planned("out", 60, "2026-12-20", "Seguro")],
@@ -113,6 +138,128 @@ Deno.test("fin de mes: un pago mensual del día 31 cae en el último día de feb
     planned: [planned("out", 40, "2026-12-31", "Cuota", true)],
   }));
   assertEquals(plan.items, [{ date: "2027-02-28", description: "Cuota", amount: -40, source: "planned" }]);
+});
+
+Deno.test("las ocurrencias mensuales se generan desde el día original y validan solo fechas exactas", () => {
+  const rent = planned("out", 40, "2026-01-31", "Cuota", true);
+  assertEquals(generatedOccurrences(rent, "2026-02-01", "2026-04-30"), [
+    "2026-02-28",
+    "2026-03-31",
+    "2026-04-30",
+  ]);
+  assertEquals(isGeneratedOccurrence(rent, "2026-02-28"), true);
+  assertEquals(isGeneratedOccurrence(rent, "2026-03-28"), false);
+  assertEquals(isGeneratedOccurrence({ ...rent, is_monthly: false }, "2026-02-28"), false);
+});
+
+Deno.test("paid y dismissed excluyen solo la ocurrencia propia y mantienen intacta la forma del item", () => {
+  const first = planned("out", 40, "2026-12-01", "Cuota", true);
+  const other = planned("out", 40, "2026-12-01", "Cuota", true);
+  const plan = calculatePlan(data({
+    until: "2027-01-31",
+    planned: [first, other],
+    occurrenceDecisions: [
+      { planned_movement_id: first.id, occurrence_on: "2026-12-01", status: "paid" },
+      { planned_movement_id: other.id, occurrence_on: "2026-12-01", status: "dismissed" },
+    ],
+  }));
+  assertEquals(plan.items, [
+    { date: "2027-01-01", description: "Cuota", amount: -40, source: "planned" },
+    { date: "2027-01-01", description: "Cuota", amount: -40, source: "planned" },
+  ]);
+});
+
+Deno.test("una decisión antigua se guarda por dueño y previsión; repetirla devuelve la fila existente", async () => {
+  const stored: Record<string, unknown>[] = [];
+  const { db, queries } = fakeDb((query) => {
+    if (query[0] === 'from("planned_movements")') {
+      return {
+        data: [{
+          id: 8,
+          direction: "out",
+          description: "Cuota",
+          amount: 40,
+          planned_on: "2026-01-31",
+          is_monthly: true,
+        }],
+        error: null,
+      };
+    }
+    if (query[0] === 'from("planned_occurrence_decisions")') {
+      if (query.some((step) => step.startsWith("insert("))) {
+        const values = JSON.parse(query.find((step) => step.startsWith("insert("))!.slice(7, -1)) as Record<
+          string,
+          unknown
+        >;
+        stored.push(values);
+        return {
+          data: {
+            planned_movement_id: values.planned_movement_id,
+            occurrence_on: values.occurrence_on,
+            status: values.status,
+          },
+          error: null,
+        };
+      }
+      return {
+        data: stored.map(({ planned_movement_id, occurrence_on, status }) => ({
+          planned_movement_id,
+          occurrence_on,
+          status,
+        })),
+        error: null,
+      };
+    }
+    return { data: [], error: null };
+  });
+  const context = { db, ownerId: "owner-a", now: new Date("2026-12-22T11:00:00Z"), today: TODAY };
+  const input = { planned_id: 8, occurrence_on: "2026-02-28", status: "paid" };
+  assertEquals(await writePlannedOccurrenceDecision(context, input), {
+    planned_movement_id: 8,
+    occurrence_on: "2026-02-28",
+    status: "paid",
+  });
+  assertEquals(await writePlannedOccurrenceDecision(context, input), {
+    planned_movement_id: 8,
+    occurrence_on: "2026-02-28",
+    status: "paid",
+  });
+  assertEquals(stored.length, 1);
+  assertEquals(queries.some((query) => query.some((step) => step.includes('eq("owner_id", "owner-a")'))), true);
+  assertEquals(queries.filter((query) => query.some((step) => step.startsWith("insert("))).length, 1);
+});
+
+Deno.test("las fechas futuras y las que no genera el plan no se pueden resolver", async () => {
+  const { db } = fakeDb((query) =>
+    query[0] === 'from("planned_movements")'
+      ? {
+        data: [{
+          id: 9,
+          direction: "out",
+          description: "Pago",
+          amount: 20,
+          planned_on: "2026-12-20",
+          is_monthly: false,
+        }],
+        error: null,
+      }
+      : { data: [], error: null }
+  );
+  const context = { db, ownerId: "owner-a", now: new Date("2026-12-22T11:00:00Z"), today: TODAY };
+  await assertRejects(() =>
+    writePlannedOccurrenceDecision(context, {
+      planned_id: 9,
+      occurrence_on: "2026-12-23",
+      status: "paid",
+    })
+  );
+  await assertRejects(() =>
+    writePlannedOccurrenceDecision(context, {
+      planned_id: 9,
+      occurrence_on: "2026-12-21",
+      status: "dismissed",
+    })
+  );
 });
 
 Deno.test("traspasos propios, otras divisas y devoluciones no inflan el gasto habitual", () => {

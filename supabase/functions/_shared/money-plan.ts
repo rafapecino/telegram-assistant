@@ -19,7 +19,7 @@ import {
 import { loadMovementsSince } from "./finance-insights.ts";
 import { addDaysToDate, describeDate } from "./madrid-time.ts";
 import { isSameMerchant, merchantKey, type Movement } from "./merchants.ts";
-import { deleteOwned, insertOwned, listOwned, type OwnedTable, updateOwned } from "./owned.ts";
+import { deleteOwned, findOwned, insertOwned, listOwned, type OwnedTable, updateOwned } from "./owned.ts";
 import {
   type ActiveSubscription,
   addMonths,
@@ -34,6 +34,8 @@ const MAX_HORIZON_DAYS = 92;
 /** Un saldo de hace más no sirve: la consulta es tres veces al día. */
 const BALANCE_MAX_AGE_HOURS = 48;
 const HISTORY_WEEKS = 12;
+/** Limita las cuotas mensuales reconstruidas al periodo con historial bancario disponible. */
+const OCCURRENCE_HISTORY_DAYS = HISTORY_WEEKS * 7;
 const MIN_WEEKS = 4;
 /** Un pago puede llegar unos días antes o después de lo previsto. */
 const MATCH_DAYS = 7;
@@ -53,6 +55,18 @@ export interface Reserve {
   name: string;
   amount: number;
 }
+export type PlannedOccurrenceStatus = "paid" | "dismissed";
+export interface PlannedOccurrenceDecision {
+  planned_movement_id: number;
+  occurrence_on: string;
+  status: PlannedOccurrenceStatus;
+}
+const OCCURRENCE_DECISIONS: OwnedTable<PlannedOccurrenceDecision> = {
+  table: "planned_occurrence_decisions",
+  columns: "planned_movement_id,occurrence_on,status",
+  what: "la decisión del vencimiento",
+  order: "occurrence_on",
+};
 export const PLANNED: OwnedTable<PlannedMovement> = {
   table: "planned_movements",
   columns: "id,direction,description,amount,planned_on,is_monthly",
@@ -67,6 +81,7 @@ export interface PlanData {
   now: Date;
   balance: StoredBalance | null;
   planned: PlannedMovement[];
+  occurrenceDecisions?: PlannedOccurrenceDecision[];
   subscriptions: Pick<ActiveSubscription, "name" | "amount" | "period" | "nextOn" | "merchant_key">[];
   reserves: Reserve[];
   expenses: Movement[];
@@ -188,17 +203,103 @@ function withoutBooked(items: PlanItem[], expenses: Movement[], incomes: Movemen
   return { pending, booked, review };
 }
 
-function plannedItems(planned: PlannedMovement[], from: string, until: string): PlanItem[] {
+function plannedItems(
+  planned: PlannedMovement[],
+  from: string,
+  until: string,
+  decisions: Set<string> = new Set(),
+): PlanItem[] {
   return planned.flatMap((row) => {
     const items: PlanItem[] = [];
+    // Los cobros caducados no se dan por seguros; los pagos siguen pendientes hasta una decisión expresa.
+    const first = row.direction === "out"
+      ? (row.is_monthly && row.planned_on < addDaysToDate(from, -(OCCURRENCE_HISTORY_DAYS - MATCH_DAYS))
+        ? addDaysToDate(from, -(OCCURRENCE_HISTORY_DAYS - MATCH_DAYS))
+        : row.planned_on)
+      : from;
     for (let times = 0; times === 0 || row.is_monthly; times++) {
       const date = addMonths(row.planned_on, times);
       if (date > until) break;
       const amount = row.direction === "in" ? Number(row.amount) : -Number(row.amount);
-      if (date >= from) items.push({ date, description: row.description, amount, source: "planned" });
+      if (date >= first && !decisions.has(`${row.id}:${date}`)) {
+        items.push({ date, description: row.description, amount, source: "planned" });
+      }
     }
     return items;
   });
+}
+
+/** Fechas generadas desde el origen, para conservar los vencimientos del día 31 tras febrero. */
+export function generatedOccurrences(row: PlannedMovement, from: string, until: string): string[] {
+  const dates: string[] = [];
+  for (let times = 0;; times++) {
+    const date = addMonths(row.planned_on, times);
+    if (date > until) break;
+    if (date >= from) dates.push(date);
+    if (!row.is_monthly) break;
+  }
+  return dates;
+}
+
+export function isGeneratedOccurrence(row: PlannedMovement, date: string): boolean {
+  return generatedOccurrences(row, row.planned_on, date).at(-1) === date;
+}
+
+export async function listPlannedOccurrenceDecisions(
+  { db, ownerId }: Context,
+  params: URLSearchParams,
+): Promise<PlannedOccurrenceDecision[]> {
+  const plannedId = params.get("planned_id");
+  const filters = plannedId === null ? {} : { planned_movement_id: readId(plannedId) };
+  const rows: PlannedOccurrenceDecision[] = [];
+  for (let offset = 0;; offset += 500) {
+    const { data, error } = await db.from(OCCURRENCE_DECISIONS.table)
+      .select(OCCURRENCE_DECISIONS.columns).eq("owner_id", ownerId).match(filters)
+      .order("occurrence_on").order("planned_movement_id").range(offset, offset + 499);
+    if (error) throw new Error(`No se pudieron leer las decisiones de vencimientos: ${error.message}`);
+    const page = (data ?? []) as PlannedOccurrenceDecision[];
+    rows.push(...page);
+    if (page.length < 500) return rows;
+  }
+}
+
+export async function writePlannedOccurrenceDecision(
+  { db, ownerId, today }: Context,
+  input: Input,
+): Promise<PlannedOccurrenceDecision> {
+  const plannedId = readId(input.planned_id);
+  const occurrenceOn = readDate(input.occurrence_on, "la fecha del vencimiento");
+  const status = readChoice(input.status, ["paid", "dismissed"] as const, "la decisión del vencimiento");
+  if (occurrenceOn > today) throw new UserFacingError("No puedes resolver un vencimiento futuro.");
+  const planned = await findOwned(db, ownerId, PLANNED, plannedId);
+  if (!isGeneratedOccurrence(planned, occurrenceOn)) {
+    throw new UserFacingError("La fecha no corresponde a un vencimiento de este movimiento.");
+  }
+
+  const filters = { planned_movement_id: plannedId, occurrence_on: occurrenceOn };
+  const existing = await listOwned(db, ownerId, OCCURRENCE_DECISIONS, filters);
+  if (existing[0]?.status === status) return existing[0];
+  if (existing[0]) {
+    const { data, error } = await db.from(OCCURRENCE_DECISIONS.table).update({ status })
+      .eq("owner_id", ownerId).eq("planned_movement_id", plannedId).eq("occurrence_on", occurrenceOn)
+      .select(OCCURRENCE_DECISIONS.columns).single();
+    if (error) throw new Error(`No se pudo cambiar la decisión del vencimiento: ${error.message}`);
+    return data as PlannedOccurrenceDecision;
+  }
+
+  const { data, error } = await db.from(OCCURRENCE_DECISIONS.table)
+    .insert({ ...filters, status, owner_id: ownerId }).select(OCCURRENCE_DECISIONS.columns).single();
+  if (!error) return data as PlannedOccurrenceDecision;
+  // Two identical clicks can race between the read and insert. Re-read the unique key and converge to one result.
+  const raced = await listOwned(db, ownerId, OCCURRENCE_DECISIONS, filters);
+  if (raced[0]?.status === status) return raced[0];
+  if (raced[0]) {
+    const { data: updated, error: updateError } = await db.from(OCCURRENCE_DECISIONS.table).update({ status })
+      .eq("owner_id", ownerId).eq("planned_movement_id", plannedId).eq("occurrence_on", occurrenceOn)
+      .select(OCCURRENCE_DECISIONS.columns).single();
+    if (!updateError) return updated as PlannedOccurrenceDecision;
+  }
+  throw new Error(`No se pudo guardar la decisión del vencimiento: ${error.message}`);
 }
 
 /** Si el mismo pago está apuntado a mano y como suscripción, manda lo apuntado a mano. */
@@ -260,7 +361,10 @@ function readBalance({ balance, now }: PlanData, notes: string[]): MoneyPlan["ba
 
 /** Lo que falta por llegar. Un cobro que debía haber llegado no se da por seguro; un pago, sí. */
 function upcomingItems(data: PlanData, expenses: Movement[], incomes: Movement[], notes: string[]): PlanItem[] {
-  const planned = plannedItems(data.planned, addDaysToDate(data.today, -MATCH_DAYS), data.until);
+  const decisions = new Set(
+    (data.occurrenceDecisions ?? []).map((row) => `${row.planned_movement_id}:${row.occurrence_on}`),
+  );
+  const planned = plannedItems(data.planned, addDaysToDate(data.today, -MATCH_DAYS), data.until, decisions);
   const { pending, booked, review } = withoutBooked(planned, expenses, incomes, data.today);
   if (review.length) {
     notes.push(
@@ -354,20 +458,32 @@ const loadMovements = async (db: SupabaseClient, table: "expenses" | "incomes", 
 export async function loadMoneyPlan(context: Context, options: { until?: unknown; purchase?: unknown }) {
   const { db, ownerId, now, today } = context;
   const until = readHorizon(options.until, today), purchase = readOptionalAmount(options.purchase, "la compra");
-  const [balance, planned, subscriptions, reserves, expenses, incomes, budgets] = await Promise.all([
-    loadBankBalance(db),
-    listOwned(db, ownerId, PLANNED),
-    loadSubscriptions(context),
-    listOwned(db, ownerId, RESERVES),
-    loadMovements(db, "expenses", today),
-    loadMovements(db, "incomes", today),
-    loadBudgetStatuses(db, now),
-  ]);
-  const data = { today, until, now, balance, planned, subscriptions: subscriptions.active, reserves };
+  const [balance, planned, subscriptions, reserves, occurrenceDecisions, expenses, incomes, budgets] = await Promise
+    .all([
+      loadBankBalance(db),
+      listOwned(db, ownerId, PLANNED),
+      loadSubscriptions(context),
+      listOwned(db, ownerId, RESERVES),
+      listPlannedOccurrenceDecisions(context, new URLSearchParams()),
+      loadMovements(db, "expenses", today),
+      loadMovements(db, "incomes", today),
+      loadBudgetStatuses(db, now),
+    ]);
+  const data = {
+    today,
+    until,
+    now,
+    balance,
+    planned,
+    occurrenceDecisions,
+    subscriptions: subscriptions.active,
+    reserves,
+  };
   return {
     plan: calculatePlan({ ...data, expenses, incomes, budgets, purchase }),
     planned,
     reserves,
+    occurrenceDecisions,
   };
 }
 

@@ -7,7 +7,13 @@ import { loadEmailImport, writeEmailImport } from "./email-import.ts";
 import { loadExpiries, writeExpiry } from "./expiries.ts";
 import type { Input } from "./fields.ts";
 import { loadGoals, writeGoal } from "./goals.ts";
-import { loadMoneyPlan, writePlanned, writeReserve } from "./money-plan.ts";
+import {
+  listPlannedOccurrenceDecisions,
+  loadMoneyPlan,
+  writePlanned,
+  writePlannedOccurrenceDecision,
+  writeReserve,
+} from "./money-plan.ts";
 import { loadOrders, writeOrder } from "./orders.ts";
 import { changePattern, loadLearning } from "./pattern-changes.ts";
 import { draftRule } from "./rule-drafts.ts";
@@ -24,6 +30,7 @@ type Write = (context: Context, input: Input) => Promise<object | void>;
 export const MODULE_READS: Record<string, Read> = {
   money_plan: (context, params) =>
     loadMoneyPlan(context, { until: params.get("until"), purchase: params.get("purchase") }),
+  planned_occurrence_decisions: listPlannedOccurrenceDecisions,
   subscriptions: (context) => loadSubscriptions(context),
   goals: (context) => loadGoals(context),
   rules: (context) => loadRules(context),
@@ -38,6 +45,7 @@ export const MODULE_READS: Record<string, Read> = {
 
 export const MODULE_WRITES: Record<string, Write> = {
   planned_movements: writePlanned,
+  planned_occurrence_decisions: writePlannedOccurrenceDecision,
   reserves: writeReserve,
   subscriptions: writeSubscription,
   goals: writeGoal,

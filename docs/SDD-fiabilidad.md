@@ -10,7 +10,7 @@ La versión de producción y la de cada rama se comprueban por separado. Una ent
 
 | Entrega | Estado al abrir este documento | Condición de cierre |
 |---|---|---|
-| 1. Disponible y conciliación | 1A en revisión. 1B pendiente | Los cargos dudosos no liberan dinero y ningún vencimiento sin resolver caduca en silencio. |
+| 1. Disponible y conciliación | 1A integrada. 1B: persistencia/API implementadas; revisión pendiente | Los cargos dudosos no liberan dinero y ningún vencimiento sin resolver caduca en silencio. |
 | 2. Importación y saldo | Pendiente | Una caída de la IA no pierde apuntes y una conexión cerrada deja de alimentar el simulador. |
 | 3. Recordatorios y entregas | Pendiente | Cada aviso tiene resultado propio y un fallo no bloquea el siguiente. |
 | 4. Pruebas y publicación | Pendiente | GitHub prueba las migraciones y detecta divergencias entre la versión publicada y la prevista. |
@@ -34,6 +34,10 @@ La versión de producción y la de cada rama se comprueban por separado. Una ent
 Código y pruebas en [money-plan.ts](../supabase/functions/_shared/money-plan.ts) y [money-plan_test.ts](../supabase/functions/_shared/money-plan_test.ts). Este paso no cambia las tablas ni la interfaz de la API. Se revierte recuperando la versión anterior del módulo.
 
 ## 1B. Vencimientos y decisiones manuales
+
+**Fase actual: persistencia y API.** La migración crea decisiones por propietario, previsión y fecha. Sin decisión, el pago permanece pendiente; `paid` y `dismissed` excluyen solo esa ocurrencia. El servidor valida que la fecha la genere la previsión. Las previsiones mensuales se reconstruyen dentro de los 84 días de historial disponible; las previsiones de un solo vencimiento se conservan aunque sean antiguas. La API lee las decisiones por páginas para no perder registros al superar el límite de PostgREST.
+
+La interfaz para revisar, confirmar, descartar y deshacer queda como fase siguiente. No se aplica la migración ni se despliega hasta revisar esta entrega y sus comprobaciones.
 
 La consulta actual mira siete días hacia atrás. Ampliar el plazo solo aplazaría el problema. Registrar el estado de cada vencimiento por propietario, previsión y fecha, con una restricción de unicidad. Distinguir pendiente, confirmado y descartado. Resolver una mensualidad no afecta a las siguientes. El botón de confirmación debe indicar la fecha, el concepto y el importe. Permitir deshacer la decisión y evitar que el mismo cargo liquide dos pagos.
 
