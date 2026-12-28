@@ -291,7 +291,7 @@ export async function writePlannedOccurrenceDecision(
   }
 
   const filters = { planned_movement_id: plannedId, occurrence_on: occurrenceOn };
-  const existing = await listOwned(db, ownerId, OCCURRENCE_DECISIONS, filters);
+  const existing = await listOwned<PlannedOccurrenceDecision>(db, ownerId, OCCURRENCE_DECISIONS, filters);
   if (existing[0]?.status === status) return existing[0];
   if (existing[0]) {
     const { data, error } = await db.from(OCCURRENCE_DECISIONS.table).update({
@@ -311,7 +311,7 @@ export async function writePlannedOccurrenceDecision(
     throw new Error(`No se pudo guardar la decisión del vencimiento: ${error.message}`);
   }
   // Si dos clics se cruzaron, aceptar solo una decisión idéntica a la ya guardada.
-  const raced = await listOwned(db, ownerId, OCCURRENCE_DECISIONS, filters);
+  const raced = await listOwned<PlannedOccurrenceDecision>(db, ownerId, OCCURRENCE_DECISIONS, filters);
   if (raced[0]?.status === status) return raced[0];
   throw new Error(`No se pudo guardar la decisión del vencimiento: ${error.message}`);
 }
