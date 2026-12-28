@@ -26,6 +26,7 @@ import chatbotLogo from './assets/chatbot-logo.png';
 import CloudSky from './CloudSky';
 import {SKY_PRESETS, skyPhase} from './sky';
 import {energyDrinkCans,isTobaccoShop} from './spending';
+import {weekRangeTitle} from './agenda-title';
 import {Loading} from './Loading';
 import {Emoji} from './Emoji';
 import {ChatAvatar,FestiveCorner,FestiveSky} from './FestiveDecor';
@@ -670,7 +671,7 @@ function AgendaSection({token,reminders,birthdays,habits,checks,calendar,saveEve
     if(view==='week'){setAnchor(addDays(anchor,7*step));return}
     const month=firstOfMonth(anchor,step);setAnchor(month);setSelected(month.slice(0,7)===today.slice(0,7)?today:month);
   }
-  const title=view==='week'?`${shortDay(from)} – ${shortDay(to)} · ${monthTitle(to)}`:monthTitle(anchor);
+  const title=view==='week'?weekRangeTitle(from,to,today):monthTitle(anchor);
   return <>
     {problem&&<div className="alert" role="alert"><AlertCircle size={18}/><span>{problem}</span></div>}
     <Card title="Agenda" aside={<div className="segmented" role="group" aria-label="Vista"><button className={view==='week'?'selected':''} aria-pressed={view==='week'} onClick={()=>setView('week')}>Semana</button><button className={view==='month'?'selected':''} aria-pressed={view==='month'} onClick={()=>setView('month')}>Mes</button></div>}>

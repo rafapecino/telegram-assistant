@@ -42,6 +42,37 @@ await check('la Agenda enseña los cumpleaños en Semana y en Mes, con su entrad
   await page.close();
 });
 
+await check('la Agenda en Mes pinta un punto de color para los cumpleaños', async () => {
+  const page = await openPanel('/?section=agenda');
+  await page.getByRole('button', {name: 'Mes', exact: true}).click();
+  const dot = page.locator('.agenda-dots i.birthday').first();
+  await dot.waitFor({state: 'attached'});
+  assert.notEqual(await dot.evaluate((element) => getComputedStyle(element).backgroundColor), 'rgba(0, 0, 0, 0)');
+  await page.close();
+});
+
+await check('la Agenda en Semana ajusta el texto a su columna y titula la semana que cruza de año', async () => {
+  const page = await openPanel('/?section=agenda', async () => ({
+    ...DATA,
+    birthdays: [{id: 1, name: 'Alejandro Fernández-Prueba', month: 12, day: 9, year: null}],
+    habits: [{id: 1, name: 'Estudiar inglés avanzado', scheduled_days: [1, 2, 3, 4, 5, 6, 7], ask_time: '20:00:00', created_at: '2026-11-01T10:00:00Z'}],
+  }));
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({width, height: 900});
+    await page.locator('.agenda-day.is-today').waitFor();
+    // Un elemento que se sale de su día queda cortado: ninguno debe pasar del borde derecho de su columna.
+    const spilled = await page.locator('.agenda-day').evaluateAll((days) => days.flatMap((day) => {
+      const right = day.getBoundingClientRect().right;
+      return [...day.querySelectorAll('.agenda-item, .agenda-item *')].filter((element) => element.getBoundingClientRect().right > right + 0.5).map((element) => element.textContent);
+    }));
+    assert.deepEqual(spilled, [], `${width} px`);
+  }
+  const next = page.getByRole('button', {name: 'Semana siguiente'});
+  for (let week = 0; week < 3; week++) await next.click();
+  assert.equal(await page.locator('.agenda-toolbar h3').textContent(), '28 dic – 3 ene');
+  await page.close();
+});
+
 await check('la Agenda distingue los días señalados de los eventos', async () => {
   const withHoliday = {connected: true, events: [
     {title: 'La Inmaculada (festivo)', start: null, date: '2026-12-08', isSpecialDay: true}, ...DATA.calendar.events,
