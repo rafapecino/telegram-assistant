@@ -1,12 +1,23 @@
 import { assertEquals, assertRejects, assertThrows } from "jsr:@std/assert@1.0.19";
-import { likePattern, parseMovementFilters, searchEverything, searchMovements } from "./search.ts";
+import {
+  accentInsensitivePattern,
+  parseMovementFilters,
+  searchEverything,
+  searchMovements,
+  totalMovements,
+} from "./search.ts";
 import { fakeDb, withFakeFetch } from "./testing.ts";
 
 const TODAY = "2026-10-28";
 const params = (values: Record<string, string>) => new URLSearchParams(values);
 
-Deno.test("los comodines de ilike se buscan tal cual", () => {
-  assertEquals(likePattern("50%_off\\"), "%50\\%\\_off\\\\%");
+Deno.test("el patrón ignora acentos y mayúsculas, y busca tal cual los caracteres especiales", () => {
+  assertEquals(accentInsensitivePattern("Camión"), "[cç][aáàâäãå]m[iíìîï][oóòôöõ][nñ]");
+  assertEquals(accentInsensitivePattern("camion"), accentInsensitivePattern("CAMIÓN"));
+  assertEquals(accentInsensitivePattern("50%_off (1+1)."), "50%_[oóòôöõ]ff \\(1\\+1\\)\\.");
+  const matcher = new RegExp(accentInsensitivePattern("camion"), "i");
+  assertEquals(matcher.test("Camión de bomberos"), true);
+  assertEquals(matcher.test("Camping"), false);
 });
 
 Deno.test("valida categoría, fechas y longitud del texto", () => {
@@ -38,7 +49,7 @@ Deno.test("filtra gastos e ingresos en la base de datos y los mezcla por fecha",
   assertEquals(queries[0], [
     'from("expenses")',
     'select("id,booking_date,description,amount,category")',
-    'ilike("description", "%café%")',
+    'filter("description", "imatch", "[cç][aáàâäãå]f[eéèêë]")',
     'gte("booking_date", "2026-10-01")',
     'lte("booking_date", "2026-10-28")',
     'order("booking_date", {"ascending":false})',
@@ -53,6 +64,41 @@ Deno.test("con una categoría de gasto no salen ingresos, y con Ingresos no sale
   assertEquals(queries[0].includes('eq("category", "Ocio")'), true);
   const { db: incomesOnly, queries: incomeQueries } = fakeDb(() => ({ data: [] }));
   await searchMovements(incomesOnly, { text: "", category: "Ingresos", from: null, to: null });
+  assertEquals(incomeQueries.map((query) => query[0]), ['from("incomes")']);
+});
+
+Deno.test("los totales suman todas las páginas del periodo, no solo los 300 más recientes", async () => {
+  const expenseRows = Array.from({ length: 700 }, () => ({ amount: "0.10" }));
+  const { db, queries } = fakeDb((query) => {
+    const range = query.find((step) => step.startsWith("range("));
+    const [start, end] = range!.slice(6, -1).split(", ").map(Number);
+    return query[0] === 'from("expenses")'
+      ? { data: expenseRows.slice(start, end + 1), count: expenseRows.length }
+      : { data: [{ amount: "1000.5" }], count: 1 };
+  });
+  const totals = await totalMovements(db, { text: "", category: "", from: "2026-07-30", to: TODAY });
+  assertEquals(totals, { expense_count: 700, income_count: 1, spent: 70, earned: 1000.5 });
+  const expensePages = queries.filter((query) => query[0] === 'from("expenses")');
+  assertEquals(expensePages.length, 2);
+  assertEquals(expensePages[0].includes('gte("booking_date", "2026-07-30")'), true);
+});
+
+Deno.test("los totales respetan la categoría: Ingresos no suma gastos y una de gasto no suma ingresos", async () => {
+  const { db, queries } = fakeDb(() => ({ data: [{ amount: 5 }], count: 1 }));
+  assertEquals(await totalMovements(db, { text: "", category: "Ocio", from: null, to: null }), {
+    expense_count: 1,
+    income_count: 0,
+    spent: 5,
+    earned: 0,
+  });
+  assertEquals(queries.map((query) => query[0]), ['from("expenses")']);
+  const { db: incomesOnly, queries: incomeQueries } = fakeDb(() => ({ data: [{ amount: 7 }], count: 1 }));
+  assertEquals(await totalMovements(incomesOnly, { text: "", category: "Ingresos", from: null, to: null }), {
+    expense_count: 0,
+    income_count: 1,
+    spent: 0,
+    earned: 7,
+  });
   assertEquals(incomeQueries.map((query) => query[0]), ['from("incomes")']);
 });
 
@@ -71,6 +117,15 @@ Deno.test("la búsqueda global mira en todo y sin Google conectado no falla", as
     assertEquals(tables.includes(`from("${table}")`), true, table);
   }
   await assertRejects(() => searchEverything(db, "a", TODAY), Error, "dos letras");
+});
+
+Deno.test("la búsqueda global solo ofrece recordatorios pendientes, los que muestra su sección", async () => {
+  const { db, queries } = fakeDb((query) => query[0] === 'from("google_connections")' ? { data: null } : { data: [] });
+  await searchEverything(db, "prueba", TODAY);
+  const reminderQuery = queries.find((query) => query[0] === 'from("reminders")')!;
+  assertEquals(reminderQuery.includes('is("sent_at", null)'), true);
+  const shoppingQuery = queries.find((query) => query[0] === 'from("shopping_items")')!;
+  assertEquals(shoppingQuery.some((step) => step.startsWith("is(")), false);
 });
 
 Deno.test("si Google falla, enseña lo demás y avisa", async () => {

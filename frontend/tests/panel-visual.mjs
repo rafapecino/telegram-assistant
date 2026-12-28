@@ -42,6 +42,37 @@ await check('la Agenda enseña los cumpleaños en Semana y en Mes, con su entrad
   await page.close();
 });
 
+await check('la Agenda en Mes pinta un punto de color para los cumpleaños', async () => {
+  const page = await openPanel('/?section=agenda');
+  await page.getByRole('button', {name: 'Mes', exact: true}).click();
+  const dot = page.locator('.agenda-dots i.birthday').first();
+  await dot.waitFor({state: 'attached'});
+  assert.notEqual(await dot.evaluate((element) => getComputedStyle(element).backgroundColor), 'rgba(0, 0, 0, 0)');
+  await page.close();
+});
+
+await check('la Agenda en Semana ajusta el texto a su columna y titula la semana que cruza de año', async () => {
+  const page = await openPanel('/?section=agenda', async () => ({
+    ...DATA,
+    birthdays: [{id: 1, name: 'Alejandro Fernández-Prueba', month: 12, day: 9, year: null}],
+    habits: [{id: 1, name: 'Estudiar inglés avanzado', scheduled_days: [1, 2, 3, 4, 5, 6, 7], ask_time: '20:00:00', created_at: '2026-11-01T10:00:00Z'}],
+  }));
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({width, height: 900});
+    await page.locator('.agenda-day.is-today').waitFor();
+    // Un elemento que se sale de su día queda cortado: ninguno debe pasar del borde derecho de su columna.
+    const spilled = await page.locator('.agenda-day').evaluateAll((days) => days.flatMap((day) => {
+      const right = day.getBoundingClientRect().right;
+      return [...day.querySelectorAll('.agenda-item, .agenda-item *')].filter((element) => element.getBoundingClientRect().right > right + 0.5).map((element) => element.textContent);
+    }));
+    assert.deepEqual(spilled, [], `${width} px`);
+  }
+  const next = page.getByRole('button', {name: 'Semana siguiente'});
+  for (let week = 0; week < 3; week++) await next.click();
+  assert.equal(await page.locator('.agenda-toolbar h3').textContent(), '28 dic – 3 ene');
+  await page.close();
+});
+
 await check('la Agenda distingue los días señalados de los eventos', async () => {
   const withHoliday = {connected: true, events: [
     {title: 'La Inmaculada (festivo)', start: null, date: '2026-12-08', isSpecialDay: true}, ...DATA.calendar.events,
@@ -390,6 +421,29 @@ await check('un dato roto deja un aviso con «Reintentar» solo en su sección: 
   await page.getByText('Recordatorio inventado').first().waitFor();
   assert.equal(await warning.count(), 0, 'el aviso sigue tras reintentar con datos buenos');
   assert.ok(consoleErrors.some((text) => text.includes('Error al pintar la sección')), 'el error no queda en la consola');
+  await page.close();
+});
+
+await check('un error al guardar sale a la vista aunque se haya bajado en la página, no se vacía el formulario y se quita al cambiar de sección', async () => {
+  const birthdays = Array.from({length: 25}, (_, index) => ({id: index + 1, name: `Persona ${index + 1}`, month: 6, day: 1 + index, year: null}));
+  const page = await openPanel('/?section=cumpleanos', async () => ({...DATA, birthdays}));
+  await page.route(/resource=birthdays/, (route) => route.request().method() === 'POST'
+    ? route.fulfill({status: 400, json: {error: 'El 29 de febrero de 2023 no existe: ese año no fue bisiesto.'}})
+    : route.fallback());
+  await page.getByLabel('Nombre').fill('Alguien inventado');
+  await page.getByLabel('Día').fill('29');
+  await page.getByLabel('Mes').selectOption('2');
+  await page.getByLabel('Año opcional').fill('2023');
+  await page.evaluate(() => window.scrollTo(0, 220));
+  await page.locator('form.stack-form button[type=submit]').click();
+  const alert = page.getByRole('alert').filter({hasText: 'no fue bisiesto'});
+  await alert.waitFor();
+  const box = await alert.boundingBox();
+  assert.ok(box.y >= 0 && box.y + box.height <= 900, `el aviso está fuera de la pantalla (y=${box.y})`);
+  assert.equal(await page.getByLabel('Nombre').inputValue(), 'Alguien inventado', 'un guardado fallido no vacía el formulario');
+  await page.locator('a.nav-item', {hasText: 'Agenda'}).click();
+  await page.locator('.agenda-legend').waitFor();
+  assert.equal(await page.getByRole('alert').filter({hasText: 'no fue bisiesto'}).count(), 0, 'el error sigue al cambiar de sección');
   await page.close();
 });
 

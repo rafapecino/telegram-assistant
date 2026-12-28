@@ -58,17 +58,23 @@ function fallbackProvider(): ChatProvider | null {
 /** Caído, sin cuota o sin respuesta a tiempo: merece probar otro. Otro 400 o un 401 fallarían igual. */
 class ProviderUnavailableError extends Error {}
 
+/**
+ * El modelo contestó, pero con nada utilizable (vacío, JSON roto o rechazado por Groq al validarlo). Es un fallo del
+ * momento: volver a preguntar suele bastar, y si no, se prueba el respaldo.
+ */
+class ProviderBadOutputError extends ProviderUnavailableError {}
+
 /** 413: la petición no cabe en la cuota por minuto. Al llegar al límite de gasto, Groq da un 400 con ese código. */
 function isUnavailable(status: number, body: string): boolean {
   return status === 429 || status >= 500 || status === 413 || body.includes("blocked_api_access");
 }
 
-/** Devuelve el texto que contesta el modelo. */
+/** Devuelve el JSON que contesta el modelo, sin validar su contenido. */
 async function requestCompletion(
   provider: ChatProvider,
   messages: { role: string; content: string }[],
   temperature: number,
-): Promise<string> {
+): Promise<unknown> {
   let response: Response;
   try {
     response = await fetch(provider.url, {
@@ -89,26 +95,51 @@ async function requestCompletion(
   if (!response.ok) {
     const body = await response.text();
     const failure = `${provider.name} respondió ${response.status}: ${body}`;
+    if (body.includes("json_validate_failed")) throw new ProviderBadOutputError(failure);
     throw isUnavailable(response.status, body) ? new ProviderUnavailableError(failure) : new Error(failure);
   }
   const completion = await response.json();
-  return completion.choices?.[0]?.message?.content;
+  const content = completion.choices?.[0]?.message?.content;
+  if (typeof content !== "string" || !content.trim()) {
+    throw new ProviderBadOutputError(`${provider.name} devolvió una respuesta vacía`);
+  }
+  try {
+    return JSON.parse(content);
+  } catch {
+    throw new ProviderBadOutputError(`${provider.name} no devolvió un JSON válido: ${content}`);
+  }
+}
+
+/** Una respuesta inservible de Groq se pide una segunda vez antes de darlo por caído. */
+async function requestCompletionRetryingBadOutput(
+  provider: ChatProvider,
+  messages: { role: string; content: string }[],
+  temperature: number,
+): Promise<unknown> {
+  try {
+    return await requestCompletion(provider, messages, temperature);
+  } catch (error) {
+    if (!(error instanceof ProviderBadOutputError)) throw error;
+    console.warn(`${provider.name} dio una respuesta inservible, se repite la petición (${errorMessage(error)})`);
+    return await requestCompletion(provider, messages, temperature);
+  }
 }
 
 /** Groq primero; si no está disponible y hay respaldo, el respaldo. */
 async function completeWithFallback(
   messages: { role: string; content: string }[],
   temperature: number,
-): Promise<{ content: string; providerName: string }> {
+): Promise<unknown> {
   const groq = groqProvider();
   try {
-    return { content: await requestCompletion(groq, messages, temperature), providerName: groq.name };
+    return await requestCompletionRetryingBadOutput(groq, messages, temperature);
   } catch (error) {
     const fallback = fallbackProvider();
     if (!(error instanceof ProviderUnavailableError) || !fallback) throw error;
     console.warn(`Groq no disponible, se usa el respaldo (${errorMessage(error)})`);
     try {
-      return { content: await requestCompletion(fallback, messages, temperature), providerName: fallback.name };
+      // Sin segundo intento: el respaldo es de pago, y con Groq ya repetido una vez cada mensaje costaría una llamada más.
+      return await requestCompletion(fallback, messages, temperature);
     } catch (fallbackError) {
       throw new Error(`${error.message} | ${errorMessage(fallbackError)}`);
     }
@@ -124,10 +155,5 @@ export async function askGroqForJson(systemPrompt: string, userMessage: string, 
     { role: "system", content: systemPrompt },
     { role: "user", content: userMessage },
   ];
-  const { content, providerName } = await completeWithFallback(messages, temperature);
-  try {
-    return JSON.parse(content);
-  } catch {
-    throw new Error(`${providerName} no devolvió un JSON válido: ${content}`);
-  }
+  return await completeWithFallback(messages, temperature);
 }

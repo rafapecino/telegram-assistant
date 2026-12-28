@@ -82,9 +82,19 @@ export interface HabitGap {
   end: string;
 }
 
-/** Un hueco por hábito sin contestar. Se calculan sobre el día entero para que no cambien según avanza la hora. */
-export function habitGaps(habits: Habit[], events: CalendarEvent[], date: string, now: Date): HabitGap[] {
-  const slots = freeIntervals(events, date, madridLocalToUtc(`${date}T00:00`))
+/**
+ * Un hueco por hábito sin contestar. Por defecto se calculan sobre el día entero para que no cambien según avanza la
+ * hora: la clave de los avisos lleva el inicio del hueco y, si se movía, cada pasada mandaría uno nuevo. Quien solo
+ * enseña los huecos (el plan del panel) pide `isFromNow`, para no ofrecer uno que ya ha pasado.
+ */
+export function habitGaps(
+  habits: Habit[],
+  events: CalendarEvent[],
+  date: string,
+  now: Date,
+  isFromNow = false,
+): HabitGap[] {
+  const slots = freeIntervals(events, date, isFromNow ? now : madridLocalToUtc(`${date}T00:00`))
     .filter((slot) => slot.end - Math.max(slot.start, now.getTime()) >= 60 * MS_PER_MINUTE);
   if (!slots.length) return [];
   return habits.map((habit, index) => {
@@ -151,7 +161,7 @@ export async function loadDayPlan(context: Context, requested?: unknown) {
     date,
     events: events.map((event) => planEvent(event, places, margin)),
     // Sin calendario no se sabe qué está ocupado: no se inventan huecos.
-    gaps: agenda.value && date >= today ? habitGaps(habits, agenda.value, date, now) : [],
+    gaps: agenda.value && date >= today ? habitGaps(habits, agenda.value, date, now, true) : [],
     weather: weather.value,
     sources: [agenda.source, weather.source],
     places,

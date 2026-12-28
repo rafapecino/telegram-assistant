@@ -32,6 +32,92 @@ const postsTo = (page, resource) => {
 };
 const fitsWidth = (page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 
+/** El chat simulado: `answers` dice qué responde a cada envío (un código de error o la respuesta) y se apunta cada POST. */
+async function openChat(answers, stored = []) {
+  let messages = stored;
+  const sent = [];
+  const page = await openPanel('/');
+  await page.route(`${API_HOST}/**`, async (route) => {
+    const resource = new URL(route.request().url()).searchParams.get('resource');
+    if (resource === 'chat_messages') return route.fulfill({json: messages});
+    if (resource !== 'chat') return route.fallback();
+    const body = route.request().postDataJSON();
+    sent.push(body);
+    const answer = answers.shift();
+    if (answer === 'network') return route.abort('connectionreset');
+    if (typeof answer === 'number') return route.fulfill({status: answer, json: {error: 'No se pudo completar la operación. Inténtalo de nuevo.'}});
+    messages = [...messages, {role: 'user', text: body.message, request_id: body.request_id}, {role: 'assistant', text: answer}];
+    return route.fulfill({json: {text: answer}});
+  });
+  return {page, sent, saved: () => messages};
+}
+const sendChat = async (page, text) => {
+  await page.locator('#chat-input').fill(text);
+  await page.getByRole('button', {name: 'Enviar mensaje'}).click();
+};
+
+await check('un mensaje del chat que falla se queda en pantalla y «Reintentar» lo envía con el mismo identificador', async () => {
+  const {page, sent} = await openChat([500, 'Has gastado 7,40 € este mes.']);
+  await sendChat(page, '¿Cuánto he gastado este mes?');
+  await page.getByText('No se ha podido enviar. No se pudo completar la operación.').waitFor();
+  assert.equal(await page.getByText('¿Cuánto he gastado este mes?').isVisible(), true);
+  await page.getByRole('button', {name: 'Reintentar'}).click();
+  await page.getByText('Has gastado 7,40 € este mes.').waitFor();
+  assert.equal(await page.getByText('No se ha podido enviar').count(), 0);
+  assert.equal(await page.getByText('¿Cuánto he gastado este mes?').count(), 1);
+  assert.equal(sent.length, 2);
+  assert.ok(sent[0].request_id);
+  assert.deepEqual(sent[1], sent[0]);
+  await page.close();
+});
+
+await check('un mensaje fallido sobrevive a recargar la página y se puede reintentar o descartar', async () => {
+  const {page, sent} = await openChat(['network', 'Tu próximo cumpleaños es el de Lucía.']);
+  await sendChat(page, '¿Cuándo es el próximo cumpleaños?');
+  await page.getByText('No se ha podido enviar.').waitFor();
+  await page.reload();
+  await page.getByText('¿Cuándo es el próximo cumpleaños?').waitFor();
+  await page.getByRole('button', {name: 'Reintentar'}).click();
+  await page.getByText('Tu próximo cumpleaños es el de Lucía.').waitFor();
+  assert.equal(sent[1].request_id, sent[0].request_id);
+  await page.reload();
+  await page.getByText('Tu próximo cumpleaños es el de Lucía.').waitFor();
+  assert.equal(await page.getByText('No se ha podido enviar').count(), 0);
+
+  const second = await openChat([500]);
+  await sendChat(second.page, 'Otra pregunta');
+  await second.page.getByRole('button', {name: 'Descartar'}).click();
+  assert.equal(await second.page.getByText('Otra pregunta').count(), 0);
+  await second.page.reload();
+  assert.equal(await second.page.getByText('Otra pregunta').count(), 0);
+  await Promise.all([page.close(), second.page.close()]);
+});
+
+await check('si el servidor sí guardó el mensaje aunque la respuesta se perdiera, no queda un duplicado pendiente', async () => {
+  const requestId = '3f2b8c1e-5d4a-4c7b-9e1f-0a1b2c3d4e5f';
+  const {page} = await openChat([], [{role: 'user', text: 'Apunta leche', request_id: requestId}, {role: 'assistant', text: 'Apuntado.'}]);
+  await page.evaluate((id) => sessionStorage.setItem('assistant-chat-outgoing', JSON.stringify([
+    {requestId: id, text: 'Apunta leche', status: 'sending', canRetry: true}])), requestId);
+  await page.reload();
+  await page.getByText('Apuntado.').waitFor();
+  assert.equal(await page.getByText('Apunta leche').count(), 1);
+  assert.equal(await page.getByText('No se ha podido enviar').count(), 0);
+  assert.equal(await page.evaluate(() => sessionStorage.getItem('assistant-chat-outgoing')), null);
+  await page.close();
+});
+
+await check('un mensaje fallido cabe a 360 px y sus botones se pulsan con el dedo', async () => {
+  const {page} = await openChat([500]);
+  await page.setViewportSize({width: 360, height: 780});
+  await sendChat(page, 'Pregunta de prueba bastante larga para comprobar que el texto se ajusta al ancho del móvil');
+  await page.getByRole('button', {name: 'Reintentar'}).waitFor();
+  assert.equal(await fitsWidth(page), true);
+  const heights = await settledHeights(page.locator('.chat-failed').getByRole('button'));
+  assert.ok(heights.every((height) => height >= 44), `botones de ${heights.join(', ')} px`);
+  await page.close();
+});
+
+
 await check('sin asuntos, «Requiere tu atención» no ocupa sitio; con un servidor antiguo, el Inicio sale igual', async () => {
   for (const data of [{...DATA, home: home([])}, DATA]) {
     const page = await openPanel('/', async () => data);

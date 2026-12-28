@@ -65,6 +65,10 @@ frontend/              React 19 + Vite + TypeScript; casi toda la interfaz está
    al resto. Lo que no es ninguna funcionalidad lo contesta `answerGeneralQuestion`, una conversación normal que nunca
    ve datos del usuario.
 4. El chat del panel (`panel-chat.ts`) guarda la conversación en `chat_messages`; Telegram no la guarda.
+   Cada mensaje que escribe el panel lleva un `request_id` (UUID) que se guarda con el turno del usuario: si la respuesta se
+   pierde y el panel reintenta con el mismo identificador, `replyToChat` devuelve la respuesta ya guardada en vez de repetir la
+   acción. El panel (`chat-outgoing.ts`) conserva en `sessionStorage` lo no confirmado y lo enseña con «Reintentar». Queda un hueco: si
+   la acción se hizo y falló el guardado de la conversación, el reintento la repite.
 5. Un «sí» o un «no» sueltos contestan la última pregunta de sí o no pendiente (`chat-questions.ts`), sin llamar a Groq.
 6. Las respuestas cortas de una línea a las acciones pasan por `withPersonalTone` (`personal-tone.ts`), que les da el
    tono del asistente. Si la reescritura pierde algún dato (texto entre comillas, números, días, meses o enlaces), se
@@ -208,7 +212,7 @@ panel; si cambias su versión en local, cambia también la del workflow.
 
 | Servicio | Uso | A tener en cuenta |
 |---|---|---|
-| Groq | `openai/gpt-oss-120b` (intenciones y chat), `whisper-large-v3-turbo` (voz) | `askGroqForJson` devuelve JSON sin validar. Con 429, 413, 5xx, límite de gasto (400 `blocked_api_access`) o sin respuesta en 15 s salta al respaldo |
+| Groq | `openai/gpt-oss-120b` (intenciones y chat), `whisper-large-v3-turbo` (voz) | `askGroqForJson` devuelve JSON sin validar. Con 429, 413, 5xx, límite de gasto (400 `blocked_api_access`) o sin respuesta en 15 s salta al respaldo. Una respuesta vacía, un JSON roto o `json_validate_failed` se repite una vez a Groq y, si vuelve a fallar, va al respaldo (sin repetirlo allí): como mucho 3 llamadas por petición |
 | OpenRouter | Respaldo de Groq para el chat (`FALLBACK_LLM_API_KEY`), mismo modelo | Pide `data_collection: "deny"`. Sin la clave no hay respaldo. La voz no tiene respaldo |
 | Enable Banking | Movimientos del banco | El permiso caduca; se renueva con `/conectar_banco` |
 | Outlook (ICS) | Calendario del trabajo, solo lectura (`outlook.ts`) | Enlace publicado en `OUTLOOK_CALENDAR_ICS_URL`; sin él, todo sigue solo con Google. Se lee cada minuto para los avisos: antes de convertir zonas horarias se descarta por fecha local, porque el ICS trae todo el histórico. Si falla, se reintenta en el acto; si vuelve a fallar, el error llega por Telegram como mucho una vez por hora |
@@ -304,6 +308,12 @@ panel; si cambias su versión en local, cambia también la del workflow.
   hoy». La tesis (ya terminada) y el café (no le gusta) están vetados: `BANNED_TOPICS`.
 - Un recordatorio que se repite y cuya primera vez ya ha pasado hoy empieza la siguiente vez que toca. Uno sin
   repetición con fecha pasada se rechaza.
+- Borrados con «Deshacer» (`useUndoQueue`, `ExperiencePanels.tsx`): esperan 8 s en el navegador. Al recargar, ocultar la página o salir de la
+  sección se envían en el acto (`flush`), y `api` usa `keepalive` en los `DELETE` para que el navegador no los cancele al descargar la página.
+- Buscador global (`search.ts`): `ilike` distingue tildes y eñes, así que se busca con `imatch` y `accentInsensitivePattern`. Los recordatorios
+  ya enviados (`sent_at`) no salen, porque su sección no los muestra.
+- Las fechas de cumpleaños se validan con `birthdayDateProblem` (`birthdays.ts`), en el chat y en el panel: ni año futuro ni 29 de febrero de
+  un año no bisiesto.
 - En las sesiones remotas de Claude, `git fetch origin main` puede no actualizar `origin/main`: usa
   `git fetch origin +main:refs/remotes/origin/main`. La API de GitHub da a veces 502 o «Merge already in progress»:
   comprueba el estado del PR y reintenta, no abras otro.

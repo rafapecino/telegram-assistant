@@ -18,7 +18,7 @@ export const MAX_HISTORY_TURNS = 10;
 export const MAX_SHOWN_MESSAGES = 50;
 
 export type ChatInput =
-  | { kind: "message"; message: string }
+  | { kind: "message"; message: string; requestId?: string }
   | { kind: "button"; data: string }
   | { kind: "shortcut"; shortcut: Shortcut };
 
@@ -26,7 +26,11 @@ export type ChatInput =
 export interface ChatMessage extends ConversationTurn {
   buttons?: TelegramButton[][];
   created_at?: string;
+  /** Solo en los mensajes del usuario enviados desde el panel: permite saber si un reintento ya se atendió. */
+  request_id?: string;
 }
+
+const REQUEST_ID_FORMAT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Un mensaje escrito o la pulsación de un botón de una respuesta anterior (por ejemplo, tachar de la compra). */
 export function parseChatInput(raw: Record<string, unknown>): ChatInput {
@@ -39,26 +43,55 @@ export function parseChatInput(raw: Record<string, unknown>): ChatInput {
   if (!message || message.length > MAX_MESSAGE_LENGTH) {
     throw new UserFacingError(`Escribe un mensaje de hasta ${MAX_MESSAGE_LENGTH} caracteres.`);
   }
-  return { kind: "message", message };
+  if (raw.request_id === undefined) return { kind: "message", message };
+  if (typeof raw.request_id !== "string" || !REQUEST_ID_FORMAT.test(raw.request_id)) {
+    throw new UserFacingError("El identificador del mensaje no es válido.");
+  }
+  return { kind: "message", message, requestId: raw.request_id.toLowerCase() };
 }
 
 /** Los últimos mensajes guardados, del más antiguo al más reciente. */
 export async function loadChatMessages(db: SupabaseClient, limit = MAX_SHOWN_MESSAGES): Promise<ChatMessage[]> {
-  const { data, error } = await db.from("chat_messages").select("role,text,buttons,created_at").order("id", {
+  const { data, error } = await db.from("chat_messages").select("role,text,buttons,created_at,request_id").order("id", {
     ascending: false,
   })
     .limit(limit);
   if (error) throw new Error(`No se pudo leer la conversación: ${error.message}`);
-  return (data as (ConversationTurn & { buttons: TelegramButton[][] | null; created_at: string })[]).reverse()
-    .map(({ role, text, buttons, created_at }) =>
-      buttons ? { role, text, buttons, created_at } : { role, text, created_at }
-    );
+  type StoredTurn = ConversationTurn & {
+    buttons: TelegramButton[][] | null;
+    created_at: string;
+    request_id: string | null;
+  };
+  return (data as StoredTurn[]).reverse().map(({ role, text, buttons, created_at, request_id }) => {
+    const message: ChatMessage = { role, text, created_at };
+    if (buttons) message.buttons = buttons;
+    if (request_id) message.request_id = request_id;
+    return message;
+  });
 }
 
 export async function clearChatMessages(db: SupabaseClient): Promise<void> {
   // Supabase no deja borrar sin filtro: este abarca todas las filas.
   const { error } = await db.from("chat_messages").delete().gt("id", 0);
   if (error) throw new Error(`No se pudo borrar la conversación: ${error.message}`);
+}
+
+/**
+ * La respuesta ya guardada de un mensaje que el panel reenvía. Si existe, la acción ya se hizo: devolverla evita repetirla
+ * (por ejemplo, apuntar dos veces el mismo recordatorio).
+ */
+async function loadSavedReply(db: SupabaseClient, requestId: string): Promise<BotReply | null> {
+  const { data: userTurn, error } = await db.from("chat_messages").select("id").eq("request_id", requestId)
+    .maybeSingle();
+  if (error) throw new Error(`No se pudo comprobar si el mensaje ya se atendió: ${error.message}`);
+  if (!userTurn) return null;
+  const { data: replies, error: repliesError } = await db.from("chat_messages").select("text,buttons")
+    .eq("role", "assistant").gt("id", userTurn.id).order("id", { ascending: true }).limit(1);
+  if (repliesError) throw new Error(`No se pudo leer la respuesta guardada: ${repliesError.message}`);
+  const reply = (replies as { text: string; buttons: TelegramButton[][] | null }[] | null)?.[0];
+  // Los dos turnos se guardan juntos: sin respuesta, el mensaje no llegó a guardarse bien y se atiende de nuevo.
+  if (!reply) return null;
+  return reply.buttons ? { text: reply.text, buttons: reply.buttons } : { text: reply.text };
 }
 
 async function saveTurns(db: SupabaseClient, turns: ChatMessage[]): Promise<void> {
@@ -92,11 +125,17 @@ export async function replyToChat(db: SupabaseClient, input: ChatInput, now: Dat
     await saveTurns(db, [{ role: "user", text: SHORTCUT_QUESTIONS[input.shortcut] }, { role: "assistant", text }]);
     return { text };
   }
+  if (input.requestId) {
+    const savedReply = await loadSavedReply(db, input.requestId);
+    if (savedReply) return savedReply;
+  }
   const botReply = (await answerPendingQuestion(db, input.message, "panel", now))?.message ??
     await replyToMessage(db, input.message, now);
   // Se guardan juntos al final: si la respuesta falla, no queda una pregunta sin contestar en el historial.
   const assistantTurn: ChatMessage = { role: "assistant", text: botReply.text };
   if (botReply.buttons) assistantTurn.buttons = botReply.buttons;
-  await saveTurns(db, [{ role: "user", text: input.message }, assistantTurn]);
+  const userTurn: ChatMessage = { role: "user", text: input.message };
+  if (input.requestId) userTurn.request_id = input.requestId;
+  await saveTurns(db, [userTurn, assistantTurn]);
   return botReply;
 }

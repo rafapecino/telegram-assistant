@@ -32,6 +32,7 @@ const OTHER_RESOURCES = {
   documents: [], vehicle: {entries: [], months: [], consumption: null, odometer: null},
   orders: [], deliveries: {notices: []}, email_import: {types: [], selected: [], candidates: []}, learning: {isLearning: false, kinds: [], patterns: []},
   day_plan: {date: TODAY, events: [], gaps: [], weather: null, sources: [{name: 'tu calendario', status: 'consultado a las 10:00', isAvailable: true}], places: [], margin: 10},
+  movements: {items: [], totals: {expense_count: 0, income_count: 0, spent: 0, earned: 0}},
   rules: {rules: [], options: {categories: [], habits: [], stops: [], watches: []}},
 };
 

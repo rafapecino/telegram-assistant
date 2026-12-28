@@ -1,7 +1,7 @@
 // Búsqueda de movimientos (Finanzas) y búsqueda global del panel: recordatorios, eventos, cumpleaños, hábitos,
 // compra y movimientos.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.117.3";
-import { CalendarNotConnectedError, type CalendarEvent, listEvents } from "./calendar.ts";
+import { type CalendarEvent, CalendarNotConnectedError, listEvents } from "./calendar.ts";
 import { UserFacingError } from "./errors.ts";
 import { EXPENSE_CATEGORIES } from "./expenses.ts";
 import { addDaysToDate } from "./madrid-time.ts";
@@ -26,9 +26,27 @@ export interface Movement {
   category: string;
 }
 
-/** En ilike, % y _ son comodines: escapados, se buscan tal cual. */
-export function likePattern(text: string): string {
-  return `%${text.replace(/[\\%_]/g, (character) => `\\${character}`)}%`;
+/** Cada letra con su familia de acentos: «camion» encuentra «camión» y «ano», «año». */
+const ACCENT_FAMILIES: Record<string, string> = {
+  a: "aáàâäãå",
+  c: "cç",
+  e: "eéèêë",
+  i: "iíìîï",
+  n: "nñ",
+  o: "oóòôöõ",
+  u: "uúùûü",
+};
+
+/**
+ * Expresión regular (para `imatch`) que ignora mayúsculas y acentos. `ilike` no sirve: distingue «camión» de
+ * «camion». Los caracteres especiales de las expresiones regulares se buscan tal cual.
+ */
+export function accentInsensitivePattern(text: string): string {
+  return [...foldText(text)]
+    .map((character) =>
+      ACCENT_FAMILIES[character] ? `[${ACCENT_FAMILIES[character]}]` : character.replace(/[\\^$.|?*+()[\]{}]/g, "\\$&")
+    )
+    .join("");
 }
 
 function validText(raw: string | null): string {
@@ -58,6 +76,20 @@ export function parseMovementFilters(params: URLSearchParams): MovementFilters {
   return { text: validText(params.get("q")), category, from, to };
 }
 
+type MovementQuery = ReturnType<ReturnType<SupabaseClient["from"]>["select"]>;
+
+function applyFilters(query: MovementQuery, kind: Movement["kind"], filters: MovementFilters): MovementQuery {
+  if (filters.text) query = query.filter("description", "imatch", accentInsensitivePattern(filters.text));
+  if (kind === "expense" && filters.category) query = query.eq("category", filters.category);
+  if (filters.from) query = query.gte("booking_date", filters.from);
+  if (filters.to) query = query.lte("booking_date", filters.to);
+  return query;
+}
+
+function tableOf(kind: Movement["kind"]): string {
+  return kind === "expense" ? "expenses" : "incomes";
+}
+
 async function searchTable(
   db: SupabaseClient,
   kind: Movement["kind"],
@@ -67,11 +99,7 @@ async function searchTable(
   const columns = kind === "expense"
     ? "id,booking_date,description,amount,category"
     : "id,booking_date,description,amount";
-  let query = db.from(kind === "expense" ? "expenses" : "incomes").select(columns);
-  if (filters.text) query = query.ilike("description", likePattern(filters.text));
-  if (kind === "expense" && filters.category) query = query.eq("category", filters.category);
-  if (filters.from) query = query.gte("booking_date", filters.from);
-  if (filters.to) query = query.lte("booking_date", filters.to);
+  const query = applyFilters(db.from(tableOf(kind)).select(columns), kind, filters);
   const { data, error } = await query.order("booking_date", { ascending: false }).limit(limit);
   if (error) throw new Error(`No se pudieron buscar los movimientos: ${error.message}`);
   return (data as unknown as Omit<Movement, "kind">[]).map((row) => ({
@@ -94,6 +122,48 @@ export async function searchMovements(db: SupabaseClient, filters: MovementFilte
   return [...expenses, ...incomes].sort((a, b) => b.booking_date.localeCompare(a.booking_date)).slice(0, limit);
 }
 
+export interface MovementTotals {
+  expense_count: number;
+  income_count: number;
+  spent: number;
+  earned: number;
+}
+
+const TOTALS_PAGE_SIZE = 500;
+
+/** Suma en céntimos, para que el total no arrastre errores de coma flotante. */
+async function sumTable(
+  db: SupabaseClient,
+  kind: Movement["kind"],
+  filters: MovementFilters,
+): Promise<{ count: number; total: number }> {
+  let cents = 0, received = 0;
+  for (;;) {
+    const query = applyFilters(db.from(tableOf(kind)).select("amount", { count: "exact" }), kind, filters);
+    const { data, error, count } = await query.order("id").range(received, received + TOTALS_PAGE_SIZE - 1);
+    if (error) throw new Error(`No se pudieron sumar los movimientos: ${error.message}`);
+    const page = (data ?? []) as unknown as { amount: string | number }[];
+    for (const row of page) cents += Math.round(Number(row.amount) * 100);
+    received += page.length;
+    // Se avanza por lo recibido y hasta el total: el servidor puede devolver menos filas por página de las pedidas.
+    if (page.length === 0 || received >= (count ?? 0)) return { count: received, total: cents / 100 };
+  }
+}
+
+/**
+ * Totales de todo lo que cumple los filtros, sin el tope de la lista: los gastos y los ingresos de un periodo largo
+ * pasan de 300 movimientos y la lista solo enseña los más recientes.
+ */
+export async function totalMovements(db: SupabaseClient, filters: MovementFilters): Promise<MovementTotals> {
+  const isIncomeOnly = filters.category === INCOME_CATEGORY;
+  const emptySum = { count: 0, total: 0 };
+  const [expenses, incomes] = await Promise.all([
+    isIncomeOnly ? emptySum : sumTable(db, "expense", filters),
+    filters.category && !isIncomeOnly ? emptySum : sumTable(db, "income", filters),
+  ]);
+  return { expense_count: expenses.count, income_count: incomes.count, spent: expenses.total, earned: incomes.total };
+}
+
 const GLOBAL_LIMIT = 8;
 
 export interface GlobalResults {
@@ -108,8 +178,20 @@ export interface GlobalResults {
   eventsProblem?: string;
 }
 
-async function searchColumn<T>(db: SupabaseClient, table: string, columns: string, column: string, text: string) {
-  const { data, error } = await db.from(table).select(columns).ilike(column, likePattern(text)).limit(GLOBAL_LIMIT);
+/**
+ * Los recordatorios ya enviados no salen en su sección, así que tampoco aquí: se encontraba uno que luego no se
+ * veía en ninguna parte.
+ */
+async function searchColumn<T>(
+  db: SupabaseClient,
+  table: string,
+  columns: string,
+  column: string,
+  text: string,
+  isUnsentOnly = false,
+) {
+  const request = db.from(table).select(columns).filter(column, "imatch", accentInsensitivePattern(text));
+  const { data, error } = await (isUnsentOnly ? request.is("sent_at", null) : request).limit(GLOBAL_LIMIT);
   if (error) throw new Error(`No se pudo buscar en ${table}: ${error.message}`);
   return data as unknown as T[];
 }
@@ -132,7 +214,7 @@ export async function searchEverything(db: SupabaseClient, raw: string | null, t
   const text = validText(raw);
   if (text.length < 2) throw new UserFacingError("Escribe al menos dos letras para buscar.");
   const [reminders, birthdays, habits, shopping, notes, movements, events] = await Promise.all([
-    searchColumn<GlobalResults["reminders"][number]>(db, "reminders", "id,text,remind_at", "text", text),
+    searchColumn<GlobalResults["reminders"][number]>(db, "reminders", "id,text,remind_at", "text", text, true),
     searchColumn<GlobalResults["birthdays"][number]>(db, "birthdays", "id,name,month,day", "name", text),
     searchColumn<GlobalResults["habits"][number]>(db, "habits", "id,name", "name", text),
     searchColumn<GlobalResults["shopping"][number]>(db, "shopping_items", "id,text", "text", text),
