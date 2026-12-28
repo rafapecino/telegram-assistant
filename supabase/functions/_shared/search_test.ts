@@ -1,5 +1,5 @@
 import { assertEquals, assertRejects, assertThrows } from "jsr:@std/assert@1.0.19";
-import { likePattern, parseMovementFilters, searchEverything, searchMovements } from "./search.ts";
+import { likePattern, parseMovementFilters, searchEverything, searchMovements, totalMovements } from "./search.ts";
 import { fakeDb, withFakeFetch } from "./testing.ts";
 
 const TODAY = "2026-10-28";
@@ -53,6 +53,41 @@ Deno.test("con una categoría de gasto no salen ingresos, y con Ingresos no sale
   assertEquals(queries[0].includes('eq("category", "Ocio")'), true);
   const { db: incomesOnly, queries: incomeQueries } = fakeDb(() => ({ data: [] }));
   await searchMovements(incomesOnly, { text: "", category: "Ingresos", from: null, to: null });
+  assertEquals(incomeQueries.map((query) => query[0]), ['from("incomes")']);
+});
+
+Deno.test("los totales suman todas las páginas del periodo, no solo los 300 más recientes", async () => {
+  const expenseRows = Array.from({ length: 700 }, () => ({ amount: "0.10" }));
+  const { db, queries } = fakeDb((query) => {
+    const range = query.find((step) => step.startsWith("range("));
+    const [start, end] = range!.slice(6, -1).split(", ").map(Number);
+    return query[0] === 'from("expenses")'
+      ? { data: expenseRows.slice(start, end + 1), count: expenseRows.length }
+      : { data: [{ amount: "1000.5" }], count: 1 };
+  });
+  const totals = await totalMovements(db, { text: "", category: "", from: "2026-07-30", to: TODAY });
+  assertEquals(totals, { expense_count: 700, income_count: 1, spent: 70, earned: 1000.5 });
+  const expensePages = queries.filter((query) => query[0] === 'from("expenses")');
+  assertEquals(expensePages.length, 2);
+  assertEquals(expensePages[0].includes('gte("booking_date", "2026-07-30")'), true);
+});
+
+Deno.test("los totales respetan la categoría: Ingresos no suma gastos y una de gasto no suma ingresos", async () => {
+  const { db, queries } = fakeDb(() => ({ data: [{ amount: 5 }], count: 1 }));
+  assertEquals(await totalMovements(db, { text: "", category: "Ocio", from: null, to: null }), {
+    expense_count: 1,
+    income_count: 0,
+    spent: 5,
+    earned: 0,
+  });
+  assertEquals(queries.map((query) => query[0]), ['from("expenses")']);
+  const { db: incomesOnly, queries: incomeQueries } = fakeDb(() => ({ data: [{ amount: 7 }], count: 1 }));
+  assertEquals(await totalMovements(incomesOnly, { text: "", category: "Ingresos", from: null, to: null }), {
+    expense_count: 0,
+    income_count: 1,
+    spent: 0,
+    earned: 7,
+  });
   assertEquals(incomeQueries.map((query) => query[0]), ['from("incomes")']);
 });
 

@@ -37,7 +37,7 @@ import { wordForDate } from "../_shared/word-of-the-day.ts";
 import { fetchQuotes, followAsset, loadWatchlist, type MarketKind, unfollowAsset } from "../_shared/markets.ts";
 import { addWatch, comparePrices, listWatches, removeWatch } from "../_shared/prices.ts";
 import { loadTransit } from "../_shared/emt.ts";
-import { parseMovementFilters, searchEverything, searchMovements } from "../_shared/search.ts";
+import { parseMovementFilters, searchEverything, searchMovements, totalMovements } from "../_shared/search.ts";
 import { UserFacingError } from "../_shared/errors.ts";
 import { corsHeaders, describeErrorForClient, isOverRateLimit, recordAccessDenied } from "../_shared/panel-security.ts";
 import {
@@ -179,7 +179,11 @@ async function readResource(db: ReturnType<typeof createAdminClient>, ownerId: s
     return { google: await describeGoogleAccount(db), bank: await listBankAccess(db) };
   }
   if (resource === "finance_insights") return await loadFinanceInsightExpenses(db,today);
-  if (resource === "movements") return await searchMovements(db, parseMovementFilters(params));
+  if (resource === "movements") {
+    const filters = parseMovementFilters(params);
+    const [items, totals] = await Promise.all([searchMovements(db, filters), totalMovements(db, filters)]);
+    return { items, totals };
+  }
   if (resource === "search") return await searchEverything(db, params.get("q"), today);
   if (resource === "markets") {
     const assets = await loadWatchlist(db);

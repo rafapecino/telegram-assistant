@@ -718,7 +718,7 @@ function MovementSearch({token}:{token:string}) {
   const today=todayInMadrid();
   const [visibleCount,setVisibleCount]=useState(10);
   const [text,setText]=useState(''),[category,setCategory]=useState(''),[from,setFrom]=useState(()=>periodStart(90)),[to,setTo]=useState(today);
-  const [categories,setCategories]=useState<string[]>([]),[results,setResults]=useState<Row[]|null>(null),[busy,setBusy]=useState(false),[problem,setProblem]=useState('');
+  const [categories,setCategories]=useState<string[]>([]),[results,setResults]=useState<{items:Row[];totals:Row}|null>(null),[busy,setBusy]=useState(false),[problem,setProblem]=useState('');
   useEffect(()=>{api('expense_categories',token).then(setCategories).catch(e=>setProblem(e instanceof Error?e.message:'No se pudieron cargar las categorías.'))},[token]);
   const search=useCallback(async()=>{
     setBusy(true);setProblem('');
@@ -728,7 +728,8 @@ function MovementSearch({token}:{token:string}) {
   },[token,text,category,from,to]);
   // La primera vez enseña los últimos 90 días; después, solo al pulsar Buscar (los filtros se quedan si falla).
   useEffect(()=>{void search()},[token]);
-  const spent=(results??[]).filter(r=>r.kind==='expense').reduce((n,r)=>n+r.amount,0),earned=(results??[]).filter(r=>r.kind==='income').reduce((n,r)=>n+r.amount,0);
+  // Los totales los calcula el servidor sobre todo el periodo: la lista solo trae los 300 más recientes.
+  const items=results?.items??[],spent=results?.totals.spent??0,earned=results?.totals.earned??0,movementCount=(results?.totals.expense_count??0)+(results?.totals.income_count??0);
   const hasFilters=text||category||from!==periodStart(90)||to!==today;
   return <Card title="Movimientos">
     <form className="stack-form" onSubmit={e=>{e.preventDefault();void search()}} role="search" aria-label="Buscar movimientos">
@@ -740,10 +741,10 @@ function MovementSearch({token}:{token:string}) {
     </form>
     {problem&&<div className="alert" role="alert"><AlertCircle size={18}/><span>{problem}</span><button className="retry" onClick={()=>void search()}>Reintentar</button></div>}
     {results===null?<Empty>{busy?'Buscando…':'Elige los filtros y pulsa Buscar.'}</Empty>:<>
-      <p className="search-summary" role="status"><strong>{results.length===1?'1 movimiento':`${results.length} movimientos`}</strong> · Gastos {euro(spent)} · Ingresos <span className="positive">{euro(earned)}</span> · Balance <span className={earned-spent>=0?'positive':'negative'}>{euro(earned-spent)}</span>{results.length>=300&&' · Se muestran los 300 más recientes: acota las fechas para ver el resto.'}</p>
-      {results.length?<div className="table-wrap" tabIndex={0} role="region" aria-label="Resultados (desliza para ver todas las columnas)"><table><thead><tr><th>Fecha</th><th>Concepto</th><th>Categoría</th><th>Importe</th></tr></thead><tbody>{results.slice(0,visibleCount).map(r=><tr key={`${r.kind}-${r.id}`}><td>{dayMonthYear(r.booking_date)}</td><td>{r.description}</td><td>{r.category}</td><td className={r.kind==='income'?'positive':''}>{r.kind==='income'?'+':'−'}{euro(r.amount)}</td></tr>)}</tbody></table></div>
+      <p className="search-summary" role="status"><strong>{movementCount===1?'1 movimiento':`${movementCount} movimientos`}</strong> · Gastos {euro(spent)} · Ingresos <span className="positive">{euro(earned)}</span> · Balance <span className={earned-spent>=0?'positive':'negative'}>{euro(earned-spent)}</span>{movementCount>items.length&&` · Los totales cuentan todos; la lista enseña los ${items.length} más recientes: acota las fechas para ver el resto.`}</p>
+      {items.length?<div className="table-wrap" tabIndex={0} role="region" aria-label="Resultados (desliza para ver todas las columnas)"><table className="movements-table"><thead><tr><th>Fecha</th><th>Concepto</th><th>Categoría</th><th>Importe</th></tr></thead><tbody>{items.slice(0,visibleCount).map(r=><tr key={`${r.kind}-${r.id}`}><td>{dayMonthYear(r.booking_date)}</td><td>{r.description}</td><td>{r.category}</td><td className={r.kind==='income'?'positive':''}>{r.kind==='income'?'+':'−'}{euro(r.amount)}</td></tr>)}</tbody></table></div>
       :<Empty>No hay movimientos con esos filtros. Prueba a ampliar las fechas o a quitar la categoría.</Empty>}
-      {results.length>visibleCount&&<button className="secondary" onClick={()=>setVisibleCount(n=>n+10)}>Ver más movimientos · {Math.min(visibleCount,results.length)} de {results.length}</button>}
+      {items.length>visibleCount&&<button className="secondary" onClick={()=>setVisibleCount(n=>n+10)}>Ver más movimientos · {Math.min(visibleCount,items.length)} de {items.length}</button>}
     </>}
   </Card>;
 }

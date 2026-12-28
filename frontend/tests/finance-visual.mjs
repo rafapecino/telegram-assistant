@@ -111,4 +111,39 @@ await check('Finanzas explica los dos balances y en el móvil pliega lo secundar
   await desktop.close();
 });
 
+await check('Movimientos suma todo el periodo, no solo la lista, y el importe se ve en el móvil', async () => {
+  const items = [
+    {kind: 'expense', id: 1, booking_date: '2026-12-03', description: 'Compra inventada en el supermercado del barrio', amount: 123.45, category: 'Supermercado'},
+    {kind: 'income', id: 2, booking_date: '2026-12-02', description: 'Nómina inventada', amount: 1500, category: 'Ingresos'},
+  ];
+  // Hay más movimientos en el periodo que los de la lista: los totales vienen del servidor.
+  const totals = {expense_count: 450, income_count: 3, spent: 9876.5, earned: 4500};
+  const responses = {movements: {items, totals}, expense_categories: ['Supermercado']};
+  const mobile = await openPanel('/?section=finanzas', undefined, responses);
+  await mobile.setViewportSize({width: 390, height: 900});
+  await mobile.reload();
+  await mobile.locator('summary', {hasText: 'Buscar movimientos'}).click();
+  const summary = mobile.locator('.search-summary');
+  await summary.waitFor();
+  const text = await summary.innerText();
+  assert.match(text, /453 movimientos/);
+  assert.match(text, /Gastos 9876,50/);
+  assert.match(text, /Ingresos 4500,00/);
+  assert.match(text, /Los totales cuentan todos; la lista enseña los 2 más recientes/);
+  for (const amount of ['−123,45 €', '+1500,00 €']) {
+    const box = await mobile.locator('.movements-table td', {hasText: amount}).boundingBox();
+    assert.ok(box.x >= 0 && box.x + box.width <= 390, `el importe ${amount} queda fuera de la pantalla`);
+  }
+  assert.equal(await mobile.locator('.table-wrap').evaluate((element) => element.scrollWidth <= element.clientWidth), true);
+  assert.equal(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await mobile.close();
+  // Si la lista lo cubre todo, no hay aviso, y en escritorio la tabla sigue con sus cuatro columnas.
+  const desktop = await openPanel('/?section=finanzas', undefined, {...responses, movements: {items, totals: {expense_count: 1, income_count: 1, spent: 123.45, earned: 1500}}});
+  await desktop.locator('.search-summary').waitFor();
+  assert.doesNotMatch(await desktop.locator('.search-summary').innerText(), /Los totales cuentan todos/);
+  assert.equal(await desktop.locator('.movements-table thead th').count(), 4);
+  assert.equal(await desktop.locator('.movements-table thead').isVisible(), true);
+  await desktop.close();
+});
+
 await closeBrowser();
