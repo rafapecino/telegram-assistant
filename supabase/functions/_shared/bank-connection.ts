@@ -1,8 +1,12 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.117.3";
+import { type Candidate, type Context } from "./candidates.ts";
 import { functionUrl } from "./database.ts";
 import { type BankSession, createBankSession, deleteBankSession, startBankAuthorization } from "./enable-banking.ts";
+import { addDaysToDate, describeDate, madridClock } from "./madrid-time.ts";
 
 const AUTHORIZATION_LINK_LIFETIME_MINUTES = 30;
+/** Con una semana da tiempo a renovar sin prisa, y el aviso llega una sola vez por conexión. */
+const CONSENT_WARNING_DAYS = 7;
 
 /** El enlace ya se usó o ha caducado: pasa, por ejemplo, al recargar la página de confirmación. */
 export class InvalidBankLinkError extends Error {}
@@ -78,4 +82,31 @@ export async function disconnectBank(db: SupabaseClient, now: Date): Promise<num
     if (deleteError) throw new Error(`No se pudo borrar la conexión con el banco: ${deleteError.message}`);
   }
   return activeSessions.length;
+}
+
+/**
+ * Avisa de que el permiso del banco está a punto de caducar. Sin él, la importación deja de traer movimientos y
+ * solo se nota al fallar. Cuenta la conexión que caduca más tarde: al renovarla, la clave cambia y el aviso anterior se
+ * retira. Una conexión ya caducada no avisa aquí: la importación ya lo cuenta.
+ */
+export async function bankConsentNotices({ db, now, today }: Context): Promise<Candidate[]> {
+  const { data, error } = await db.from("bank_sessions").select("valid_until")
+    .order("valid_until", { ascending: false }).limit(1).maybeSingle();
+  if (error) throw new Error(`No se pudo leer la conexión con el banco: ${error.message}`);
+  if (!data) return [];
+  const validUntil = new Date(data.valid_until);
+  const lastDay = madridClock(validUntil).localDate;
+  if (validUntil <= now || addDaysToDate(lastDay, -CONSENT_WARNING_DAYS) > today) return [];
+  return [{
+    key: `bank-consent:${lastDay}`,
+    series: "bank-consent",
+    // Es rara (una vez por conexión) y, si se pierde, el banco deja de importarse sin ruido: no depende de ningún tema.
+    topic: "explicit",
+    title: `El permiso del banco caduca ${lastDay === today ? "hoy" : `el ${describeDate(lastDay)}`}`,
+    reason: "Después dejaré de importar tus gastos. Renuévalo con /conectar_banco o desde Ajustes.",
+    sources: ["tu conexión con el banco"],
+    priority: 70,
+    section: "settings",
+    validUntil,
+  }];
 }
