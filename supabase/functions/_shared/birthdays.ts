@@ -34,6 +34,32 @@ function daysInMonth(month: number, year: number): number {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
 }
 
+/**
+ * Por qué no vale una fecha de nacimiento, o null si vale. Sin año se acepta el 29 de febrero (2024 es bisiesto);
+ * con año, solo si ese año lo fue. El año no puede ser futuro: salían edades negativas.
+ */
+export function birthdayDateProblem(
+  day: number,
+  month: number,
+  year: number | null,
+  currentYear: number,
+): string | null {
+  if (
+    !Number.isInteger(month) || month < 1 || month > 12 || !Number.isInteger(day) || day < 1 ||
+    day > daysInMonth(month, 2024)
+  ) {
+    return "La fecha del cumpleaños no existe.";
+  }
+  if (year === null) return null;
+  if (!Number.isInteger(year) || year < 1900 || year > currentYear) {
+    return `El año de nacimiento debe estar entre 1900 y ${currentYear}.`;
+  }
+  if (day > daysInMonth(month, year)) {
+    return `El ${day} de ${MONTHS[month - 1]} de ${year} no existe: ese año no fue bisiesto.`;
+  }
+  return null;
+}
+
 export function parseBirthdayRequest(raw: unknown, currentYear: number): BirthdayRequest {
   const candidate = raw as { action?: unknown; name?: unknown; month?: unknown; day?: unknown; year?: unknown } | null;
   if (candidate?.action === "list") return { kind: "birthday_list" };
@@ -43,17 +69,9 @@ export function parseBirthdayRequest(raw: unknown, currentYear: number): Birthda
   if (candidate?.action !== "save") return { kind: "invalid", message: "No he entendido qué hacer con el cumpleaños." };
   const month = Number(candidate.month);
   const day = Number(candidate.day);
-  // 2024 es bisiesto: así se acepta el 29 de febrero.
-  if (
-    !Number.isInteger(month) || month < 1 || month > 12 || !Number.isInteger(day) || day < 1 ||
-    day > daysInMonth(month, 2024)
-  ) {
-    return { kind: "invalid", message: "No he entendido la fecha del cumpleaños." };
-  }
   const year = candidate.year === null || candidate.year === undefined ? null : Number(candidate.year);
-  if (year !== null && (!Number.isInteger(year) || year < 1900 || year > currentYear)) {
-    return { kind: "invalid", message: "No he entendido el año de nacimiento." };
-  }
+  const problem = birthdayDateProblem(day, month, year, currentYear);
+  if (problem) return { kind: "invalid", message: problem };
   return { kind: "birthday_save", name, month, day, year };
 }
 

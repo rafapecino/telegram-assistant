@@ -304,6 +304,12 @@ panel; si cambias su versión en local, cambia también la del workflow.
   hoy». La tesis (ya terminada) y el café (no le gusta) están vetados: `BANNED_TOPICS`.
 - Un recordatorio que se repite y cuya primera vez ya ha pasado hoy empieza la siguiente vez que toca. Uno sin
   repetición con fecha pasada se rechaza.
+- Borrados con «Deshacer» (`useUndoQueue`, `ExperiencePanels.tsx`): esperan 8 s en el navegador. Al recargar, ocultar la página o salir de la
+  sección se envían en el acto (`flush`), y `api` usa `keepalive` en los `DELETE` para que el navegador no los cancele al descargar la página.
+- Buscador global (`search.ts`): `ilike` distingue tildes y eñes, así que se busca con `imatch` y `accentInsensitivePattern`. Los recordatorios
+  ya enviados (`sent_at`) no salen, porque su sección no los muestra.
+- Las fechas de cumpleaños se validan con `birthdayDateProblem` (`birthdays.ts`), en el chat y en el panel: ni año futuro ni 29 de febrero de
+  un año no bisiesto.
 - En las sesiones remotas de Claude, `git fetch origin main` puede no actualizar `origin/main`: usa
   `git fetch origin +main:refs/remotes/origin/main`. La API de GitHub da a veces 502 o «Merge already in progress»:
   comprueba el estado del PR y reintenta, no abras otro.

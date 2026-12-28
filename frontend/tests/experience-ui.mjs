@@ -41,4 +41,17 @@ console.log('PASS: confirmación de sí o no en el chat, sin desplegables');awai
 await render(DataFreshness,{updatedAt:Date.now()-20*60000,loading:false,problem:false,onRefresh:()=>{}});assert.ok(document.querySelector('.freshness.is-stale'));console.log('PASS: estado de datos antiguos');await clear();
 await render(FinanceInsights,{api});assert.ok(document.querySelector('.insight-comparison'));assert.match(document.querySelector('.insight-change').textContent,/Sin base/);console.log('PASS: comparativa sin división entre cero');await clear();
 let hook,committed=0;function QueueTest(){hook=useUndoQueue(message=>{throw new Error(message)});return h(UndoTray,{queue:hook})}
-await render(QueueTest,{});await act(async()=>{hook.schedule('cancel','Cancelar',async()=>{committed+=100});hook.schedule('commit','Confirmar',async()=>{committed++})});await act(async()=>hook.cancel('cancel'));assert.equal(committed,0);await act(async()=>new Promise(r=>setTimeout(r,8200)));assert.equal(committed,1);assert.equal(hook.pending.length,0);console.log('PASS: la cola espera 8 segundos y no ejecuta lo deshecho');await clear();await act(async()=>root.unmount());dom.window.close();
+await render(QueueTest,{});await act(async()=>{hook.schedule('cancel','Cancelar',async()=>{committed+=100});hook.schedule('commit','Confirmar',async()=>{committed++})});await act(async()=>hook.cancel('cancel'));assert.equal(committed,0);await act(async()=>new Promise(r=>setTimeout(r,8200)));assert.equal(committed,1);assert.equal(hook.pending.length,0);console.log('PASS: la cola espera 8 segundos y no ejecuta lo deshecho');await clear();
+{let sent=0;const sendNow=async()=>{sent++};
+await render(QueueTest,{});await act(async()=>{hook.schedule('page','Al recargar',sendNow)});await act(async()=>{window.dispatchEvent(new dom.window.Event('pagehide'));await tick()});
+assert.equal(sent,1,'al recargar, el borrado pendiente se envía en el acto');assert.equal(hook.pending.length,0);
+await act(async()=>{hook.schedule('hidden','Al ocultar',sendNow)});Object.defineProperty(document,'visibilityState',{value:'hidden',configurable:true});await act(async()=>{document.dispatchEvent(new dom.window.Event('visibilitychange'));await tick()});Object.defineProperty(document,'visibilityState',{value:'visible',configurable:true});
+assert.equal(sent,2,'al ocultar la página también');
+await act(async()=>{hook.schedule('section','Al cambiar de sección',sendNow)});await clear();await act(tick);assert.equal(sent,3,'al salir de la sección el borrado pendiente se envía y no se pierde');
+await act(async()=>new Promise(r=>setTimeout(r,8200)));assert.equal(sent,3,'lo enviado antes de tiempo no se envía otra vez al vencer el plazo');
+console.log('PASS: los borrados pendientes se envían al recargar, ocultar la página o salir de la sección');await clear()}
+{notes=[{id:1,text:'Idea de prueba',created_at:'2026-10-29T10:00:00Z'}];await render(NotesPanel,{api});await input(document.getElementById('quick-note'),'Borrador a medias');await clear();
+await render(NotesPanel,{api});assert.equal(document.getElementById('quick-note').value,'Borrador a medias','el borrador sobrevive al cambio de sección');
+await submit(document.querySelector('.notes-composer form'));await clear();await render(NotesPanel,{api});assert.equal(document.getElementById('quick-note').value,'','una nota guardada ya no es borrador');
+console.log('PASS: el borrador de una nota se conserva al cambiar de sección');await clear()}
+await act(async()=>root.unmount());dom.window.close();

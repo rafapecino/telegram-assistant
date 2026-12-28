@@ -18,6 +18,7 @@ import { listAllEvents } from "../_shared/outlook.ts";
 import { describeGoogleAccount, listBankAccess } from "../_shared/connected-accounts.ts";
 import { deletePersonalData, exportPersonalData, parseCategories, summarizePersonalData } from "../_shared/personal-data.ts";
 import { loadBudgetStatuses, parseBudgetRequest, saveBudget, deleteBudget } from "../_shared/budgets.ts";
+import { birthdayDateProblem } from "../_shared/birthdays.ts";
 import { parseReminderRequest, saveReminder } from "../_shared/reminders.ts";
 import { closeHabitQuestion, describeAnswer, recordHabit } from "../_shared/habits.ts";
 import { EXPENSE_CATEGORIES } from "../_shared/expenses.ts";
@@ -318,7 +319,8 @@ Deno.serve(async (request) => {
         if(error)throw error;
       } else if (resource === "birthdays") {
         const day = Number(input.day), month = Number(input.month), year = input.year === "" || input.year == null ? null : Number(input.year);
-        if (!Number.isInteger(month) || month < 1 || month > 12 || !Number.isInteger(day) || day < 1 || day > new Date(2024, month, 0).getDate() || year !== null && (!Number.isInteger(year) || year < 1900 || year > 2100)) throw new UserFacingError("Fecha de cumpleaños no válida.");
+        const problem = birthdayDateProblem(day, month, year, Number(today.slice(0, 4)));
+        if (problem) throw new UserFacingError(problem);
         const { error } = await db.from(resource).insert({ name: validText(input.name, 100), day, month, year }); if (error) throw error;
       } else if (resource === "habits") {
         const scheduled_days = validScheduledDays(input.scheduled_days ?? [1, 2, 3, 4, 5, 6, 7]);

@@ -2,6 +2,7 @@ import { assertEquals } from "jsr:@std/assert@1.0.19";
 import {
   ageOn,
   type Birthday,
+  birthdayDateProblem,
   birthdaysOn,
   formatUpcomingBirthdays,
   nextBirthday,
@@ -36,6 +37,18 @@ Deno.test("rechaza fechas imposibles y años de nacimiento futuros", () => {
   assertEquals(parseBirthdayRequest({ action: "save", name: "X", month: 13, day: 1 }, 2026).kind, "invalid");
   assertEquals(parseBirthdayRequest({ action: "save", name: "X", month: 1, day: 1, year: 2030 }, 2026).kind, "invalid");
   assertEquals(parseBirthdayRequest({ action: "save", name: " ", month: 1, day: 1 }, 2026).kind, "invalid");
+});
+
+Deno.test("el 29 de febrero con año solo vale si ese año fue bisiesto, y ningún año puede ser futuro", () => {
+  assertEquals(birthdayDateProblem(29, 2, null, 2026), null);
+  assertEquals(birthdayDateProblem(29, 2, 2024, 2026), null);
+  assertEquals(birthdayDateProblem(29, 2, 2023, 2026), "El 29 de febrero de 2023 no existe: ese año no fue bisiesto.");
+  assertEquals(birthdayDateProblem(29, 2, 2090, 2026), "El año de nacimiento debe estar entre 1900 y 2026.");
+  assertEquals(birthdayDateProblem(31, 2, null, 2026), "La fecha del cumpleaños no existe.");
+  assertEquals(
+    parseBirthdayRequest({ action: "save", name: "X", month: 2, day: 29, year: 2023 }, 2026).kind,
+    "invalid",
+  );
 });
 
 Deno.test("el próximo cumpleaños incluye hoy y, si ya pasó, es el del año que viene", () => {
