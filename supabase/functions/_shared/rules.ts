@@ -11,7 +11,9 @@ import { listWatches, type PriceWatch } from "./prices.ts";
 import { matchByName } from "./text.ts";
 import { RAIN_THRESHOLD } from "./weather.ts";
 
-export const RULE_TRIGGERS = ["spending", "rain", "income", "habit_missed", "transit", "price"] as const;
+export const RULE_TRIGGERS = ["spending", "rain", "income", "habit_missed", "transit", "price", "balance_low"] as const;
+/** A cuántos días vista se prevé el saldo. Un mes cubre el siguiente cobro de la nómina si está apuntado. */
+export const BALANCE_FORECAST_DAYS = 30;
 export const RULE_ACTIONS = ["notify", "task", "summary"] as const;
 const MAX_RULES = 30;
 const RECENT_RUNS = 100;
@@ -23,7 +25,8 @@ export type RuleConfig =
   | { trigger: "income"; payer: string }
   | { trigger: "habit_missed"; habit_id: number; label: string; times: number }
   | { trigger: "transit"; stop_id: number; label: string; line: string | null; weekdays: number[]; at: string }
-  | { trigger: "price"; watch_id: number; label: string };
+  | { trigger: "price"; watch_id: number; label: string }
+  | { trigger: "balance_low"; amount: number };
 
 export interface RuleDraft {
   config: RuleConfig;
@@ -134,6 +137,12 @@ async function readConfig(context: Context, input: Input): Promise<RuleConfig> {
     if (typeof input.payer !== "string" || !input.payer.trim()) throw new UserFacingError(question);
     return { trigger, payer: readText(input.payer, "quién paga", 100) };
   }
+  if (trigger === "balance_low") {
+    if (input.amount == null || input.amount === "") {
+      throw new UserFacingError("¿Por debajo de cuántos euros quieres que te avise?");
+    }
+    return { trigger, amount: readAmount(input.amount) };
+  }
   if (input.amount == null || input.amount === "") throw new UserFacingError("¿A partir de cuántos euros al mes?");
   const category = input.category ? readChoice(input.category, EXPENSE_CATEGORIES, "una categoría") : null;
   return { trigger, category, amount: readAmount(input.amount) };
@@ -170,6 +179,10 @@ function describeCondition(config: RuleConfig): string {
         `${config.line ? `de la línea ${config.line} ` : ""}en «${config.label}»`;
     case "price":
       return `Cuando baje el precio de «${config.label}» y tengas dinero disponible para comprarlo`;
+    case "balance_low":
+      return `Cuando el saldo previsto de tu cuenta a ${BALANCE_FORECAST_DAYS} días baje de ${
+        euros.format(config.amount)
+      }, una vez al mes como mucho`;
   }
 }
 
@@ -230,11 +243,11 @@ export const RULE_INTENT_FORMAT =
   "Automatización que se cumple cuando pasa algo, no a una fecha («si gasto más de 100 € en restaurantes al mes, " +
   "avísame», «si mañana llueve, recuérdame el paraguas», «cuando cobre, recuérdame apartar 300 €», «si falto tres días al " +
   "gimnasio, avísame», «los jueves a las 17:45, revisa el transporte desde el trabajo», «avísame si baja la PS5 y tengo " +
-  'presupuesto»): {"intent": "rule", "action": "create", "action_type": "notify", "task" si pide que le propongas una ' +
+  'presupuesto», «avísame si mi saldo previsto baja de 300 €»): {"intent": "rule", "action": "create", "action_type": "notify", "task" si pide que le propongas una ' +
   'tarea, o "summary" si lo quiere en el resumen de la mañana, "message": qué recordarle o null, y según el caso ' +
   '"trigger": "spending" con "category" (una categoría de gasto; null si es el total) y "amount"; "rain" con ' +
   '"at": "HH:mm" o null; "income" con "payer": quién le paga, o null si no lo dice; "habit_missed" con "habit" y "times"; ' +
-  '"transit" con "stop", "line", "weekdays" (lunes 1… domingo 7) y "at"; "price" con "product"}. Lo que no diga va en ' +
+  '"transit" con "stop", "line", "weekdays" (lunes 1… domingo 7) y "at"; "price" con "product"; "balance_low" con "amount"}. Lo que no diga va en ' +
   'null: no lo inventes. Ver las que tiene: {"intent": "rule", "action": "list"}';
 
 export type RuleRequest = { kind: "rule_create"; raw: Input } | { kind: "rule_list" };

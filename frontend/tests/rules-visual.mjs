@@ -62,4 +62,21 @@ await check('pausar, editar, borrar y ver por qué avisó', async () => {
   await page.close();
 });
 
+await check('el aviso de saldo previsto bajo pide solo el límite y lo envía', async () => {
+  const {page, posts} = await openRules();
+  const form = page.locator('details').filter({hasText: 'Crearla paso a paso'});
+  await form.locator('summary').click();
+  await form.getByLabel('Cuándo').selectOption('balance_low');
+  await form.getByLabel(/saldo previsto a 30 días baja de/).fill('300');
+  assert.equal(await form.getByLabel('Más de (€)').count(), 0);
+  await form.getByRole('button', {name: 'Ver qué haría'}).click();
+  await page.getByText(PREVIEW.simulation).waitFor();
+  assert.equal(await fitsWidth(page), true);
+  await page.getByRole('button', {name: 'Activar'}).click();
+  await page.getByText('Automatización activada.').waitFor();
+  const {action, trigger, amount} = posts.at(-1);
+  assert.deepEqual({action, trigger, amount}, {action: 'create', trigger: 'balance_low', amount: '300'});
+  await page.close();
+});
+
 await closeBrowser();
