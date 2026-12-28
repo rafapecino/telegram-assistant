@@ -82,6 +82,11 @@ Deno.test("los motes salen variados y nunca Rafita", () => {
   assertEquals(picked.every((nickname) => NICKNAMES.includes(nickname)), true);
 });
 
+Deno.test("la lista de motes no repite ninguno", () => {
+  const normalized = NICKNAMES.map((nickname) => nickname.toLowerCase());
+  assertEquals(new Set(normalized).size, normalized.length);
+});
+
 Deno.test("solo se propone un dato nuevo, corto y que no esté ya en la memoria", () => {
   assertEquals(parseMemorySuggestion({ remember: " Le encanta  el sushi. " }, ""), "Le encanta el sushi");
   assertEquals(parseMemorySuggestion({ remember: "Le encanta el sushi" }, "- le encanta el SUSHI"), null);
