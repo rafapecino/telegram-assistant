@@ -15,6 +15,10 @@ for (const width of [1280, 390]) {
   await check(`la categoría de un gasto se cambia y se recuerda; la de un ingreso no (${width} px)`, async () => {
     const page = await openPanel('/?section=finanzas', undefined, {expense_categories: CATEGORIES, movements: MOVEMENTS});
     await page.setViewportSize({width, height: 800});
+    // Con otra anchura el panel cambia de diseño al recibir el aviso del navegador; sin recargar, la prueba corría contra uno u otro
+    // según quién llegara antes. Recargado, nace ya con el ancho final y en el móvil «Buscar movimientos» está plegado.
+    await page.reload();
+    if (width === 390) await page.locator('summary', {hasText: 'Buscar movimientos'}).click();
     const posts = [];
     page.on('request', (request) => request.method() === 'POST' && request.url().includes('resource=expense_category') && posts.push(request.postDataJSON()));
     const select = page.getByLabel('Categoría de TIENDA INVENTADA 0123');
