@@ -28,6 +28,7 @@ export const DATA_CATEGORIES: Record<string, DataCategory> = {
     label: "Previsiones, reservas, suscripciones y objetivos",
     tables: [
       { name: "planned_movements", key: "id" },
+      { name: "planned_occurrence_decisions", key: "planned_movement_id", isDeletedWithParent: true },
       { name: "reserves", key: "id" },
       { name: "subscriptions", key: "id" },
       { name: "goals", key: "id" },
