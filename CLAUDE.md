@@ -309,6 +309,10 @@ panel; si cambias su versión en local, cambia también la del workflow.
 - Frase con gracia (`inventFunnyLine`, en `memory.ts`): título del Inicio y comienzo del resumen de la mañana. A Groq le
   llegan la memoria, la fecha y los días señalados, nunca la agenda. Si falla, salen `contextualGreeting` y «Resumen de
   hoy». La tesis (ya terminada) y el café (no le gusta) están vetados: `BANNED_TOPICS`.
+- Título del Inicio: no se pinta hasta saber la frase (`isGreetingSettled`) y tener la primera carga del panel (por los cumpleaños), y
+  mientras tanto sale `GreetingPlaceholder`. La frase se pide una vez por sesión (no por token, que se renueva cada hora) y, si Groq
+  tarda más de `GREETING_PATIENCE_MS` (4 s) o falla, se queda el saludo fijo y una respuesta tardía se ignora: el título nunca cambia
+  después de salir. La pantalla de arranque (`BootSplash`) tiene su HTML también en `index.html`, con las mismas clases.
 - Un recordatorio que se repite y cuya primera vez ya ha pasado hoy empieza la siguiente vez que toca. Uno sin
   repetición con fecha pasada se rechaza.
 - Borrados con «Deshacer» (`useUndoQueue`, `ExperiencePanels.tsx`): esperan 8 s en el navegador. Al recargar, ocultar la página o salir de la

@@ -143,6 +143,9 @@ for (const [device, size] of Object.entries({móvil: {width: 390, height: 844}, 
     for (const path of ['compra', 'documentos', 'tiempo', 'ajustes']) {
       const page = await openPanel(`/?section=${path}`);
       await page.setViewportSize(size);
+      // El menú se desplaza al grupo abierto al montarse, no al cambiar el tamaño de la ventana: se recarga con el tamaño ya puesto
+      // para no depender de si el menú se había pintado antes o después de ajustarlo.
+      await page.reload();
       if (device === 'móvil') await page.getByRole('button', {name: 'Abrir menú'}).click();
       await page.waitForTimeout(500);
       const {item, nav} = await page.locator('.sidebar nav').evaluate((element) => ({

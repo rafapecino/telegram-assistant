@@ -73,7 +73,9 @@ export async function openPanel(path, dashboard = async () => DATA, responses = 
       if (data instanceof RejectedDashboard) return route.fulfill({status: data.status, json: {error: data.message}});
       return route.fulfill({json: Object.fromEntries(Object.entries(data).map(([key, value]) => [key, {data: value}]))});
     }
-    return route.fulfill({json: responses[resource] ?? OTHER_RESOURCES[resource] ?? []});
+    // Una respuesta puede ser una función (con retraso, por ejemplo) para probar lo que pasa mientras el servidor tarda.
+    const answer = responses[resource] ?? OTHER_RESOURCES[resource] ?? [];
+    return route.fulfill({json: typeof answer === 'function' ? await answer() : answer});
   });
   await page.goto(`http://localhost:${port}${path}`);
   return page;
