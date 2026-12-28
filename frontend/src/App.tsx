@@ -27,7 +27,7 @@ import CloudSky from './CloudSky';
 import {SKY_PRESETS, skyPhase} from './sky';
 import {energyDrinkCans,isTobaccoShop} from './spending';
 import {weekRangeTitle} from './agenda-title';
-import {Loading} from './Loading';
+import {BootSplash,GreetingPlaceholder,Loading} from './Loading';
 import {Emoji} from './Emoji';
 import {ChatAvatar,FestiveCorner,FestiveSky} from './FestiveDecor';
 import {readOutgoing,withoutSaved,writeOutgoing,type OutgoingMessage} from './chat-outgoing';
@@ -81,6 +81,8 @@ const canUseSpaces=(token:string):Promise<boolean>=>api('spaces',token).then(({s
 /** Sin conexión o con un fallo del servidor tiene sentido reintentar; con un dato no válido, no. */
 const isRetryable=(error:unknown)=>{const status=(error as {status?:number}).status;return status===0||(status??0)>=500};
 
+/** Lo máximo que espera el título del Inicio a la frase del asistente; pasado ese tiempo sale el saludo fijo y ya no cambia. */
+const GREETING_PATIENCE_MS=4000;
 const matches=(query:string)=>typeof window!=='undefined'&&!!window.matchMedia?.(query).matches;
 /**
  * Cielo animado de fondo de la zona de contenido, siempre en movimiento (lo pidió así el usuario). En el móvil se
@@ -1055,9 +1057,9 @@ export function App(){
   useEffect(()=>{const restore=()=>{updateSection(sectionFromSearch(window.location.search));setMobileOpen(false);setNotice('');setError('');setRetry(null);window.scrollTo({top:0})};window.addEventListener('popstate',restore);return ()=>window.removeEventListener('popstate',restore)},[]);
   useEffect(()=>{if(token){document.title=`${navigation.find(n=>n.id===section)!.label} · Mi asistente`;contentRef.current?.focus({preventScroll:true})}},[section,token]);
   const [data,setData]=useState<Record<string,any>>({}),[loading,setLoading]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
-  const [refreshProblem,setRefreshProblem]=useState(false),[updatedAt,setUpdatedAt]=useState<number|null>(null),requestSequence=useRef(0),refreshLatest=useRef<()=>Promise<void>>(async()=>{});
+  const [refreshProblem,setRefreshProblem]=useState(false),[updatedAt,setUpdatedAt]=useState<number|null>(null),requestSequence=useRef(0),tokenLatest=useRef(''),refreshLatest=useRef<()=>Promise<void>>(async()=>{});
   const removalQueue=useUndoQueue(setError);
-  useEffect(()=>{if(!token){setIsGuest(false);removalQueue.clear();setData({});setUpdatedAt(null)}},[token,removalQueue.clear]);
+  useEffect(()=>{if(!token){setIsGuest(false);removalQueue.clear();setData({});setUpdatedAt(null);setIsFirstLoadDone(false)}},[token,removalQueue.clear]);
   const [greetingNow,setGreetingNow]=useState(()=>new Date());
   useEffect(()=>{const update=()=>setGreetingNow(new Date());const timer=setInterval(update,60_000);window.addEventListener('focus',update);return()=>{clearInterval(timer);window.removeEventListener('focus',update)}},[]);
   // El tiempo de ahora solo adorna el cielo: se pide aparte para no retrasar la carga, y si falla se queda el cielo de siempre.
@@ -1078,7 +1080,7 @@ export function App(){
     const observer=new IntersectionObserver(([entry])=>setIsHeadingVisible(entry.isIntersecting),{rootMargin:'-56px 0px 0px'});
     observer.observe(heading);return ()=>observer.disconnect();
   },[section,authReady,token,isGuest]);
-  const [period,setPeriod]=useState(30),[funnyLine,setFunnyLine]=useState('');
+  const [period,setPeriod]=useState(30),[funnyLine,setFunnyLine]=useState(''),[isGreetingSettled,setIsGreetingSettled]=useState(false),[isFirstLoadDone,setIsFirstLoadDone]=useState(false);
   const [addType,setAddType]=useState<AddType|null>(null),[retry,setRetry]=useState<(()=>void)|null>(null),[isSearching,setIsSearching]=useState(false);
   // La URL refleja siempre la sección abierta, también cuando se entra sin sección o se vuelve a Inicio por haber estado fuera.
   useEffect(()=>{
@@ -1136,7 +1138,7 @@ export function App(){
         else failures.push(part?.error??'Sin respuesta.')});
     }catch(e){failures.push(e instanceof Error?e.message:'No se pudo conectar con el asistente.');const status=(e as {status?:number}).status;isAuthProblem=status===401||status===403;isPending=status===403}
     if(sequence!==requestSequence.current)return;
-    setData(previous=>({...previous,...next}));setLoading(false);setRefreshProblem(failures.length>0);if(!failures.length)setUpdatedAt(Date.now());
+    setData(previous=>({...previous,...next}));setLoading(false);setIsFirstLoadDone(true);setRefreshProblem(failures.length>0);if(!failures.length)setUpdatedAt(Date.now());
     if(failures.length){
       setError(`No se ha podido cargar todo el panel: ${[...new Set(failures)].join(' · ')}`);setRetry(()=>()=>void refresh(t));
       // Sin panel propio, pero dentro de un espacio compartido o con una invitación: solo se enseña eso.
@@ -1147,10 +1149,20 @@ export function App(){
       }
     }
   },[token,period]);
-  refreshLatest.current=()=>refresh();
+  refreshLatest.current=()=>refresh();tokenLatest.current=token;
   useEffect(()=>{void refresh()},[refresh]);
-  // La frase sorpresa es un extra: si Groq falla se queda el saludo fijo, sin molestar con un aviso.
-  useEffect(()=>{if(token)api('greeting',token).then(r=>setFunnyLine(String(r.text??''))).catch(e=>console.error('No se pudo inventar la frase',e))},[token]);
+  // La frase sorpresa es un extra: si Groq falla o tarda más de GREETING_PATIENCE_MS se queda el saludo fijo, sin molestar con
+  // un aviso. El título espera a saber cuál es (`isGreetingSettled`) y, una vez decidido, no se cambia: una respuesta tardía se
+  // ignora. Depende de haber sesión y no del token, que Supabase renueva cada hora y pediría otra frase con el panel abierto.
+  const hasSession=Boolean(token);
+  useEffect(()=>{
+    if(!hasSession){setFunnyLine('');setIsGreetingSettled(false);return}
+    let isSettled=false;
+    const settle=(line:string)=>{if(isSettled)return;isSettled=true;clearTimeout(timer);setFunnyLine(line);setIsGreetingSettled(true)};
+    const timer=setTimeout(()=>settle(''),GREETING_PATIENCE_MS);
+    api('greeting',tokenLatest.current).then(r=>settle(String(r.text??''))).catch(e=>{console.error('No se pudo inventar la frase',e);settle('')});
+    return ()=>{isSettled=true;clearTimeout(timer)};
+  },[hasSession]);
   async function action(resource:string,method:string,payload?:object,params?:Record<string,string>,done?:string):Promise<boolean>{
     setNotice('');setError('');setRetry(null);
     if(method==='DELETE'&&['reminders','shopping_items','birthdays','habits','weight_entries','budgets'].includes(resource)){
@@ -1181,13 +1193,13 @@ export function App(){
   const current=navigation.find(n=>n.id===section)!;
   const theme=festiveTheme(new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Madrid'}).format(greetingNow),rows('birthdays'));
   const navLink=(id:Section)=>{const {label,icon:Icon}=navigation.find(n=>n.id===id)!;return <a key={id} href={sectionSearch(window.location.search,id)} className={section===id?'nav-item active':'nav-item'} aria-current={section===id?'page':undefined} onClick={e=>{if(e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();setSection(id)}}><Icon size={19} strokeWidth={1.8} aria-hidden="true"/>{label}</a>};
-  if(!authReady)return <div className="login-screen"><div className="login-card">Cargando acceso…</div></div>;
+  if(!authReady)return <BootSplash/>;
   if(isAskingSecondStep)return <SecondStepScreen supabase={supabase} onCancel={()=>void supabase.auth.signOut()}/>;
   if(!token)return <LoginScreen error={error} setError={setError}/>;
   if(isGuest)return <main className="guest-content"><h1>Compartido</h1><SpacesSection api={panelApi}/><button className="secondary" onClick={()=>void supabase.auth.signOut()}>Cerrar sesión</button></main>;
   return <div className="shell"><a className="skip-link" href="#main-content" onClick={e=>{e.preventDefault();contentRef.current?.focus();contentRef.current?.scrollIntoView()}}>Saltar al contenido</a><aside ref={sidebarRef} className={`sidebar ${mobileOpen?'open':''}`}><div className="sidebar-top"><div className="identity"><img src={chatbotLogo} alt="Mi asistente"/><small>PANEL PERSONAL</small></div><button className="mobile-search icon-button" aria-label="Buscar" onClick={()=>{setMobileOpen(false);setIsSearching(true)}}><Search/></button><button className="mobile-close icon-button" aria-label="Cerrar menú" onClick={()=>setMobileOpen(false)}><X/></button></div><nav ref={sidebarNavRef} aria-label="Navegación principal"><div className="nav-group">{MAIN_SECTIONS.map(navLink)}</div>{NAV_GROUPS.map(group=><details className="nav-more" name="menu" key={group.label} open={openGroup===group.label}><summary onClick={e=>{e.preventDefault();setOpenGroup(openGroup===group.label?'':group.label)}}>{group.label}</summary><div className="nav-group">{group.sections.filter(id=>id!=='spaces'||data.features?.shared_spaces).map(navLink)}</div></details>)}</nav><div className="sidebar-bottom"><div className="sidebar-note"><span className="status-dot"/>Conectado a tu asistente</div><button className="nav-item logout" onClick={logout}><LogOut size={18}/> Cerrar sesión</button></div></aside>{mobileOpen&&<div className="backdrop" onClick={()=>setMobileOpen(false)}/>}
   <div className="workspace" inert={mobileOpen}><SkyBackground now={greetingNow} theme={theme} weatherCode={weatherCode}/><header className={`topbar ${isHeadingVisible?'':'is-scrolled'}`}><button className="mobile-menu icon-button" aria-label="Abrir menú" aria-expanded={mobileOpen} onClick={()=>setMobileOpen(true)}><Menu/></button><div className="breadcrumbs"><span className="crumb-root">Mi espacio <span>/</span> </span><strong>{current.label}</strong></div><button className="icon-button search-button" onClick={()=>setIsSearching(true)} aria-label="Buscar (atajos: / o Ctrl+K)" title="Buscar · / o Ctrl+K"><Search size={19}/></button><button className="primary add-button" onClick={()=>setAddType('reminder')}><Plus size={17}/> Añadir…</button><button className="refresh icon-button" onClick={()=>void refresh()} disabled={loading} aria-label="Actualizar datos"><RefreshCw size={18} className={loading?'spin':''}/></button></header>
-  <main id="main-content" ref={contentRef} tabIndex={-1} className={`content ${section==='overview'?'overview-content':''} ${theme?.hasSnow?'is-snowy':''}`}><div className="page-heading"><div><div className="eyebrow">PANEL PERSONAL</div><h1 key={section} ref={headingRef}>{section==='overview'?contextualGreeting(rows('birthdays'),greetingNow,funnyLine):<>{current.label} <Emoji>{current.emoji}</Emoji></>}</h1>{section!=='overview'&&<p>{section==='spaces'?'Compras, tareas y gastos con otras personas.':section==='documents'?'Lo que caduca y lo que te cuesta el coche.':section==='deliveries'?'Lo que has pedido y los avisos de envío de tus correos.':section==='notes'?'Ideas, enlaces y detalles para tener a mano.':section==='memory'?'Lo que tu asistente sabe de ti. Lo usa para hablarte con gracia.':section==='finances'?'Tus ingresos, gastos y límites en un mismo lugar.':section==='weather'?'Previsión de los próximos 7 días y avisos de AEMET.':section==='goals'?'Ahorro, peso y hábitos, con su progreso y su plazo.':section==='automations'?'De qué te aviso, cuándo y por dónde. Tú decides cada cosa.':section==='settings'?'Cuentas conectadas, permisos y tus datos.':section==='news'?'La IA y la tecnología primero, y el resto de temas a un toque.':section==='markets'?'Nasdaq, criptomonedas y divisas. Tú eliges qué seguir.':section==='prices'?'Compara precios en tiendas españolas y vigila los que quieras.':section==='transit'?'El 627 y el N907 en tus paradas: próximos buses y horarios.':section==='word'?'Una palabra curiosa o rara para aprender. Cambia cada día.':'Organiza y consulta tus cosas sin salir del panel.'}</p>}</div><span className="today">{capitalizeFirst(new Intl.DateTimeFormat('es-ES',{dateStyle:'full',timeZone:'Europe/Madrid'}).format(new Date()))}</span></div>
+  <main id="main-content" ref={contentRef} tabIndex={-1} className={`content ${section==='overview'?'overview-content':''} ${theme?.hasSnow?'is-snowy':''}`}><div className="page-heading"><div><div className="eyebrow">PANEL PERSONAL</div><h1 key={section} ref={headingRef}>{section==='overview'?isGreetingSettled&&isFirstLoadDone?contextualGreeting(rows('birthdays'),greetingNow,funnyLine):<GreetingPlaceholder/>:<>{current.label} <Emoji>{current.emoji}</Emoji></>}</h1>{section!=='overview'&&<p>{section==='spaces'?'Compras, tareas y gastos con otras personas.':section==='documents'?'Lo que caduca y lo que te cuesta el coche.':section==='deliveries'?'Lo que has pedido y los avisos de envío de tus correos.':section==='notes'?'Ideas, enlaces y detalles para tener a mano.':section==='memory'?'Lo que tu asistente sabe de ti. Lo usa para hablarte con gracia.':section==='finances'?'Tus ingresos, gastos y límites en un mismo lugar.':section==='weather'?'Previsión de los próximos 7 días y avisos de AEMET.':section==='goals'?'Ahorro, peso y hábitos, con su progreso y su plazo.':section==='automations'?'De qué te aviso, cuándo y por dónde. Tú decides cada cosa.':section==='settings'?'Cuentas conectadas, permisos y tus datos.':section==='news'?'La IA y la tecnología primero, y el resto de temas a un toque.':section==='markets'?'Nasdaq, criptomonedas y divisas. Tú eliges qué seguir.':section==='prices'?'Compara precios en tiendas españolas y vigila los que quieras.':section==='transit'?'El 627 y el N907 en tus paradas: próximos buses y horarios.':section==='word'?'Una palabra curiosa o rara para aprender. Cambia cada día.':'Organiza y consulta tus cosas sin salir del panel.'}</p>}</div><span className="today">{capitalizeFirst(new Intl.DateTimeFormat('es-ES',{dateStyle:'full',timeZone:'Europe/Madrid'}).format(new Date()))}</span></div>
   {error&&<div className="alert" role="alert"><AlertCircle size={18}/><span>{error}</span>{retry&&<button className="retry" onClick={retry}>Reintentar</button>}<button onClick={()=>{setError('');setRetry(null)}} aria-label="Cerrar error"><X size={16}/></button></div>}{notice&&<div className="notice is-toast" role="status"><Check size={17}/>{notice}</div>}
   <DataFreshness updatedAt={updatedAt} loading={loading} problem={refreshProblem} onRefresh={()=>void refresh()}/>
   <SectionErrorBoundary key={section} label={current.label} onRetry={()=>refresh()}>{()=><>

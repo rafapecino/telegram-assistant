@@ -111,6 +111,48 @@ await check('el título del Inicio es la frase del asistente y, si falla, el sal
   await failing.close();
 });
 
+/** Todos los textos distintos que tiene el título del Inicio desde que se llama hasta que se para (`stop`). */
+const watchHeading = (page) => page.evaluate(() => {
+  const seen = [];
+  const note = () => { const text = document.querySelector('h1')?.innerText.trim() ?? ''; if (text && seen.at(-1) !== text) seen.push(text); };
+  note();
+  const timer = setInterval(note, 25);
+  window.stopWatchingHeading = () => { clearInterval(timer); note(); return seen; };
+});
+const PLACEHOLDER_TEXT = 'Preparando tu saludo…';
+
+await check('el título del Inicio espera a la frase y no cambia después de salir', async () => {
+  const line = 'Petzi, otro lunes y tú tan fresco 😎';
+  const page = await openPanel('/', async () => DATA, {greeting: () => new Promise((resolve) => setTimeout(() => resolve({text: line}), 1500))});
+  await watchHeading(page);
+  await page.getByRole('heading', {level: 1, name: line}).waitFor();
+  await page.waitForTimeout(500);
+  const texts = (await page.evaluate(() => window.stopWatchingHeading())).filter((text) => text !== PLACEHOLDER_TEXT);
+  assert.deepEqual(texts, [line]);
+  await page.close();
+});
+
+await check('si la frase tarda demasiado sale el saludo fijo y una respuesta tardía no lo cambia', async () => {
+  const line = 'Petzi, esta llega tarde y no debe verse 🐢';
+  const page = await openPanel('/', async () => DATA, {greeting: () => new Promise((resolve) => setTimeout(() => resolve({text: line}), 6000))});
+  await watchHeading(page);
+  await page.getByText('Tu día de hoy').waitFor();
+  await page.waitForFunction((placeholder) => { const text = document.querySelector('h1')?.innerText.trim(); return text && text !== placeholder; }, PLACEHOLDER_TEXT, {timeout: 8000});
+  await page.waitForTimeout(3000);
+  const texts = (await page.evaluate(() => window.stopWatchingHeading())).filter((text) => text !== PLACEHOLDER_TEXT);
+  assert.equal(texts.length, 1);
+  assert.ok(!texts.includes(line));
+  await page.close();
+});
+
+await check('mientras carga el panel se ve la pantalla de arranque y no una página en blanco', async () => {
+  const page = await openPanel('/', () => new Promise((resolve) => setTimeout(() => resolve(DATA), 1500)));
+  assert.ok(await page.locator('.skeleton-bar').first().isVisible());
+  await page.locator('.skeleton-bar').first().waitFor({state: 'detached'});
+  assert.match(await page.getByRole('heading', {level: 1}).innerText(), /\S/);
+  await page.close();
+});
+
 await check('en el Inicio, la noticia de IA va antes que la curiosidad del día', async () => {
   const page = await openPanel('/', async () => DATA, {
     top_story: {title: 'Acme presenta Zafiro 5', url: 'https://noticias.example/1', source: 'Medio', publishedAt: `${TODAY}T07:00:00Z`, summary: ''},

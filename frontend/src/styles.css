@@ -383,7 +383,7 @@ button:active:not(:disabled),.metric-link:active,.nav-item:active,.today-weather
 @media(prefers-reduced-motion:reduce){
  :root{--rise:0px;--press:1}
  *,*::before,*::after{scroll-behavior:auto!important;transition:none!important}
- .spin,.loading i,.track span,.chat-message.typing i{animation:none!important}
+ .spin,.loading i,.boot-splash img,.skeleton-bar::after,.track span,.chat-message.typing i{animation:none!important}
  button:active:not(:disabled){opacity:.75}
  .festive-bulb,.is-snowy .card::before{animation:none}
 }
@@ -420,3 +420,13 @@ button:active:not(:disabled),.metric-link:active,.nav-item:active,.today-weather
 .reminder-postpone .secondary{padding:6px 11px}
 .movements-table select{max-width:150px;padding:6px 8px;font-size:12px}
 @media(max-width:850px),(pointer:coarse){.movements-table select{min-height:44px}}
+
+/* Arranque y espera del título del Inicio. Solo transform y opacity: no repintan, así que apenas gastan. */
+.boot-splash{position:fixed;inset:0;display:grid;place-items:center;background:#fff}
+.boot-splash img{width:72px;height:72px;object-fit:contain;animation:boot-pulse 1.6s ease-in-out infinite}
+@keyframes boot-pulse{50%{opacity:.45;transform:scale(.94)}}
+.greeting-placeholder{display:grid;gap:10px;width:min(520px,70vw);min-height:2.4em;align-content:center}
+.skeleton-bar{position:relative;display:block;overflow:hidden;height:.8em;border-radius:8px;background:#ffffff59}
+.greeting-placeholder .skeleton-bar:first-of-type{width:92%}.greeting-placeholder .skeleton-bar:last-of-type{width:58%}
+.skeleton-bar::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,#ffffff55,transparent);animation:skeleton-sweep 1.4s ease-in-out infinite}
+@keyframes skeleton-sweep{to{transform:translateX(100%)}}
