@@ -7,7 +7,7 @@ type Values=Record<string,unknown>;
 type Rule={id:number;config:Values&{trigger:string};action:string;message:string|null;status:string;interpretation:string;nextCheckAt:string|null;last_checked_at:string|null;last_reason:string|null;runs:{id:number;title:string;reason:string;fired_at:string}[]};
 type Options={categories:string[];habits:Named[];stops:Named[];watches:Named[]};
 type Preview={interpretation:string;nextCheckAt:string;simulation:string};
-const TRIGGERS:[string,string][]=[['spending','Si gasto más de una cantidad al mes'],['rain','Si mañana llueve'],['income','Cuando cobre'],['habit_missed','Si falto a un hábito'],['transit','Consultar un bus a una hora'],['price','Si baja un producto y me llega']];
+const TRIGGERS:[string,string][]=[['spending','Si gasto más de una cantidad al mes'],['rain','Si mañana llueve'],['income','Cuando cobre'],['habit_missed','Si falto a un hábito'],['transit','Consultar un bus a una hora'],['price','Si baja un producto y me llega'],['balance_low','Si mi saldo previsto baja de una cantidad']];
 const ACTIONS:[string,string][]=[['notify','Avisarme'],['task','Proponerme una tarea'],['summary','Contarlo en el resumen de la mañana']];
 const DAYS=['L','M','X','J','V','S','D'],DAY_NAMES=['lunes','martes','miércoles','jueves','viernes','sábado','domingo'];
 const dateTime=(value:string)=>new Intl.DateTimeFormat('es-ES',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Madrid'}).format(new Date(value));
@@ -80,6 +80,7 @@ function TriggerFields({trigger,options,saved}:{trigger:string;options:Options;s
   if(trigger==='rain')return <label>Hora a la que miro la previsión<input name="at" type="time" required defaultValue={text('at','20:00')}/></label>;
   if(trigger==='income')return <label>Quién te paga, como sale en el banco<input name="payer" maxLength={100} required defaultValue={text('payer')}/></label>;
   if(trigger==='habit_missed')return <div className="form-row">{pick('habit_id','Hábito',options.habits,'Primero crea el hábito en Hábitos.')}<label>Faltas seguidas<input name="times" type="number" min={1} max={14} required defaultValue={text('times','3')}/></label></div>;
+  if(trigger==='balance_low')return <label>Avísame si el saldo previsto a 30 días baja de (€)<input name="amount" type="number" inputMode="decimal" min="0.01" step="0.01" required defaultValue={text('amount')}/></label>;
   if(trigger==='price')return pick('watch_id','Producto',options.watches,'Primero vigila el producto en Precios.');
   const days=Array.isArray(saved.weekdays)?saved.weekdays:[];
   return <>
