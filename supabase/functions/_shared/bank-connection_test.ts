@@ -1,5 +1,5 @@
 import { assertEquals, assertRejects } from "jsr:@std/assert@1.0.19";
-import { disconnectBank } from "./bank-connection.ts";
+import { bankConsentNotices, disconnectBank } from "./bank-connection.ts";
 import { EnableBankingError } from "./enable-banking.ts";
 import { describeRequests, fakeDb, withEnableBanking } from "./testing.ts";
 
@@ -35,4 +35,43 @@ Deno.test("sin conexiones guardadas no llama a Enable Banking ni borra nada", as
     assertEquals(requests.length, 0);
   });
   assertEquals(queries.length, 1);
+});
+
+const consentDb = (rows: { valid_until: string }[]) => fakeDb(() => ({ data: rows[0] ?? null, error: null })).db;
+const consentContext = (rows: { valid_until: string }[], now: string) => ({
+  db: consentDb(rows),
+  ownerId: "dueño",
+  now: new Date(now),
+  today: now.slice(0, 10),
+});
+
+Deno.test("avisa una semana antes de que caduque el permiso del banco", async () => {
+  const [notice] = await bankConsentNotices(
+    consentContext([{ valid_until: "2027-04-08T10:00:00+00:00" }], "2027-04-01T09:00:00Z"),
+  );
+  assertEquals(notice.key, "bank-consent:2027-04-08");
+  assertEquals(notice.title, "El permiso del banco caduca el jueves 8 de abril");
+  assertEquals(notice.topic, "explicit");
+});
+
+Deno.test("no avisa si faltan más de siete días", async () => {
+  assertEquals(
+    await bankConsentNotices(consentContext([{ valid_until: "2027-04-09T10:00:00+00:00" }], "2027-04-01T09:00:00Z")),
+    [],
+  );
+});
+
+Deno.test("el último día dice «hoy» y una conexión ya caducada no avisa", async () => {
+  const [notice] = await bankConsentNotices(
+    consentContext([{ valid_until: "2027-04-08T20:00:00+00:00" }], "2027-04-08T09:00:00Z"),
+  );
+  assertEquals(notice.title, "El permiso del banco caduca hoy");
+  assertEquals(
+    await bankConsentNotices(consentContext([{ valid_until: "2027-04-08T08:00:00+00:00" }], "2027-04-08T09:00:00Z")),
+    [],
+  );
+});
+
+Deno.test("sin conexión guardada no avisa de nada", async () => {
+  assertEquals(await bankConsentNotices(consentContext([], "2027-04-01T09:00:00Z")), []);
 });

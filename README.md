@@ -13,6 +13,8 @@ Bot personal de Telegram que:
 - Importa cada día a las 8:00 los movimientos de la cuenta bancaria: clasifica los gastos por categoría y guarda los
   ingresos para el balance.
 - Pide al banco el saldo de la cuenta a las 8:00, 14:00 y 20:00 y lo enseña en Finanzas y en el Inicio.
+- Avisa una semana antes de que caduque el permiso del banco (cada conexión dura unos meses), para renovarlo con
+  `/conectar_banco` antes de que dejen de entrar movimientos. Sale en Telegram y en el Inicio.
 - Envía un repaso de la semana los domingos a las 19:00 (se puede quitar en Automatizaciones).
 - Lleva la lista de la compra ("añade leche y pan"), con un botón por cosa para tacharla.
 - Guarda notas sueltas ("apunta que la talla de Marta es la 38") y responde preguntas sobre ellas.
