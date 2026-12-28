@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.117.3";
 import { addDaysToDate, formatMadridDateTime, madridClock, madridLocalToUtc, weekdayOf } from "./madrid-time.ts";
 import { isUncertain } from "./deliveries.ts";
+import { UserFacingError } from "./errors.ts";
 import { sendTelegramMessage, type TelegramButton } from "./telegram.ts";
 
 export type Repeat = "daily" | "weekdays" | "weekly" | "monthly";
@@ -312,6 +313,49 @@ export function parseReminderButton(data: string): ReminderButton | null {
 export function snoozeUntil(action: "1h" | "tomorrow", now: Date): Date {
   if (action === "1h") return new Date(now.getTime() + 3_600_000);
   return madridLocalToUtc(`${addDaysToDate(madridClock(now).localDate, 1)}T09:00`);
+}
+
+/**
+ * Nueva hora al posponer desde el panel. A diferencia de Telegram, el recordatorio aún no ha sonado: «+1 h» suma a la
+ * hora que tenía (si ya pasó, a la actual) y «mañana» es mañana a las 9:00.
+ */
+export function postponedTime(remindAt: Date, action: "1h" | "tomorrow", now: Date): Date {
+  if (action === "tomorrow") return snoozeUntil("tomorrow", now);
+  return new Date(Math.max(remindAt.getTime(), now.getTime()) + 3_600_000);
+}
+
+/**
+ * Mueve un recordatorio pendiente que no se repite. Con repetición no se mueve: la siguiente vez se calcula desde
+ * la hora guardada y toda la serie se desplazaría. El `sent_at is null` del UPDATE evita mover uno que acaba de sonar.
+ */
+export async function postponeReminder(
+  db: SupabaseClient,
+  reminderId: number,
+  action: "1h" | "tomorrow",
+  now: Date,
+): Promise<Date> {
+  const { data: reminder, error } = await db.from("reminders")
+    .select("remind_at, repeat, advance_minutes").eq("id", reminderId).is("sent_at", null).maybeSingle();
+  if (error) throw new Error(`No se pudo leer el recordatorio: ${error.message}`);
+  if (!reminder) throw new UserFacingError("Ese recordatorio ya ha sonado o ya no existe.");
+  if (reminder.repeat) {
+    throw new UserFacingError("Un recordatorio que se repite no se puede posponer: se movería toda la serie.");
+  }
+  const previous = new Date(reminder.remind_at);
+  const until = postponedTime(previous, action, now);
+  // «Mañana 9:00» sobre uno que ya está más lejos lo adelantaría.
+  if (until <= previous) throw new UserFacingError("Ya está programado para después de esa hora.");
+  const advanceAt = until.getTime() - reminder.advance_minutes * 60_000;
+  const { data: moved, error: updateError } = await db.from("reminders")
+    .update({
+      remind_at: until.toISOString(),
+      advance_at: reminder.advance_minutes > 0 && advanceAt > now.getTime() ? new Date(advanceAt).toISOString() : null,
+      advance_notified_at: null,
+    })
+    .eq("id", reminderId).is("sent_at", null).select("id");
+  if (updateError) throw new Error(`No se pudo posponer el recordatorio: ${updateError.message}`);
+  if (!moved?.length) throw new UserFacingError("Ese recordatorio ya ha sonado o ya no existe.");
+  return until;
 }
 
 /**

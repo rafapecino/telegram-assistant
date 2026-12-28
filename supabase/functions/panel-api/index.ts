@@ -19,7 +19,7 @@ import { describeGoogleAccount, listBankAccess } from "../_shared/connected-acco
 import { deletePersonalData, exportPersonalData, parseCategories, summarizePersonalData } from "../_shared/personal-data.ts";
 import { loadBudgetStatuses, parseBudgetRequest, saveBudget, deleteBudget } from "../_shared/budgets.ts";
 import { birthdayDateProblem } from "../_shared/birthdays.ts";
-import { parseReminderRequest, saveReminder } from "../_shared/reminders.ts";
+import { parseReminderRequest, postponeReminder, saveReminder } from "../_shared/reminders.ts";
 import { closeHabitQuestion, describeAnswer, recordHabit } from "../_shared/habits.ts";
 import { EXPENSE_CATEGORIES } from "../_shared/expenses.ts";
 import { parseManualEntry, saveManualEntry } from "../_shared/manual-entries.ts";
@@ -338,6 +338,12 @@ Deno.serve(async (request) => {
         const { data, error } = await db.from("habits").select("id,name,scheduled_days").eq("id", id).single(); if (error || !data) throw new UserFacingError("Hábito no encontrado.");
         const streak = await recordHabit(db, data, date, input.done);
         await closeHabitQuestion(db, data, date, describeAnswer(data, input.done, streak, date, today));
+      } else if (resource === "reminders" && input.postpone != null) {
+        if (input.postpone !== "1h" && input.postpone !== "tomorrow") {
+          throw new UserFacingError("Elige posponer una hora o hasta mañana.");
+        }
+        const until = await postponeReminder(db, validId(input.id), input.postpone, now);
+        return json({ ok: true, until: until.toISOString() }, 200, cors);
       } else if (resource === "reminders") {
         const reminder = parseReminderRequest({ text: input.text, notes: input.notes || null, local_datetime: input.local_datetime,
           repeat: input.repeat ?? null, repeat_weekdays: input.repeat_weekdays ?? null, advance_minutes: input.advance_minutes ?? null }, now);
