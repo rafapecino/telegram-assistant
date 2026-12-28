@@ -6,6 +6,7 @@ import { replyToCommand } from "../_shared/commands.ts";
 import { createAdminClient, getInternalSecret } from "../_shared/database.ts";
 import { MAX_FILE_BYTES } from "../_shared/documents.ts";
 import { describeError } from "../_shared/errors.ts";
+import { type ForwardOrigin, isForwardedText, replyToForwarded } from "../_shared/forwarded.ts";
 import { transcribeAudio } from "../_shared/groq.ts";
 import { applyPersonalButton } from "../_shared/personal-replies.ts";
 import { updateMessagesWithButton } from "../_shared/question-messages.ts";
@@ -32,6 +33,8 @@ interface TelegramMessage {
   photo?: { file_id: string }[];
   document?: { file_id: string; file_size?: number };
   caption?: string;
+  // Solo si el mensaje es un reenvío.
+  forward_origin?: ForwardOrigin;
 }
 
 interface TelegramCallbackQuery {
@@ -79,6 +82,7 @@ async function handleMessage(db: SupabaseClient, message: TelegramMessage): Prom
   let reply: BotReply | null = null;
   if (message.voice) reply = await replyToVoice(db, message.voice, now);
   else if (message.photo?.length || message.document) reply = await replyToFile(db, message, now);
+  else if (isForwardedText(message)) reply = await replyToForwarded(db, message);
   else if (message.text) reply = toBotReply(await buildReply(db, message.text.trim(), now));
   if (reply) await sendTelegramMessage(reply.text, reply.buttons);
 }

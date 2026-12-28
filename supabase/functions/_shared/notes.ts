@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.117.3";
 import { askGroqForJson } from "./groq.ts";
 
-const MAX_NOTE_LENGTH = 1000;
+export const MAX_NOTE_LENGTH = 1000;
 // Las notas van enteras al modelo para responder: con más de esto conviene buscar antes de preguntar.
 const MAX_NOTES_SENT = 300;
 const NOTES_LISTED = 20;
