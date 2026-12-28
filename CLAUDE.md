@@ -56,6 +56,7 @@ frontend/              React 19 + Vite + TypeScript; casi toda la interfaz está
 
 ### Flujo de un mensaje (Telegram y chat del panel)
 
+0. En Telegram, un mensaje de texto reenviado (`forwarded.ts`) se guarda como nota sin llegar a los pasos siguientes ni a Groq.
 1. `commands.ts` resuelve los comandos (`/conectar_banco`…).
 2. `message-intent.ts` pide a Groq que clasifique el mensaje. `buildIntentPrompt` junta el `*_INTENT_FORMAT` de cada
    módulo y `parseMessageIntent` delega la validación en el `parse…Request` de ese módulo. Lo que cambia con cada

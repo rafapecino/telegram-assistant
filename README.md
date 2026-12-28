@@ -18,6 +18,8 @@ Bot personal de Telegram que:
 - Envía un repaso de la semana los domingos a las 19:00 (se puede quitar en Automatizaciones).
 - Lleva la lista de la compra ("añade leche y pan"), con un botón por cosa para tacharla.
 - Guarda notas sueltas ("apunta que la talla de Marta es la 38") y responde preguntas sobre ellas.
+- Guarda como nota cualquier mensaje de texto que le reenvíes (con de quién era) y ofrece un botón para recordártelo
+  mañana a las 9:00. No pasa por Groq: un «recuérdame…» dentro de un reenvío no crea nada.
 - Recuerda cumpleaños y avisa el día antes y el mismo día.
 - Sigue hábitos diarios: a la hora de cada uno (a las 21:00 si no tiene) pregunta si los has hecho, con botones Sí/No, y lleva la racha. La
   pregunta llega a Telegram y al chat del panel; contestar en uno actualiza el otro, y vale con escribir «sí» o «no».

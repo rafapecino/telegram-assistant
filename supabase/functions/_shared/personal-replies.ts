@@ -26,6 +26,7 @@ import {
 } from "./connections.ts";
 import { UserFacingError } from "./errors.ts";
 import { type BusRequest, replyToBus } from "./emt.ts";
+import { applyForwardedButton, parseForwardedButton } from "./forwarded.ts";
 import { type GmailRequest, replyToGmail } from "./gmail.ts";
 import {
   answerHabitQuestion,
@@ -330,6 +331,8 @@ export async function applyPersonalButton(
     await tickShoppingItem(db, shoppingItemId, purchase);
     return { message: shoppingListReply(await listShoppingItems(db)), toast: "Tachado" };
   }
+  const forwardedNoteId = parseForwardedButton(data);
+  if (forwardedNoteId !== null) return applyForwardedButton(db, forwardedNoteId, now);
   const habitButton = parseHabitButton(data);
   if (habitButton) return applyHabitButton(db, habitButton, madridClock(now).localDate);
   const memoryButton = parseMemoryButton(data);
