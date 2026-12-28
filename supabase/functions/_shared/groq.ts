@@ -110,7 +110,7 @@ async function requestCompletion(
   }
 }
 
-/** Una respuesta inservible se pide una segunda vez al mismo proveedor antes de darlo por caído. */
+/** Una respuesta inservible de Groq se pide una segunda vez antes de darlo por caído. */
 async function requestCompletionRetryingBadOutput(
   provider: ChatProvider,
   messages: { role: string; content: string }[],
@@ -138,7 +138,8 @@ async function completeWithFallback(
     if (!(error instanceof ProviderUnavailableError) || !fallback) throw error;
     console.warn(`Groq no disponible, se usa el respaldo (${errorMessage(error)})`);
     try {
-      return await requestCompletionRetryingBadOutput(fallback, messages, temperature);
+      // Sin segundo intento: el respaldo es de pago, y con Groq ya repetido una vez cada mensaje costaría una llamada más.
+      return await requestCompletion(fallback, messages, temperature);
     } catch (fallbackError) {
       throw new Error(`${error.message} | ${errorMessage(fallbackError)}`);
     }

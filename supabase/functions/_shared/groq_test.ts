@@ -130,3 +130,11 @@ Deno.test("sin respaldo, dos respuestas inservibles fallan con un mensaje que lo
     assertEquals(requests.length, 2);
   });
 });
+
+Deno.test("el respaldo, que es de pago, no se repite: una respuesta inservible suya falla sin más llamadas", async () => {
+  await withFakeFetch(BOTH_ENV, () => completion("no es json"), async (requests) => {
+    await assertRejects(() => askGroqForJson(...SYSTEM_AND_USER), Error, "El modelo de respaldo no devolvió un JSON");
+    // Groq dos veces y el respaldo una: nunca más de tres llamadas por petición.
+    assertEquals(requests.length, 3);
+  });
+});
