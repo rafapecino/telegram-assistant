@@ -65,6 +65,10 @@ frontend/              React 19 + Vite + TypeScript; casi toda la interfaz está
    al resto. Lo que no es ninguna funcionalidad lo contesta `answerGeneralQuestion`, una conversación normal que nunca
    ve datos del usuario.
 4. El chat del panel (`panel-chat.ts`) guarda la conversación en `chat_messages`; Telegram no la guarda.
+   Cada mensaje que escribe el panel lleva un `request_id` (UUID) que se guarda con el turno del usuario: si la respuesta se
+   pierde y el panel reintenta con el mismo identificador, `replyToChat` devuelve la respuesta ya guardada en vez de repetir la
+   acción. El panel (`chat-outgoing.ts`) conserva en `sessionStorage` lo no confirmado y lo enseña con «Reintentar». Queda un hueco: si
+   la acción se hizo y falló el guardado de la conversación, el reintento la repite.
 5. Un «sí» o un «no» sueltos contestan la última pregunta de sí o no pendiente (`chat-questions.ts`), sin llamar a Groq.
 6. Las respuestas cortas de una línea a las acciones pasan por `withPersonalTone` (`personal-tone.ts`), que les da el
    tono del asistente. Si la reescritura pierde algún dato (texto entre comillas, números, días, meses o enlaces), se

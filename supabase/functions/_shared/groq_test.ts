@@ -86,3 +86,47 @@ Deno.test("la URL y el modelo del respaldo se pueden cambiar, por ejemplo a un O
     assertEquals((await requests[1].json()).model, "otro");
   });
 });
+
+const SYSTEM_AND_USER = ["sistema", "hola"] as const;
+
+Deno.test("una respuesta vacía de Groq se repite a Groq antes de molestar al respaldo", async () => {
+  let groqCalls = 0;
+  const respond = (request: Request) => {
+    if (new URL(request.url).hostname !== "api.groq.com") return completion('{"de":"respaldo"}');
+    return groqCalls++ === 0 ? Response.json({ choices: [{ message: { content: "" } }] }) : completion('{"de":"groq"}');
+  };
+  await withFakeFetch(BOTH_ENV, respond, async (requests) => {
+    assertEquals(await askGroqForJson(...SYSTEM_AND_USER), { de: "groq" });
+    assertEquals(requests.length, 2);
+  });
+});
+
+Deno.test("un JSON roto o que Groq no valida también se repite una vez", async () => {
+  const brokenAnswers = [
+    () => completion('{"de": "gro'),
+    () => Response.json({ error: { code: "json_validate_failed" } }, { status: 400 }),
+  ];
+  for (const broken of brokenAnswers) {
+    let calls = 0;
+    await withFakeFetch(GROQ_ENV, () => calls++ === 0 ? broken() : completion('{"de":"groq"}'), async (requests) => {
+      assertEquals(await askGroqForJson(...SYSTEM_AND_USER), { de: "groq" });
+      assertEquals(requests.length, 2);
+    });
+  }
+});
+
+Deno.test("si Groq da dos respuestas inservibles, contesta el respaldo", async () => {
+  const respond = (request: Request) =>
+    new URL(request.url).hostname === "api.groq.com" ? completion("no es json") : completion('{"de":"respaldo"}');
+  await withFakeFetch(BOTH_ENV, respond, async (requests) => {
+    assertEquals(await askGroqForJson(...SYSTEM_AND_USER), { de: "respaldo" });
+    assertEquals(requests.length, 3);
+  });
+});
+
+Deno.test("sin respaldo, dos respuestas inservibles fallan con un mensaje que lo explica", async () => {
+  await withFakeFetch(GROQ_ENV, () => completion("no es json"), async (requests) => {
+    await assertRejects(() => askGroqForJson(...SYSTEM_AND_USER), Error, "Groq no devolvió un JSON válido");
+    assertEquals(requests.length, 2);
+  });
+});
