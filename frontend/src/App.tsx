@@ -5,7 +5,7 @@ import { SecondStepScreen, SecurityCard } from './SecurityPanels';
 import { isSecondStepPending } from './second-step';
 import { LayoutDashboard, Wallet, Bell, ShoppingBasket, Cake, Flame, CalendarDays, LogOut, Plus, Trash2, RefreshCw, ArrowUpRight, ArrowDownRight, Menu, X, Check, AlertCircle, Send, Scale, Mic, Square, Brain, CloudSun, AlertTriangle, Settings, Download, ChevronLeft, ChevronRight, Newspaper, Search, TrendingUp, Tag, FileText, Pencil, Bus, Sunrise, CalendarRange, Clock, ListTodo, Sparkles, Target, Camera, Car, Users, BookOpen } from 'lucide-react';
 import { trapFocus } from './focus-trap';
-import { sectionFromSearch, sectionSearch, initialSection, readLastSection, rememberSection, type Section } from './navigation';
+import { sectionFromSearch, sectionSearch, initialSection, isRestoredPage, readLastSeen, markLastSeen, hasBeenAway, type Section } from './navigation';
 import { madridNow, nextHourInMadrid, periodStart } from './form-time';
 import {DataFreshness,FinanceInsights,NotesPanel,ProposalConfirm,ProposalEditor,UndoTray,useUndoQueue} from './ExperiencePanels';
 import {DayPlanPanel} from './DayPlanPanel';
@@ -971,7 +971,7 @@ function TodaySummary({data,isLoading,onAdd,answerHabit,goTo}:{data:Record<strin
 export function App(){
   const [token,setToken]=useState(''),[authReady,setAuthReady]=useState(false),[isAskingSecondStep,setIsAskingSecondStep]=useState(false),[isGuest,setIsGuest]=useState(false);
   const panelApi=useCallback((resource:string,method='GET',payload?:object,params?:Record<string,string>)=>api(resource,token,method,payload,params),[token]);
-  const [section,updateSection]=useState<Section>(()=>invitationInUrl()?'spaces':initialSection(window.location.search,readLastSection())),[mobileOpen,setMobileOpen]=useState(false);
+  const [section,updateSection]=useState<Section>(()=>invitationInUrl()?'spaces':initialSection(window.location.search,isRestoredPage(),readLastSeen(),Date.now())),[mobileOpen,setMobileOpen]=useState(false);
   const contentRef=useRef<HTMLElement>(null),sidebarNavRef=useRef<HTMLElement>(null),sidebarRef=useRef<HTMLElement>(null);
   const setSection=useCallback((target:Section)=>{
     if(sectionFromSearch(window.location.search)!==target){
@@ -1008,13 +1008,22 @@ export function App(){
   },[section,authReady,token,isGuest]);
   const [period,setPeriod]=useState(30),[funnyLine,setFunnyLine]=useState('');
   const [addType,setAddType]=useState<AddType|null>(null),[retry,setRetry]=useState<(()=>void)|null>(null),[isSearching,setIsSearching]=useState(false);
-  // La PWA abre /: recupera la sección y deja una URL que también pueda compartirse.
+  // La URL refleja siempre la sección abierta, también cuando se entra sin sección o se vuelve a Inicio por haber estado fuera.
   useEffect(()=>{
-    rememberSection(section);
-    if(!new URLSearchParams(window.location.search).has('section')){
+    if(!new URLSearchParams(window.location.search).has('section')||sectionFromSearch(window.location.search)!==section){
       window.history.replaceState(null,'',`${window.location.pathname}${sectionSearch(window.location.search,section)}${window.location.hash}`);
     }
   },[section]);
+  // Tras un rato fuera se vuelve a Inicio, salvo que haya un diálogo abierto o un campo con texto sin enviar.
+  useEffect(()=>{
+    const hasUnsentText=()=>{const field=document.activeElement;return (field instanceof HTMLInputElement||field instanceof HTMLTextAreaElement)&&field.value.trim()!==''};
+    const handleVisibility=()=>{
+      if(document.visibilityState==='hidden'){markLastSeen(Date.now());return}
+      if(!hasBeenAway(readLastSeen(),Date.now())||document.querySelector('dialog[open]')||hasUnsentText())return;
+      setSection('overview');
+    };
+    document.addEventListener('visibilitychange',handleVisibility);return ()=>document.removeEventListener('visibilitychange',handleVisibility);
+  },[setSection]);
   useEffect(()=>{const previous=window.history.scrollRestoration;window.history.scrollRestoration='manual';return ()=>{window.history.scrollRestoration=previous}},[]);
   useLayoutEffect(()=>{if(authReady&&token)window.scrollTo({top:0,left:0,behavior:'instant'})},[section,authReady,Boolean(token)]);
   // El grupo abierto se enseña entero: en pantallas bajas quedaba cortado por debajo y no se veía la sección marcada.

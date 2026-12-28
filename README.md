@@ -304,7 +304,7 @@ El periodo de finanzas se elige entre 7, 30 y 90 días; los presupuestos siempre
 ## Navegación y comprobación del panel
 
 Cada sección se puede abrir con `?section=agenda`, `?section=recordatorios`, etc. Los enlaces mantienen
-Atrás/Adelante y admiten abrirse en una pestaña nueva. La sección se conserva al recargar y tras entrar;
+Atrás/Adelante y admiten abrirse en una pestaña nueva. La sección se conserva al recargar;
 una sección desconocida abre Inicio. La URL no incluye datos del panel. El menú agrupa Mi día, Consultas y
 Mi asistente. El primer enlace permite saltar al contenido; al cambiar de sección se actualizan el título
 de la pestaña y el foco del contenido. Los temas de Noticias se distribuyen en varias filas.
@@ -327,9 +327,11 @@ Inicio muestra primero el chat y después Hoy y cuatro accesos. Los próximos el
 quedan plegados al final. Las tarjetas abren sus secciones mediante enlaces nativos. Se oculta el bloque
 de resumen redundante.
 
-La última sección se guarda en el dispositivo (solo su identificador, sin datos personales). Al reabrir
-la app instalada en `/`, se recupera esa sección. Un enlace explícito siempre tiene prioridad, incluso
-`?section=inicio`. Si el almacenamiento está bloqueado, la navegación por URL sigue funcionando.
+La app siempre abre en Inicio: la instalada abre `/` y ya no se recupera la última sección. Si se vuelve a ella tras
+30 minutos o más fuera (segundo plano, o página restaurada por recarga o por el sistema), también se abre Inicio, salvo
+que haya un diálogo abierto o un campo con texto sin enviar. Un enlace o marcador con `?section=…` abierto de nuevo se
+respeta siempre. Del dispositivo solo se guarda la hora de la última vez que la app salió de primer plano; si el
+almacenamiento está bloqueado, la navegación por URL sigue funcionando.
 Al cambiar de sección o pulsar Inicio se vuelve arriba; abrir el menú móvil también lo devuelve arriba.
 
 ### Inicio centrado en la conversación y el día

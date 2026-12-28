@@ -44,7 +44,7 @@ supabase/
     google-callback/   vuelta de Google OAuth (Calendar y Gmail de solo lectura)
     _shared/           un módulo por funcionalidad + su *_test.ts, y utilidades comunes
 frontend/              React 19 + Vite + TypeScript; casi toda la interfaz está en src/App.tsx
-  src/navigation.ts    rutas ?section=… y última sección guardada
+  src/navigation.ts    rutas ?section=… y vuelta a Inicio tras 30 min fuera
   src/LifePanels.tsx   tareas sin hora, deudas, objetivos, repaso semanal, pedidos
   src/ExperiencePanels.tsx  notas, deshacer borrados, frescura de datos, propuestas editables del chat
   src/CloudSky.tsx     cielo animado de fondo (WebGL), componente de OriginKit con cambios propios

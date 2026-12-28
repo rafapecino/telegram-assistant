@@ -106,6 +106,27 @@ await check('la palabra del día tiene su sección en Información y no sale en 
   await page.close();
 });
 
+await check('al volver tras 30 minutos fuera se abre Inicio', async () => {
+  const setVisibility = (page, state) => page.evaluate((visibility) => {
+    Object.defineProperty(document, 'visibilityState', {value: visibility, configurable: true});
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, state);
+  const leaveFor = async (page, minutes) => {
+    await setVisibility(page, 'hidden');
+    await page.evaluate((ms) => localStorage.setItem('assistant.panel.last-seen.v1', String(Date.now() - ms)), minutes * 60_000);
+    await setVisibility(page, 'visible');
+  };
+  const page = await openPanel('/?section=agenda');
+  await page.getByRole('heading', {name: 'Agenda', level: 1}).waitFor();
+  await leaveFor(page, 5);
+  await page.waitForTimeout(200);
+  assert.ok(page.url().includes('section=agenda'), 'tras 5 minutos no debe moverse');
+  await leaveFor(page, 31);
+  await page.waitForFunction(() => location.search.includes('section=inicio'));
+  await page.getByRole('heading', {name: 'Agenda', level: 1}).waitFor({state: 'detached'});
+  await page.close();
+});
+
 await check('«Añadir…» ya no tiene la pestaña Nota', async () => {
   const page = await openPanel('/?section=recordatorios');
   await page.getByRole('button', {name: /Añadir/}).first().click();
