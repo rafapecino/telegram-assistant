@@ -38,6 +38,15 @@ export interface PriceWatch {
   best_source: string | null;
   best_title: string | null;
   best_link: string | null;
+  // La mejor oferta nueva y la mejor de segunda mano, cada una con el enlace directo a su tienda.
+  new_price: number | null;
+  new_source: string | null;
+  new_title: string | null;
+  new_link: string | null;
+  used_price: number | null;
+  used_source: string | null;
+  used_title: string | null;
+  used_link: string | null;
   notified_price: number | null;
   checked_at: string | null;
 }
@@ -88,7 +97,8 @@ export function extractOffers(raw: unknown): Offer[] {
       url,
       rating: Number.isFinite(Number(result.rating)) ? Number(result.rating) : null,
       delivery: typeof result.delivery === "string" ? result.delivery.slice(0, 80) : null,
-      isSecondHand: SECOND_HAND.test(source) || SECOND_HAND.test(result.title),
+      isSecondHand: typeof result.second_hand_condition === "string" || SECOND_HAND.test(source) ||
+        SECOND_HAND.test(result.title),
       pageToken: typeof result.immersive_product_page_token === "string" ? result.immersive_product_page_token : null,
     }];
   }).slice(0, MAX_CANDIDATES);
@@ -220,6 +230,8 @@ export async function listWatches(db: SupabaseClient): Promise<PriceWatch[]> {
     ...watch,
     max_price: watch.max_price === null ? null : Number(watch.max_price),
     best_price: watch.best_price === null ? null : Number(watch.best_price),
+    new_price: watch.new_price === null ? null : Number(watch.new_price),
+    used_price: watch.used_price === null ? null : Number(watch.used_price),
     notified_price: watch.notified_price === null ? null : Number(watch.notified_price),
   }));
 }
@@ -250,8 +262,6 @@ export async function removeWatch(db: SupabaseClient, id: number): Promise<void>
 
 const euros = new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR" });
 
-const secondHandLabel = (offer: Offer) => offer.isSecondHand ? " (2ª mano)" : "";
-
 /** Si el mejor precio de hoy merece un aviso. */
 export function isAlertDue(watch: PriceWatch, bestPrice: number): boolean {
   if (watch.max_price !== null) {
@@ -260,11 +270,18 @@ export function isAlertDue(watch: PriceWatch, bestPrice: number): boolean {
   return watch.best_price !== null && bestPrice <= watch.best_price * MEANINGFUL_DROP;
 }
 
-/** La más barata nueva y la más barata de segunda mano, de más barata a más cara. `offers` ya va ordenada. */
+/** La más barata nueva y la más barata de segunda mano. `offers` ya va ordenada de menor a mayor precio. */
+export function bestByCondition(offers: Offer[]): { fresh: Offer | null; used: Offer | null } {
+  return {
+    fresh: offers.find((offer) => !offer.isSecondHand) ?? null,
+    used: offers.find((offer) => offer.isSecondHand) ?? null,
+  };
+}
+
+/** Las dos mejores opciones, de más barata a más cara. */
 export function bestOfEach(offers: Offer[]): Offer[] {
-  return [offers.find((offer) => !offer.isSecondHand), offers.find((offer) => offer.isSecondHand)]
-    .filter((offer): offer is Offer => offer !== undefined)
-    .sort((a, b) => a.price - b.price);
+  const { fresh, used } = bestByCondition(offers);
+  return [fresh, used].filter((offer): offer is Offer => offer !== null).sort((a, b) => a.price - b.price);
 }
 
 /** El aviso con las dos opciones; `choices` sale de bestOfEach, así que la primera es la más barata. */
@@ -281,26 +298,73 @@ export function priceAlert(watch: PriceWatch, choices: Offer[]): string {
   return [`🏷️ «${watch.query}» ${headline}`, ...lines].join("\n");
 }
 
-/** El enlace directo a la tienda. Gasta una búsqueda de SerpApi, por eso solo se pide para los avisos. */
+/**
+ * El enlace directo al anuncio de la tienda, que SerpApi solo da por una búsqueda aparte (gasta una; si ya se pidió hace
+ * menos de una hora, es gratis). Falla si no lo encuentra, para no mandar a una búsqueda de Google sin avisar.
+ */
+export async function fetchStoreLink(pageToken: string, source: string, price: number | null): Promise<string> {
+  const params = new URLSearchParams({
+    engine: "google_immersive_product",
+    page_token: pageToken,
+    api_key: requireEnv("SERPAPI_API_KEY"),
+  });
+  // La clave va en la URL porque SerpApi no admite otra forma: por eso no se incluye en los mensajes de error.
+  const response = await fetch(`${SERPAPI}/search.json?${params}`, { signal: AbortSignal.timeout(20_000) });
+  if (!response.ok) throw new Error(`SerpApi respondió ${response.status} al pedir el enlace de ${source}`);
+  const stores = ((await response.json()).product_results?.stores ?? []) as {
+    name?: unknown;
+    link?: unknown;
+    extracted_price?: unknown;
+  }[];
+  // El nombre de la tienda no siempre coincide letra por letra: si no, vale la que tiene el mismo precio.
+  const store = stores.find((candidate) => String(candidate.name).toLowerCase() === source.toLowerCase()) ??
+    stores.find((candidate) => price !== null && Number(candidate.extracted_price) === price) ?? stores[0];
+  const url = httpsUrl(store?.link);
+  if (!url) throw new Error(`SerpApi no devolvió el enlace de ${source}`);
+  return url;
+}
+
+/** Como `fetchStoreLink`, pero sin enlace directo el aviso sigue sirviendo: lleva a la búsqueda del producto. */
 export async function storeLink(offer: Offer): Promise<string> {
   if (!offer.pageToken) return offer.url;
   try {
-    const params = new URLSearchParams({
-      engine: "google_immersive_product",
-      page_token: offer.pageToken,
-      api_key: requireEnv("SERPAPI_API_KEY"),
-    });
-    const response = await fetch(`${SERPAPI}/search.json?${params}`, { signal: AbortSignal.timeout(20_000) });
-    if (!response.ok) throw new Error(`SerpApi respondió ${response.status}`);
-    const stores = ((await response.json()).product_results?.stores ?? []) as { name?: unknown; link?: unknown }[];
-    const store = stores.find((candidate) => String(candidate.name).toLowerCase() === offer.source.toLowerCase()) ??
-      stores[0];
-    return httpsUrl(store?.link) ?? offer.url;
+    return await fetchStoreLink(offer.pageToken, offer.source, offer.price);
   } catch (error) {
-    // Sin enlace directo el aviso sigue sirviendo: lleva a la búsqueda de ese producto en Google Shopping.
     console.error(`Precios: no se pudo pedir el enlace de ${offer.source}, se enlaza la búsqueda:`, error);
     return offer.url;
   }
+}
+
+/** Lo que pide el panel al pulsar «Ver tienda»: así solo se gasta una búsqueda en las ofertas que se abren. */
+export async function openOfferLink(
+  rawToken: unknown,
+  rawSource: unknown,
+  rawPrice: unknown,
+): Promise<{ url: string }> {
+  const token = typeof rawToken === "string" ? rawToken : "";
+  if (token.length < 10 || token.length > 4000) throw new UserFacingError("No tengo el enlace de esa oferta.");
+  const source = typeof rawSource === "string" ? rawSource.slice(0, 80) : "Tienda";
+  const price = Number(rawPrice);
+  try {
+    return { url: await fetchStoreLink(token, source, Number.isFinite(price) && price > 0 ? price : null) };
+  } catch (error) {
+    console.error("Precios: no se pudo sacar el enlace directo para el panel:", error);
+    throw new UserFacingError("No he podido sacar el enlace directo de la tienda. Inténtalo de nuevo en un momento.");
+  }
+}
+
+/**
+ * El enlace que se guarda de una oferta vigilada. Si sigue siendo la misma tienda que ayer se reutiliza el de ayer: así
+ * el enlace directo solo cuesta una búsqueda cuando cambia la oferta o hay un aviso que mandar.
+ */
+async function linkToStore(
+  offer: Offer | null,
+  stored: { source: string | null; link: string | null },
+  mustRefresh: boolean,
+): Promise<string | null> {
+  if (!offer) return null;
+  if (!mustRefresh && stored.link && stored.source === offer.source) return stored.link;
+  return await storeLink(offer);
 }
 
 /** Revisa cada producto vigilado y avisa por Telegram si ha bajado. Devuelve cuántos avisos ha mandado. */
@@ -311,16 +375,23 @@ export async function checkPriceWatches(db: SupabaseClient, now: Date): Promise<
     const best = offers[0];
     if (!best) continue;
     if (watch.best_price !== null && best.price < watch.best_price) {
-      const { error } = await db.from("price_drops").insert({ watch_id: watch.id, query: watch.query, old_price: watch.best_price, new_price: best.price, observed_at: now.toISOString() });
+      const { error } = await db.from("price_drops").insert({
+        watch_id: watch.id,
+        query: watch.query,
+        old_price: watch.best_price,
+        new_price: best.price,
+        observed_at: now.toISOString(),
+      });
       if (error) throw error;
     }
     const isDue = isAlertDue(watch, best.price);
-    let bestLink = best.url;
+    const { fresh, used } = bestByCondition(offers);
+    const freshLink = await linkToStore(fresh, { source: watch.new_source, link: watch.new_link }, isDue);
+    const usedLink = await linkToStore(used, { source: watch.used_source, link: watch.used_link }, isDue);
     if (isDue) {
-      const choices = await Promise.all(
-        bestOfEach(offers).map(async (offer) => ({ ...offer, url: await storeLink(offer) })),
-      );
-      bestLink = choices[0].url;
+      const choices = [fresh && { ...fresh, url: freshLink! }, used && { ...used, url: usedLink! }]
+        .filter((offer): offer is Offer => offer !== null)
+        .sort((a, b) => a.price - b.price);
       await sendTelegramMessage(priceAlert(watch, choices));
       alerts++;
     }
@@ -328,7 +399,15 @@ export async function checkPriceWatches(db: SupabaseClient, now: Date): Promise<
       best_price: best.price,
       best_source: best.source,
       best_title: best.title,
-      best_link: bestLink,
+      best_link: best.isSecondHand ? usedLink : freshLink,
+      new_price: fresh?.price ?? null,
+      new_source: fresh?.source ?? null,
+      new_title: fresh?.title ?? null,
+      new_link: freshLink,
+      used_price: used?.price ?? null,
+      used_source: used?.source ?? null,
+      used_title: used?.title ?? null,
+      used_link: usedLink,
       checked_at: now.toISOString(),
       ...(isDue ? { notified_price: best.price } : {}),
     }).eq("id", watch.id);
@@ -337,12 +416,15 @@ export async function checkPriceWatches(db: SupabaseClient, now: Date): Promise<
   return alerts;
 }
 
+/** La respuesta de Telegram a una búsqueda: lo más barato nuevo y de segunda mano, cada uno con su enlace directo. */
 export function formatOffers(query: string, offers: Offer[]): string {
   if (!offers.length) return `No he encontrado precios de «${query}» en tiendas españolas.`;
-  const lines = offers.slice(0, 5).map((offer) =>
-    `• ${euros.format(offer.price)} en ${offer.source}${secondHandLabel(offer)}: ${offer.title}\n  ${offer.url}`
-  );
-  return [`🏷️ «${query}», de más barato a más caro:`, ...lines].join("\n");
+  const { fresh, used } = bestByCondition(offers);
+  const describe = (label: string, offer: Offer | null) =>
+    offer
+      ? `• ${label}: ${euros.format(offer.price)} en ${offer.source}, ${offer.title}\n  ${offer.url}`
+      : `• ${label}: no he visto ninguna en esta búsqueda.`;
+  return [`🏷️ «${query}», lo más barato:`, describe("Nueva", fresh), describe("2ª mano", used)].join("\n");
 }
 
 /** Formato que el modelo debe devolver para comparar o vigilar precios (ver message-intent.ts). */
@@ -377,9 +459,11 @@ function describeWatch(watch: PriceWatch): string {
   const target = watch.max_price === null
     ? "aviso si baja un 5 %"
     : `aviso por debajo de ${euros.format(watch.max_price)}`;
-  const best = watch.best_price === null
-    ? "aún sin revisar"
-    : `mejor precio ${euros.format(watch.best_price)} en ${watch.best_source}`;
+  const prices = [
+    watch.new_price !== null && `nueva ${euros.format(watch.new_price)} en ${watch.new_source}`,
+    watch.used_price !== null && `2ª mano ${euros.format(watch.used_price)} en ${watch.used_source}`,
+  ].filter(Boolean);
+  const best = watch.best_price === null ? "aún sin revisar" : (prices.join(", ") || "sin ofertas");
   return `• ${watch.query}: ${best} (${target})`;
 }
 
@@ -387,7 +471,11 @@ export async function replyToPrices(db: SupabaseClient, request: PricesRequest):
   switch (request.kind) {
     case "prices_search": {
       const { query, offers } = await comparePrices(request.query);
-      return formatOffers(query, offers);
+      // Solo las dos que se enseñan: cada enlace directo gasta una búsqueda.
+      const linked = await Promise.all(
+        bestOfEach(offers).map(async (offer) => ({ ...offer, url: await storeLink(offer) })),
+      );
+      return formatOffers(query, linked);
     }
     case "prices_watch": {
       const watch = await addWatch(db, request.query, request.maxPrice);

@@ -935,14 +935,36 @@ function CuriosityCard({token}:{token:string}) {
   return <section className="card curiosity-card" aria-labelledby="curiosity-title"><div className="card-heading"><h2 id="curiosity-title"><Emoji>💡</Emoji> Un día como hoy, en {curiosity.year}</h2></div><p>{curiosity.text}</p>{curiosity.url&&<a href={curiosity.url} target="_blank" rel="noopener noreferrer">Leer más en Wikipedia →</a>}</section>;
 }
 
+/** Ofertas de una condición (nuevo o segunda mano) con su «Ver tienda», que abre el anuncio y no una búsqueda de Google. */
+function OfferGroup({title,offers,emptyText,openingKey,onOpen}:{title:string,offers:Row[],emptyText:string,openingKey:string,onOpen:(offer:Row)=>void}) {
+  return <section aria-label={title}><h3 className="offer-group-title">{title}</h3>
+    {offers.length?<ul className="offer-list">{offers.map((o:Row,i:number)=><li key={o.url}><span className="offer-rank">{i+1}</span><span className="row-main"><strong>{o.title}</strong><small>{o.source}{o.delivery?` · ${o.delivery}`:''}{o.rating?` · ★ ${o.rating}`:''}</small></span><span className="offer-price"><strong>{euro(o.price)}</strong>{o.pageToken?<button type="button" className="offer-link" disabled={openingKey===o.url} onClick={()=>onOpen(o)}>{openingKey===o.url?'Abriendo…':'Ver tienda →'}</button>:<a href={o.url} target="_blank" rel="noopener noreferrer">Ver tienda →</a>}</span></li>)}</ul>:<p className="empty offer-empty">{emptyText}</p>}
+  </section>;
+}
+
+/** Una oferta vigilada («Nueva: 399 € en PcComponentes»), con la tienda enlazada al anuncio si se conoce. */
+function WatchOffer({label,price,source,link}:{label:string,price:number,source:string|null,link:string|null}) {
+  return <>{label}: {euro(Number(price))} en {link?<a href={link} target="_blank" rel="noopener noreferrer">{source}</a>:source}</>;
+}
+
 /** Comparar precios en tiendas (Google Shopping vía SerpApi) y vigilar productos para que avise cuando bajen. */
 function PricesSection({token}:{token:string}) {
   const [query,setQuery]=useState(''),[result,setResult]=useState<Row|null>(null),[watches,setWatches]=useState<Row[]|null>(null);
+  const [openingKey,setOpeningKey]=useState('');
   const [watchQuery,setWatchQuery]=useState(''),[maxPrice,setMaxPrice]=useState(''),[busy,setBusy]=useState(''),[problem,setProblem]=useState(''),[notice,setNotice]=useState(''),[watchEdit,setWatchEdit]=useState<number|null>(null);
   const watchRemoval=useUndoQueue(setProblem);
   const loadWatches=useCallback(async()=>{try{setWatches(await api('price_watches',token))}catch(e){setProblem(e instanceof Error?e.message:'No se pudieron cargar los productos vigilados.')}},[token]);
   useEffect(()=>{void loadWatches()},[loadWatches]);
   async function run(task:string,work:()=>Promise<void>){setBusy(task);setProblem('');setNotice('');try{await work()}catch(e){setProblem(e instanceof Error?e.message:'No se pudo completar.')}finally{setBusy('')}}
+  /** La pestaña se abre dentro del clic, antes de esperar al servidor: si no, el navegador la bloquearía como ventana emergente. */
+  async function openOffer(offer:Row){
+    const tab=window.open('','_blank');
+    if(!tab){setProblem('El navegador ha bloqueado la pestaña. Permite las ventanas emergentes de este sitio e inténtalo de nuevo.');return}
+    tab.opener=null;setOpeningKey(offer.url);setProblem('');
+    try{const {url}=await api('price_link',token,'GET',undefined,{token:offer.pageToken,source:offer.source,price:String(offer.price)});tab.location.href=url}
+    catch(e){tab.close();setProblem(e instanceof Error?e.message:'No se pudo abrir la tienda.')}
+    finally{setOpeningKey('')}
+  }
   const search=(e:FormEvent)=>{e.preventDefault();void run('search',async()=>{const found=await api('prices',token,'GET',undefined,{q:query});setResult(found);setWatchQuery(found.query);setWatchEdit(null)})};
   const watch=(e:FormEvent)=>{e.preventDefault();void run('watch',async()=>{const {watch:saved}=await api('price_watches',token,'POST',{query:watchQuery,max_price:maxPrice.replace(',','.')||null});setNotice(`Vigilo «${saved.query}» cada día a las 10:00.`);setMaxPrice('');setWatchQuery('');setWatchEdit(null);await loadWatches()})};
   return <>
@@ -950,14 +972,17 @@ function PricesSection({token}:{token:string}) {
     {notice&&<div className="notice" role="status"><Check size={17}/>{notice}</div>}
     <Card title="Comparar precios">
       <form className="stack-form" role="search" aria-label="Comparar precios" onSubmit={search}><div className="form-row"><label>Producto<input value={query} onChange={e=>setQuery(e.target.value)} required minLength={2} maxLength={100} placeholder="PS5, AirPods Pro 2, Roomba…"/></label><button className="primary" type="submit" disabled={!!busy}><Search size={16}/> {busy==='search'?'Buscando…':'Comparar'}</button></div>
-        <p className="form-hint">Busca en Google Shopping de España. Cada búsqueda gasta una de las 250 gratis del mes.</p></form>
-      {result&&<>{result.offers.length?<ul className="offer-list">{result.offers.map((o:Row,i:number)=><li key={o.url}><span className="offer-rank">{i+1}</span><span className="row-main"><strong>{o.title}{o.isSecondHand&&<span className="badge-used">2ª mano</span>}</strong><small>{o.source}{o.delivery?` · ${o.delivery}`:''}{o.rating?` · ★ ${o.rating}`:''}</small></span><span className="offer-price"><strong>{euro(o.price)}</strong><a href={o.url} target="_blank" rel="noopener noreferrer">Ver tienda →</a></span></li>)}</ul>:<Empty>No he encontrado «{result.query}» en sí, solo accesorios u otros productos. Prueba con marca y modelo, por ejemplo «consola PS5 Slim».</Empty>}
-        <p className="form-hint">Busqué «{result.searchQuery}» y me quedé solo con el producto (sin juegos ni accesorios); lo de segunda mano va marcado. Quedan {result.left} búsquedas este mes.</p></>}
+        <p className="form-hint">Busca en Google Shopping de España. Cada búsqueda gasta una de las 250 gratis del mes, y abrir una tienda, otra.</p></form>
+      {result&&<>{result.offers.length?<>
+          <OfferGroup title="Nuevo" offers={result.offers.filter((o:Row)=>!o.isSecondHand)} emptyText="Ninguna oferta nueva en esta búsqueda." openingKey={openingKey} onOpen={openOffer}/>
+          <OfferGroup title="Segunda mano" offers={result.offers.filter((o:Row)=>o.isSecondHand)} emptyText="Ninguna oferta de segunda mano en esta búsqueda." openingKey={openingKey} onOpen={openOffer}/>
+        </>:<Empty>No he encontrado «{result.query}» en sí, solo accesorios u otros productos. Prueba con marca y modelo, por ejemplo «consola PS5 Slim».</Empty>}
+        <p className="form-hint">Busqué «{result.searchQuery}» y me quedé solo con el producto (sin juegos ni accesorios), lo nuevo por un lado y lo de segunda mano por otro. «Ver tienda» abre el anuncio de la tienda y gasta otra búsqueda. Quedan {result.left} búsquedas este mes.</p></>}
     </Card>
     <Card title="Vigilar un producto" aside={watches&&<span className="count">{watches.length} de 5</span>}>
       <form className="stack-form" onSubmit={watch}><div className="form-row"><label>Producto<input id="watch-product" disabled={watchEdit!==null} value={watchQuery} onChange={e=>setWatchQuery(e.target.value)} required minLength={2} maxLength={100} placeholder="PS5"/></label><label>Avísame si baja de (€, opcional)<input inputMode="decimal" value={maxPrice} onChange={e=>setMaxPrice(e.target.value)} pattern="[0-9]+([.,][0-9]{1,2})?" placeholder="400"/></label><button className="primary" type="submit" disabled={!!busy}><Tag size={16}/> {busy==='watch'?'Guardando…':watchEdit!==null?'Guardar objetivo':'Vigilar'}</button>{watchEdit!==null&&<button type="button" className="secondary" onClick={()=>{setWatchEdit(null);setWatchQuery('');setMaxPrice('')}}>Cancelar edición</button>}</div>
         <p className="form-hint">Lo miro cada día a las 10:00 y te aviso por Telegram. Sin precio, te aviso si baja un 5 % o más.</p></form>
-      {watches===null?<Loading text="Cargando…"/>:watches.length?watches.filter(w=>!watchRemoval.pending.some(p=>p.id===`watch:${w.id}`)).map(w=><div className="list-row" key={w.id}><span className="row-symbol warm"><Emoji>🏷️</Emoji></span><span className="row-main"><strong>{w.query}</strong><span className={`watch-status ${!w.checked_at||Date.now()-Date.parse(w.checked_at)>36*3600000?'is-stale':''}`}>{!w.checked_at?'Sin revisar':Date.now()-Date.parse(w.checked_at)>36*3600000?'Revisión pendiente':'Revisión al día'}</span><small>{w.best_price!=null?<>Mejor: {euro(Number(w.best_price))} en {w.best_link?<a href={w.best_link} target="_blank" rel="noopener noreferrer">{w.best_source}</a>:w.best_source}</>:'Aún sin revisar'} · {w.max_price!=null?`Aviso por debajo de ${euro(Number(w.max_price))}`:'Aviso si baja un 5 %'}{w.checked_at?` · Revisado ${dateTime(w.checked_at)}`:''}</small></span><button className="icon-button" aria-label={`Editar objetivo de ${w.query}`} onClick={()=>{setWatchEdit(w.id);setWatchQuery(w.query);setMaxPrice(w.max_price==null?'':String(w.max_price));document.getElementById('watch-product')?.closest('form')?.scrollIntoView({block:'center',behavior:'smooth'})}}><Pencil size={16}/></button><button className="delete icon-button" aria-label={`Dejar de vigilar ${w.query}`} disabled={!!busy} onClick={()=>watchRemoval.schedule(`watch:${w.id}`,'Seguimiento pendiente de eliminar',async()=>{await api('price_watches',token,'DELETE',undefined,{id:String(w.id)});setWatches(current=>current?.filter(item=>item.id!==w.id)??null);await loadWatches()})}><Trash2 size={16}/></button></div>):<Empty>No vigilas ningún producto. Compara uno arriba y pulsa Vigilar, o dile al chat «avísame si la PS5 baja de 400 €».</Empty>}
+      {watches===null?<Loading text="Cargando…"/>:watches.length?watches.filter(w=>!watchRemoval.pending.some(p=>p.id===`watch:${w.id}`)).map(w=><div className="list-row" key={w.id}><span className="row-symbol warm"><Emoji>🏷️</Emoji></span><span className="row-main"><strong>{w.query}</strong><span className={`watch-status ${!w.checked_at||Date.now()-Date.parse(w.checked_at)>36*3600000?'is-stale':''}`}>{!w.checked_at?'Sin revisar':Date.now()-Date.parse(w.checked_at)>36*3600000?'Revisión pendiente':'Revisión al día'}</span><small>{w.best_price!=null?(w.new_price!=null||w.used_price!=null?<>{w.new_price!=null&&<WatchOffer label="Nueva" price={w.new_price} source={w.new_source} link={w.new_link}/>}{w.new_price!=null&&w.used_price!=null&&' · '}{w.used_price!=null&&<WatchOffer label="2ª mano" price={w.used_price} source={w.used_source} link={w.used_link}/>}</>:<WatchOffer label="Mejor" price={w.best_price} source={w.best_source} link={w.best_link}/>):'Aún sin revisar'} · {w.max_price!=null?`Aviso por debajo de ${euro(Number(w.max_price))}`:'Aviso si baja un 5 %'}{w.checked_at?` · Revisado ${dateTime(w.checked_at)}`:''}</small></span><button className="icon-button" aria-label={`Editar objetivo de ${w.query}`} onClick={()=>{setWatchEdit(w.id);setWatchQuery(w.query);setMaxPrice(w.max_price==null?'':String(w.max_price));document.getElementById('watch-product')?.closest('form')?.scrollIntoView({block:'center',behavior:'smooth'})}}><Pencil size={16}/></button><button className="delete icon-button" aria-label={`Dejar de vigilar ${w.query}`} disabled={!!busy} onClick={()=>watchRemoval.schedule(`watch:${w.id}`,'Seguimiento pendiente de eliminar',async()=>{await api('price_watches',token,'DELETE',undefined,{id:String(w.id)});setWatches(current=>current?.filter(item=>item.id!==w.id)??null);await loadWatches()})}><Trash2 size={16}/></button></div>):<Empty>No vigilas ningún producto. Compara uno arriba y pulsa Vigilar, o dile al chat «avísame si la PS5 baja de 400 €».</Empty>}
     </Card>
   <UndoTray queue={watchRemoval}/></>;
 }

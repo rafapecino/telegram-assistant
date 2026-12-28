@@ -1,6 +1,7 @@
 import { assertEquals, assertRejects } from "jsr:@std/assert@1.0.19";
 import {
   addWatch,
+  bestByCondition,
   bestOfEach,
   checkPriceWatches,
   comparePrices,
@@ -9,6 +10,7 @@ import {
   isAlertDue,
   MAX_WATCHES,
   type Offer,
+  openOfferLink,
   parsePricesRequest,
   priceAlert,
   type PriceWatch,
@@ -61,6 +63,14 @@ const watch = (values: Partial<PriceWatch>): PriceWatch => ({
   best_source: null,
   best_title: null,
   best_link: null,
+  new_price: null,
+  new_source: null,
+  new_title: null,
+  new_link: null,
+  used_price: null,
+  used_source: null,
+  used_title: null,
+  used_link: null,
   notified_price: null,
   checked_at: null,
   ...values,
@@ -198,10 +208,25 @@ Deno.test("sin resultados lo dice", () => {
   assertEquals(formatOffers("PS7", []), "No he encontrado precios de «PS7» en tiendas españolas.");
 });
 
-Deno.test("las de segunda mano salen marcadas en la lista y en los avisos", () => {
+Deno.test("la respuesta de Telegram da la mejor nueva y la mejor de segunda mano, con su enlace", () => {
+  const used = { ...CONSOLE, title: "PS5 usada", source: "Back Market", price: 300, url: "https://backmarket.es/ps5" };
+  const text = formatOffers("PS5", [{ ...used, isSecondHand: true }, CONSOLE]);
+  assertEquals(text.includes("Nueva: 399,00\u00a0€ en PcComponentes, PlayStation 5 Slim Digital"), true);
+  assertEquals(text.includes("2ª mano: 300,00\u00a0€ en Back Market, PS5 usada\n  https://backmarket.es/ps5"), true);
+  assertEquals(formatOffers("PS5", [CONSOLE]).includes("2ª mano: no he visto ninguna"), true);
+});
+
+Deno.test("Google Shopping marca la condición de lo usado o reacondicionado", () => {
+  const [offer] = extractOffers({
+    shopping_results: [{ ...result("PlayStation 5 Slim", 350, "eBay"), second_hand_condition: "refurbished" }],
+  });
+  assertEquals(offer.isSecondHand, true);
+});
+
+Deno.test("separa la mejor oferta nueva de la mejor de segunda mano", () => {
   const used = { ...CONSOLE, source: "Wallapop", price: 300, isSecondHand: true };
-  assertEquals(formatOffers("PS5", [used]).includes("300,00\u00a0€ en Wallapop (2ª mano)"), true);
-  assertEquals(formatOffers("PS5", [used]).includes("Wallapop (2ª mano):"), true);
+  assertEquals(bestByCondition([used, CONSOLE]), { fresh: CONSOLE, used });
+  assertEquals(bestByCondition([CONSOLE]), { fresh: CONSOLE, used: null });
 });
 
 Deno.test("descarta los alquileres: su precio es la cuota de un mes", () => {
@@ -257,4 +282,71 @@ Deno.test("pide a SerpApi el enlace directo de la tienda; si falla, deja el de l
     assertEquals(await storeLink(offer), offer.url);
   });
   assertEquals(await storeLink(CONSOLE), CONSOLE.url);
+});
+
+Deno.test("el panel pide el enlace directo al pulsar «Ver tienda» y falla si no lo hay", async () => {
+  const stores = { product_results: { stores: [{ name: "Otra", link: "https://otra.es/ps5", extracted_price: 399 }] } };
+  await withFakeFetch(ENV, () => Response.json(stores), async (requests) => {
+    // El nombre no coincide, pero el precio sí: es la tienda de la oferta.
+    assertEquals(await openOfferLink("token-largo-1", "PcComponentes", "399"), { url: "https://otra.es/ps5" });
+    assertEquals(requests.length, 1);
+  });
+  await withFakeFetch(ENV, () => Response.json({ product_results: { stores: [] } }), async () => {
+    await assertRejects(() => openOfferLink("token-largo-1", "PcComponentes", 399), Error, "enlace directo");
+  });
+  await assertRejects(() => openOfferLink("x", "PcComponentes", 399), Error, "No tengo el enlace");
+});
+
+Deno.test("la revisión diaria guarda la mejor nueva y la mejor de segunda mano con su enlace directo", async () => {
+  const { db, queries } = fakeDb((query) => query[1].startsWith("select(") ? { data: [watch({})] } : {});
+  const results = {
+    shopping_results: [
+      { ...result("PlayStation 5 Slim", 449, "MediaMarkt"), immersive_product_page_token: "token-nueva" },
+      {
+        ...result("PlayStation 5 Slim", 380, "Back Market"),
+        second_hand_condition: "refurbished",
+        immersive_product_page_token: "token-usada",
+      },
+    ],
+  };
+  const groqAnswers = [{ search_query: "consola PlayStation 5" }, { matches: [0, 1] }];
+  const respond = (request: Request) => {
+    if (request.url.includes("groq")) return groq(groqAnswers.shift());
+    const token = new URL(request.url).searchParams.get("page_token");
+    if (token === "token-nueva") {
+      return Response.json({
+        product_results: { stores: [{ name: "MediaMarkt", link: "https://mediamarkt.es/ps5" }] },
+      });
+    }
+    if (token === "token-usada") {
+      return Response.json({
+        product_results: { stores: [{ name: "Back Market", link: "https://backmarket.es/ps5" }] },
+      });
+    }
+    return Response.json(results);
+  };
+  await withFakeFetch(ENV, respond, async () => {
+    assertEquals(await checkPriceWatches(db, NOW), 0);
+  });
+  const update = queries.at(-1)![1];
+  assertEquals(update.includes('"new_link":"https://mediamarkt.es/ps5"'), true);
+  assertEquals(update.includes('"used_link":"https://backmarket.es/ps5"'), true);
+  assertEquals(update.includes('"best_link":"https://backmarket.es/ps5"'), true);
+});
+
+Deno.test("si la mejor oferta sigue siendo la de ayer, reutiliza su enlace sin gastar otra búsqueda", async () => {
+  const stored = watch({ new_source: "PcComponentes", new_link: "https://pccomponentes.com/ps5", new_price: 399 });
+  const { db } = fakeDb((query) => query[1].startsWith("select(") ? { data: [stored] } : {});
+  const groqAnswers = [{ search_query: "consola PlayStation 5" }, { matches: [2] }];
+  const respond = (request: Request) =>
+    request.url.includes("groq") ? groq(groqAnswers.shift()) : Response.json({
+      shopping_results: [result("a", 1000, "x"), result("b", 1000, "y"), {
+        ...result("PlayStation 5 Slim Digital", 399, "PcComponentes"),
+        immersive_product_page_token: "token-1",
+      }],
+    });
+  await withFakeFetch(ENV, respond, async (requests) => {
+    await checkPriceWatches(db, NOW);
+    assertEquals(requests.some((request) => request.url.includes("google_immersive_product")), false);
+  });
 });
