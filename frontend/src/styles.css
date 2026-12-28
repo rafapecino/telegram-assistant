@@ -383,7 +383,7 @@ button:active:not(:disabled),.metric-link:active,.nav-item:active,.today-weather
 @media(prefers-reduced-motion:reduce){
  :root{--rise:0px;--press:1}
  *,*::before,*::after{scroll-behavior:auto!important;transition:none!important}
- .spin,.loading i,.boot-splash img,.skeleton-bar::after,.track span,.chat-message.typing i{animation:none!important}
+ .spin,.loading i,.boot-splash img,.typed-cursor::after,.track span,.chat-message.typing i{animation:none!important}
  button:active:not(:disabled){opacity:.75}
  .festive-bulb,.is-snowy .card::before{animation:none}
 }
@@ -425,8 +425,10 @@ button:active:not(:disabled),.metric-link:active,.nav-item:active,.today-weather
 .boot-splash{position:fixed;inset:0;display:grid;place-items:center;background:#fff}
 .boot-splash img{width:72px;height:72px;object-fit:contain;animation:boot-pulse 1.6s ease-in-out infinite}
 @keyframes boot-pulse{50%{opacity:.45;transform:scale(.94)}}
-.greeting-placeholder{display:grid;gap:10px;width:min(520px,70vw);min-height:2.4em;align-content:center}
-.skeleton-bar{position:relative;display:block;overflow:hidden;height:.8em;border-radius:8px;background:#ffffff59}
-.greeting-placeholder .skeleton-bar:first-of-type{width:92%}.greeting-placeholder .skeleton-bar:last-of-type{width:58%}
-.skeleton-bar::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,#ffffff55,transparent);animation:skeleton-sweep 1.4s ease-in-out infinite}
-@keyframes skeleton-sweep{to{transform:translateX(100%)}}
+.greeting-placeholder{display:block;min-height:2.4em}
+.typed-rest{opacity:0}
+/* El cursor no ocupa ancho (no mueve el texto): se dibuja con un pseudoelemento. */
+.typed-cursor{display:inline-block;position:relative;width:0;height:1em;vertical-align:text-bottom}
+.typed-cursor::after{content:"";position:absolute;left:2px;top:.08em;width:3px;height:.85em;border-radius:1px;background:#fff;box-shadow:0 1px 8px #00000073}
+.typed-cursor.is-waiting::after{animation:cursor-blink 1s steps(1) infinite}
+@keyframes cursor-blink{50%{opacity:0}}

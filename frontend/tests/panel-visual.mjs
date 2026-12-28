@@ -145,11 +145,49 @@ await check('si la frase tarda demasiado sale el saludo fijo y una respuesta tar
   await page.close();
 });
 
-await check('mientras carga el panel se ve la pantalla de arranque y no una página en blanco', async () => {
+await check('mientras llega la frase hay un cursor parpadeando y no una página en blanco', async () => {
   const page = await openPanel('/', () => new Promise((resolve) => setTimeout(() => resolve(DATA), 1500)));
-  assert.ok(await page.locator('.skeleton-bar').first().isVisible());
-  await page.locator('.skeleton-bar').first().waitFor({state: 'detached'});
+  assert.equal(await page.locator('.greeting-placeholder .typed-cursor.is-waiting').count(), 1);
+  await page.locator('.greeting-placeholder').waitFor({state: 'detached'});
   assert.match(await page.getByRole('heading', {level: 1}).innerText(), /\S/);
+  await page.close();
+});
+
+await check('la frase se escribe letra a letra sin mover nada y solo la primera vez', async () => {
+  const line = 'Petzi, otro lunes y tú tan fresco, con la lista de cosas a medias y la cara de quien no tiene prisa 😎';
+  const page = await openPanel('/', async () => DATA, {greeting: {text: line}});
+  const title = page.getByRole('heading', {level: 1, name: line});
+  await title.waitFor();
+  // Con la frase entera en la página desde el principio (lo no escrito, transparente), escribir no cambia el alto ni empuja nada.
+  // Se mide pasado un momento, cuando las tarjetas ya han acabado su animación de entrada (`rise-in`).
+  await page.locator('.typed-cursor:not(.is-waiting)').waitFor({state: 'attached'});
+  assert.ok((await page.locator('.typed-rest').innerText()).length > 0, 'al empezar queda texto sin escribir');
+  await page.waitForTimeout(300);
+  const midHeight = (await title.boundingBox()).height;
+  const midCardTop = (await page.locator('.today-card').boundingBox()).y;
+  assert.ok((await page.locator('.typed-rest').innerText()).length > 0, 'a mitad queda texto sin escribir');
+  await page.locator('.typed-rest:empty').waitFor({state: 'attached'});
+  assert.equal(await page.locator('.typed-cursor').count(), 0);
+  assert.ok(Math.abs((await title.boundingBox()).height - midHeight) < 0.5);
+  assert.ok(Math.abs((await page.locator('.today-card').boundingBox()).y - midCardTop) < 0.5);
+  // Al volver a Inicio desde otra sección ya sale entera.
+  await page.getByRole('link', {name: 'Agenda'}).first().click();
+  await page.getByRole('heading', {level: 1, name: /Agenda/}).waitFor();
+  await page.getByRole('link', {name: 'Inicio'}).first().click();
+  await title.waitFor();
+  assert.equal(await page.locator('.typed-cursor').count(), 0);
+  assert.equal(await page.locator('.typed-rest').innerText(), '');
+  await page.close();
+});
+
+await check('con «reducir movimiento» la frase sale entera, sin escribirse', async () => {
+  const line = 'Petzi, la prisa es mala consejera y tú ya lo sabes 🐢';
+  const page = await openPanel('/', async () => DATA, {greeting: {text: line}});
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  await page.reload();
+  await page.getByRole('heading', {level: 1, name: line}).waitFor();
+  assert.equal(await page.locator('.typed-cursor').count(), 0);
+  assert.equal(await page.locator('.typed-rest').innerText(), '');
   await page.close();
 });
 
