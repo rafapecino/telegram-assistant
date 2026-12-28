@@ -1,6 +1,13 @@
 import { assertEquals, assertStringIncludes } from "jsr:@std/assert@1.0.19";
 import type { Movement } from "./merchants.ts";
-import { calculatePlan, formatPlan, parseMoneyRequest, type PlanData, weeklySpending } from "./money-plan.ts";
+import {
+  calculatePlan,
+  formatPlan,
+  parseMoneyRequest,
+  type PlanData,
+  weeklySpending,
+  withoutOwnTransfers,
+} from "./money-plan.ts";
 import { addDaysToDate } from "./madrid-time.ts";
 
 const TODAY = "2026-12-22";
@@ -67,10 +74,10 @@ Deno.test("un cobro o un pago que ya está en el banco no se cuenta otra vez", (
       planned("out", 300, "2026-12-23", "Alquiler"),
       planned("out", 300, "2026-12-24", "Academia"),
     ],
-    incomes: [movement("2026-12-21", 1215.5, "NOMINA EMPRESA INVENTADA SL")],
-    expenses: [movement("2026-12-22", 300, "Recibo 8841")],
+    incomes: [movement("2026-12-21", 1200, "NOMINA EMPRESA INVENTADA")],
+    expenses: [movement("2026-12-22", 300, "Recibo alquiler")],
   }));
-  // Un solo cargo de 300 € tapa uno de los dos pagos previstos, no los dos.
+  assertEquals(plan.items.map((row) => row.description), ["Academia"]);
   assertEquals([plan.income, plan.payments, plan.items.length], [0, 300, 1]);
   assertStringIncludes(plan.notes.join(" "), "Ya está en el saldo");
 });
@@ -148,4 +155,80 @@ Deno.test("sin saldo fiable se enseña el presupuesto que queda, nunca un dispon
 
 Deno.test("una acción que no existe no se ejecuta", () => {
   assertEquals(parseMoneyRequest({ action: "transfer", amount: 10 }).kind, "invalid");
+});
+
+Deno.test("el taller no liquida el alquiler aunque coincidan el importe y las fechas", () => {
+  const plan = calculatePlan(data({
+    planned: [planned("out", 300, "2026-12-23", "Alquiler")],
+    expenses: [movement("2026-12-21", 300, "Taller mecánico")],
+    purchase: 800,
+  }));
+  assertEquals([plan.available, plan.purchase?.remaining], [700, -100]);
+  assertStringIncludes(formatPlan(plan), "Revisa");
+});
+
+Deno.test("una coincidencia ambigua nunca depende del orden de las filas", () => {
+  const rent = planned("out", 300, "2026-12-23", "Alquiler");
+  const other = planned("out", 300, "2026-12-24", "Alquiler");
+  const charge = movement("2026-12-22", 300, "Alquiler");
+  for (const pair of [[rent, other], [other, rent]]) {
+    const plan = calculatePlan(data({ planned: pair, expenses: [charge] }));
+    assertEquals(plan.payments, 600);
+  }
+  const both = [charge, movement("2026-12-21", 300, "Recibo de alquiler")];
+  assertEquals(calculatePlan(data({ planned: [rent], expenses: both })).payments, 300);
+});
+
+Deno.test("ni un concepto genérico ni una palabra ni un importe aproximado confirman un pago", () => {
+  for (
+    const [description, text, amount] of [
+      ["Recibo 8841", "Recibo 9922", 300],
+      ["Alquiler piso", "Alquiler coche", 300],
+      ["Alquiler", "Alquiler", 299.99],
+      ["Alquiler", "Alquiler", 310],
+      ["Cuota 1", "Cuota 2", 300],
+    ] as const
+  ) {
+    const plan = calculatePlan(data({
+      planned: [planned("out", 300, "2026-12-23", description)],
+      expenses: [movement(TODAY, amount, text)],
+    }));
+    assertEquals(plan.payments, 300);
+  }
+});
+
+Deno.test("ni un apunte manual ni un movimiento futuro acreditan que el banco ya lo haya cargado", () => {
+  const rent = planned("out", 300, "2026-12-23", "Alquiler");
+  for (
+    const expense of [
+      movement(TODAY, 300, "Alquiler", { account_uid: "manual" }),
+      movement("2026-12-23", 300, "Alquiler"),
+      movement("2026-12-19", 300, "Alquiler"),
+    ]
+  ) assertEquals(calculatePlan(data({ planned: [rent], expenses: [expense] })).payments, 300);
+});
+
+Deno.test("un cobro posiblemente adelantado queda fuera del disponible hasta revisarlo", () => {
+  const plan = calculatePlan(data({
+    planned: [planned("in", 1200, "2026-12-24", "Nómina Empresa Inventada")],
+    incomes: [movement("2026-12-21", 1215.5, "NOMINA EMPRESA INVENTADA SL")],
+  }));
+  assertEquals(plan.available, 1000);
+  assertStringIncludes(plan.notes.join(" "), "Revisa");
+  assertEquals(plan.notes.join(" ").includes("Ya está en el saldo"), false);
+});
+
+Deno.test("un ingreso en otra cuenta no oculta dos gastos reales", () => {
+  const expenses = [movement(TODAY, 300, "Taller"), movement(TODAY, 300, "Hotel")];
+  const incomes = [movement(TODAY, 300, "Honorarios", { account_uid: "cuenta-2" })];
+  assertEquals(withoutOwnTransfers(expenses, incomes), { expenses, incomes });
+});
+
+Deno.test("los traspasos se casan uno a uno entre cuentas propias, con indicios en el concepto", () => {
+  const transfer = movement(TODAY, 300, "Traspaso entre mis cuentas");
+  const other = movement(TODAY, 300, "Hotel");
+  const received = movement(TODAY, 300, "Traspaso entre mis cuentas", { account_uid: "cuenta-2" });
+  assertEquals(withoutOwnTransfers([transfer, other], [received]), { expenses: [other], incomes: [] });
+  const pair = [transfer, { ...transfer, id: ++id }];
+  assertEquals(withoutOwnTransfers(pair, [received]), { expenses: pair, incomes: [received] });
 });

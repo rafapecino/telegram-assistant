@@ -103,39 +103,89 @@ const total = (rows: { amount: number }[]) => cents(rows.reduce((sum, row) => su
 const daysBetween = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / MS_PER_DAY;
 const isEuro = (row: Movement) => row.currency === "EUR";
 
-/** Pasar dinero de una cuenta propia a otra no es gastar ni cobrar. */
+/** Una pareja es inequívoca solo si cada lado tiene un único candidato en el otro. */
+function uniquePairs<A, B>(left: A[], right: B[], matches: (a: A, b: B) => boolean) {
+  const candidates = new Map<A, B[]>(), counts = new Map<B, number>();
+  for (const a of left) {
+    const rows = right.filter((b) => matches(a, b));
+    for (const b of rows) counts.set(b, (counts.get(b) ?? 0) + 1);
+    candidates.set(a, rows);
+  }
+  const pairs = new Map<A, B>();
+  for (const [a, rows] of candidates) {
+    if (rows.length === 1 && counts.get(rows[0]) === 1) pairs.set(a, rows[0]);
+  }
+  return pairs;
+}
+
+const bankEntry = (row: Movement) => !!row.account_uid && row.account_uid !== "manual";
+const sameAmount = (a: number, b: number) => Math.round(Math.abs(a) * 100) === Math.round(Number(b) * 100);
+const transferText = (row: Movement) => /\b(?:traspaso|entre (?:mis )?cuentas|cuenta propia)\b/i.test(row.description);
+
+/** No basta con encontrar el mismo importe en dos cuentas. Si hay duda se conservan ambos apuntes. */
 export function withoutOwnTransfers(expenses: Movement[], incomes: Movement[]) {
-  const isOwn = (row: Movement, others: Movement[]) =>
-    /\btraspaso|entre (mis )?cuentas|cuenta propia/i.test(row.description) ||
-    others.some((other) =>
-      row.account_uid !== undefined && other.account_uid !== undefined && row.account_uid !== other.account_uid &&
-      row.account_uid !== "manual" && other.account_uid !== "manual" && Number(row.amount) === Number(other.amount) &&
-      Math.abs(daysBetween(row.booking_date, other.booking_date)) <= 2
-    );
+  const pairs = uniquePairs(
+    expenses.filter((row) => bankEntry(row) && transferText(row)),
+    incomes.filter((row) => bankEntry(row) && transferText(row)),
+    (out, incoming) =>
+      out.account_uid !== incoming.account_uid && out.currency === incoming.currency &&
+      sameAmount(out.amount, incoming.amount) && Math.abs(daysBetween(out.booking_date, incoming.booking_date)) <= 2,
+  );
+  const received = new Set(pairs.values());
   return {
-    expenses: expenses.filter((row) => !isOwn(row, incomes)),
-    incomes: incomes.filter((row) => !isOwn(row, expenses)),
+    expenses: expenses.filter((row) => !pairs.has(row)),
+    incomes: incomes.filter((row) => !received.has(row)),
   };
 }
 
-function isAlreadyBooked(item: PlanItem, movement: Movement): boolean {
-  const days = Math.abs(daysBetween(item.date, movement.booking_date)), planned = Math.abs(item.amount);
-  const difference = Math.abs(planned - Number(movement.amount));
-  if (isSameMerchant(item.description, movement.description)) return days <= MATCH_DAYS && difference <= planned * 0.25;
-  return days <= EXACT_MATCH_DAYS && difference < 0.01;
+// A diferencia de la detección de comercios recurrentes, distinguimos «Cuota 1» de «Cuota 2».
+function bookingKey(text: string): string {
+  const key = text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ")
+    .replace(/\b(compra|pago|tarjeta|recibo|transferencia|adeudo|de|la|el|en|a)\b/g, " ").replace(/ +/g, " ").trim();
+  return /[a-z]/.test(key) ? key : "";
 }
 
-/** Quita lo que ya ha aparecido en el banco. Cada movimiento real tapa un solo previsto. */
-function withoutBooked(items: PlanItem[], expenses: Movement[], incomes: Movement[]) {
-  const used = new Set<Movement>(), booked: PlanItem[] = [];
-  const pending = items.filter((item) => {
-    const match = (item.amount < 0 ? expenses : incomes).find((row) => !used.has(row) && isAlreadyBooked(item, row));
-    if (!match) return true;
-    used.add(match);
-    booked.push(item);
-    return false;
-  });
-  return { pending, booked };
+function isAlreadyBooked(item: PlanItem, movement: Movement): boolean {
+  if (
+    !sameAmount(item.amount, movement.amount) ||
+    Math.abs(daysBetween(item.date, movement.booking_date)) > EXACT_MATCH_DAYS
+  ) return false;
+  const key = bookingKey(item.description);
+  return !!key && key === bookingKey(movement.description);
+}
+
+// Una pista débil solo sirve para avisar. Nunca libera el dinero de un pago dudoso.
+function needsReview(item: PlanItem, movement: Movement): boolean {
+  const days = Math.abs(daysBetween(item.date, movement.booking_date));
+  if (days > MATCH_DAYS) return false;
+  if (days <= EXACT_MATCH_DAYS && sameAmount(item.amount, movement.amount)) return true;
+  const amount = Math.abs(item.amount);
+  return Math.abs(amount - Number(movement.amount)) <= amount * 0.25 &&
+    isSameMerchant(item.description, movement.description);
+}
+
+function withoutBooked(items: PlanItem[], expenses: Movement[], incomes: Movement[], today: string) {
+  const booked: PlanItem[] = [], pending: PlanItem[] = [], review: PlanItem[] = [];
+  for (const direction of ["out", "in"] as const) {
+    const payments = direction === "out";
+    const planned = items.filter((item) => (item.amount < 0) === payments);
+    const rows = (payments ? expenses : incomes).filter((row) => bankEntry(row) && row.booking_date <= today);
+    const pairs = uniquePairs(planned, rows, isAlreadyBooked);
+    const used = new Set(pairs.values());
+    for (const item of planned) {
+      if (pairs.has(item)) {
+        booked.push(item);
+        continue;
+      }
+      if (rows.some((row) => !used.has(row) && needsReview(item, row))) {
+        review.push(item);
+        // No sumar dos veces un ingreso que podría haberse adelantado.
+        if (!payments) continue;
+      }
+      pending.push(item);
+    }
+  }
+  return { pending, booked, review };
 }
 
 function plannedItems(planned: PlannedMovement[], from: string, until: string): PlanItem[] {
@@ -211,7 +261,14 @@ function readBalance({ balance, now }: PlanData, notes: string[]): MoneyPlan["ba
 /** Lo que falta por llegar. Un cobro que debía haber llegado no se da por seguro; un pago, sí. */
 function upcomingItems(data: PlanData, expenses: Movement[], incomes: Movement[], notes: string[]): PlanItem[] {
   const planned = plannedItems(data.planned, addDaysToDate(data.today, -MATCH_DAYS), data.until);
-  const { pending, booked } = withoutBooked(planned, expenses, incomes);
+  const { pending, booked, review } = withoutBooked(planned, expenses, incomes, data.today);
+  if (review.length) {
+    notes.push(
+      `Revisa las posibles coincidencias con el banco: ${
+        list(review)
+      }. Sigo restando los pagos y no sumo los cobros dudosos.`,
+    );
+  }
   if (booked.length) notes.push(`Ya está en el saldo y no lo cuento otra vez: ${list(booked)}.`);
   const missing = pending.filter((item) => item.amount > 0 && item.date < data.today);
   if (missing.length) notes.push(`Aún no veo en el banco este cobro y no lo cuento: ${list(missing)}.`);
