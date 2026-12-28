@@ -393,4 +393,27 @@ await check('un dato roto deja un aviso con «Reintentar» solo en su sección: 
   await page.close();
 });
 
+await check('un error al guardar sale a la vista aunque se haya bajado en la página, no se vacía el formulario y se quita al cambiar de sección', async () => {
+  const birthdays = Array.from({length: 25}, (_, index) => ({id: index + 1, name: `Persona ${index + 1}`, month: 6, day: 1 + index, year: null}));
+  const page = await openPanel('/?section=cumpleanos', async () => ({...DATA, birthdays}));
+  await page.route(/resource=birthdays/, (route) => route.request().method() === 'POST'
+    ? route.fulfill({status: 400, json: {error: 'El 29 de febrero de 2023 no existe: ese año no fue bisiesto.'}})
+    : route.fallback());
+  await page.getByLabel('Nombre').fill('Alguien inventado');
+  await page.getByLabel('Día').fill('29');
+  await page.getByLabel('Mes').selectOption('2');
+  await page.getByLabel('Año opcional').fill('2023');
+  await page.evaluate(() => window.scrollTo(0, 220));
+  await page.locator('form.stack-form button[type=submit]').click();
+  const alert = page.getByRole('alert').filter({hasText: 'no fue bisiesto'});
+  await alert.waitFor();
+  const box = await alert.boundingBox();
+  assert.ok(box.y >= 0 && box.y + box.height <= 900, `el aviso está fuera de la pantalla (y=${box.y})`);
+  assert.equal(await page.getByLabel('Nombre').inputValue(), 'Alguien inventado', 'un guardado fallido no vacía el formulario');
+  await page.locator('a.nav-item', {hasText: 'Agenda'}).click();
+  await page.locator('.agenda-legend').waitFor();
+  assert.equal(await page.getByRole('alert').filter({hasText: 'no fue bisiesto'}).count(), 0, 'el error sigue al cambiar de sección');
+  await page.close();
+});
+
 await closeBrowser();

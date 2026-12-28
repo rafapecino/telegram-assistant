@@ -26,9 +26,27 @@ export interface Movement {
   category: string;
 }
 
-/** En ilike, % y _ son comodines: escapados, se buscan tal cual. */
-export function likePattern(text: string): string {
-  return `%${text.replace(/[\\%_]/g, (character) => `\\${character}`)}%`;
+/** Cada letra con su familia de acentos: «camion» encuentra «camión» y «ano», «año». */
+const ACCENT_FAMILIES: Record<string, string> = {
+  a: "aáàâäãå",
+  c: "cç",
+  e: "eéèêë",
+  i: "iíìîï",
+  n: "nñ",
+  o: "oóòôöõ",
+  u: "uúùûü",
+};
+
+/**
+ * Expresión regular (para `imatch`) que ignora mayúsculas y acentos. `ilike` no sirve: distingue «camión» de
+ * «camion». Los caracteres especiales de las expresiones regulares se buscan tal cual.
+ */
+export function accentInsensitivePattern(text: string): string {
+  return [...foldText(text)]
+    .map((character) =>
+      ACCENT_FAMILIES[character] ? `[${ACCENT_FAMILIES[character]}]` : character.replace(/[\\^$.|?*+()[\]{}]/g, "\\$&")
+    )
+    .join("");
 }
 
 function validText(raw: string | null): string {
@@ -68,7 +86,7 @@ async function searchTable(
     ? "id,booking_date,description,amount,category"
     : "id,booking_date,description,amount";
   let query = db.from(kind === "expense" ? "expenses" : "incomes").select(columns);
-  if (filters.text) query = query.ilike("description", likePattern(filters.text));
+  if (filters.text) query = query.filter("description", "imatch", accentInsensitivePattern(filters.text));
   if (kind === "expense" && filters.category) query = query.eq("category", filters.category);
   if (filters.from) query = query.gte("booking_date", filters.from);
   if (filters.to) query = query.lte("booking_date", filters.to);
@@ -108,8 +126,20 @@ export interface GlobalResults {
   eventsProblem?: string;
 }
 
-async function searchColumn<T>(db: SupabaseClient, table: string, columns: string, column: string, text: string) {
-  const { data, error } = await db.from(table).select(columns).ilike(column, likePattern(text)).limit(GLOBAL_LIMIT);
+/**
+ * Los recordatorios ya enviados no salen en su sección, así que tampoco aquí: se encontraba uno que luego no se
+ * veía en ninguna parte.
+ */
+async function searchColumn<T>(
+  db: SupabaseClient,
+  table: string,
+  columns: string,
+  column: string,
+  text: string,
+  isUnsentOnly = false,
+) {
+  const request = db.from(table).select(columns).filter(column, "imatch", accentInsensitivePattern(text));
+  const { data, error } = await (isUnsentOnly ? request.is("sent_at", null) : request).limit(GLOBAL_LIMIT);
   if (error) throw new Error(`No se pudo buscar en ${table}: ${error.message}`);
   return data as unknown as T[];
 }
@@ -132,7 +162,7 @@ export async function searchEverything(db: SupabaseClient, raw: string | null, t
   const text = validText(raw);
   if (text.length < 2) throw new UserFacingError("Escribe al menos dos letras para buscar.");
   const [reminders, birthdays, habits, shopping, notes, movements, events] = await Promise.all([
-    searchColumn<GlobalResults["reminders"][number]>(db, "reminders", "id,text,remind_at", "text", text),
+    searchColumn<GlobalResults["reminders"][number]>(db, "reminders", "id,text,remind_at", "text", text, true),
     searchColumn<GlobalResults["birthdays"][number]>(db, "birthdays", "id,name,month,day", "name", text),
     searchColumn<GlobalResults["habits"][number]>(db, "habits", "id,name", "name", text),
     searchColumn<GlobalResults["shopping"][number]>(db, "shopping_items", "id,text", "text", text),

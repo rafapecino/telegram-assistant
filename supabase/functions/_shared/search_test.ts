@@ -1,12 +1,17 @@
 import { assertEquals, assertRejects, assertThrows } from "jsr:@std/assert@1.0.19";
-import { likePattern, parseMovementFilters, searchEverything, searchMovements } from "./search.ts";
+import { accentInsensitivePattern, parseMovementFilters, searchEverything, searchMovements } from "./search.ts";
 import { fakeDb, withFakeFetch } from "./testing.ts";
 
 const TODAY = "2026-10-28";
 const params = (values: Record<string, string>) => new URLSearchParams(values);
 
-Deno.test("los comodines de ilike se buscan tal cual", () => {
-  assertEquals(likePattern("50%_off\\"), "%50\\%\\_off\\\\%");
+Deno.test("el patrón ignora acentos y mayúsculas, y busca tal cual los caracteres especiales", () => {
+  assertEquals(accentInsensitivePattern("Camión"), "[cç][aáàâäãå]m[iíìîï][oóòôöõ][nñ]");
+  assertEquals(accentInsensitivePattern("camion"), accentInsensitivePattern("CAMIÓN"));
+  assertEquals(accentInsensitivePattern("50%_off (1+1)."), "50%_[oóòôöõ]ff \\(1\\+1\\)\\.");
+  const matcher = new RegExp(accentInsensitivePattern("camion"), "i");
+  assertEquals(matcher.test("Camión de bomberos"), true);
+  assertEquals(matcher.test("Camping"), false);
 });
 
 Deno.test("valida categoría, fechas y longitud del texto", () => {
@@ -38,7 +43,7 @@ Deno.test("filtra gastos e ingresos en la base de datos y los mezcla por fecha",
   assertEquals(queries[0], [
     'from("expenses")',
     'select("id,booking_date,description,amount,category")',
-    'ilike("description", "%café%")',
+    'filter("description", "imatch", "[cç][aáàâäãå]f[eéèêë]")',
     'gte("booking_date", "2026-10-01")',
     'lte("booking_date", "2026-10-28")',
     'order("booking_date", {"ascending":false})',
@@ -71,6 +76,15 @@ Deno.test("la búsqueda global mira en todo y sin Google conectado no falla", as
     assertEquals(tables.includes(`from("${table}")`), true, table);
   }
   await assertRejects(() => searchEverything(db, "a", TODAY), Error, "dos letras");
+});
+
+Deno.test("la búsqueda global solo ofrece recordatorios pendientes, los que muestra su sección", async () => {
+  const { db, queries } = fakeDb((query) => query[0] === 'from("google_connections")' ? { data: null } : { data: [] });
+  await searchEverything(db, "prueba", TODAY);
+  const reminderQuery = queries.find((query) => query[0] === 'from("reminders")')!;
+  assertEquals(reminderQuery.includes('is("sent_at", null)'), true);
+  const shoppingQuery = queries.find((query) => query[0] === 'from("shopping_items")')!;
+  assertEquals(shoppingQuery.some((step) => step.startsWith("is(")), false);
 });
 
 Deno.test("si Google falla, enseña lo demás y avisa", async () => {

@@ -7,15 +7,28 @@ const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Madrid'}).form
 const dateTime=(v:string)=>new Intl.DateTimeFormat('es-ES',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Madrid'}).format(new Date(v));
 type Pending={id:string;label:string;committing:boolean;work:()=>Promise<void>};
 export function useUndoQueue(onError:(message:string)=>void){
-  const [pending,setPending]=useState<Pending[]>([]),timers=useRef(new Map<string,ReturnType<typeof setTimeout>>()),errorRef=useRef(onError);errorRef.current=onError;
-  const cancel=useCallback((id:string)=>{const timer=timers.current.get(id);if(!timer)return;clearTimeout(timer);timers.current.delete(id);setPending(p=>p.filter(x=>x.id!==id))},[]);
-  const clear=useCallback(()=>{timers.current.forEach(clearTimeout);timers.current.clear();setPending([])},[]);
-  useEffect(()=>()=>{timers.current.forEach(clearTimeout);timers.current.clear()},[]);
+  const [pending,setPending]=useState<Pending[]>([]),timers=useRef(new Map<string,ReturnType<typeof setTimeout>>()),works=useRef(new Map<string,()=>Promise<void>>()),errorRef=useRef(onError);errorRef.current=onError;
+  const cancel=useCallback((id:string)=>{const timer=timers.current.get(id);if(!timer)return;clearTimeout(timer);timers.current.delete(id);works.current.delete(id);setPending(p=>p.filter(x=>x.id!==id))},[]);
+  const clear=useCallback(()=>{timers.current.forEach(clearTimeout);timers.current.clear();works.current.clear();setPending([])},[]);
+  const commit=useCallback(async(id:string,work:()=>Promise<void>)=>{
+    timers.current.delete(id);works.current.delete(id);
+    setPending(p=>p.map(x=>x.id===id?{...x,committing:true}:x));
+    try{await work()}catch(e){errorRef.current(e instanceof Error?e.message:'No se pudo eliminar. El elemento sigue guardado.')}finally{setPending(p=>p.filter(x=>x.id!==id))}
+  },[]);
+  // Si se recarga, se cierra la página o se sale de la sección antes de los 8 segundos, el borrado pendiente se perdía y el
+  // elemento reaparecía: se envía ya, sin esperar.
+  const flush=useCallback(()=>{works.current.forEach((work,id)=>{clearTimeout(timers.current.get(id));void commit(id,work)})},[commit]);
+  useEffect(()=>{
+    const flushIfHidden=()=>{if(document.visibilityState==='hidden')flush()};
+    window.addEventListener('pagehide',flush);document.addEventListener('visibilitychange',flushIfHidden);
+    return ()=>{window.removeEventListener('pagehide',flush);document.removeEventListener('visibilitychange',flushIfHidden);flush()};
+  },[flush]);
   const schedule=useCallback((id:string,label:string,work:()=>Promise<void>)=>{
     if(timers.current.has(id))return;
     setPending(p=>[...p,{id,label,committing:false,work}]);
-    timers.current.set(id,setTimeout(async()=>{timers.current.delete(id);setPending(p=>p.map(x=>x.id===id?{...x,committing:true}:x));try{await work()}catch(e){errorRef.current(e instanceof Error?e.message:'No se pudo eliminar. El elemento sigue guardado.')}finally{setPending(p=>p.filter(x=>x.id!==id))}},UNDO_DELAY));
-  },[]);
+    works.current.set(id,work);
+    timers.current.set(id,setTimeout(()=>void commit(id,work),UNDO_DELAY));
+  },[commit]);
   return {pending,schedule,cancel,clear};
 }
 export function UndoTray({queue}:{queue:ReturnType<typeof useUndoQueue>}){return queue.pending.length?<div className="undo-tray" aria-label="Acciones pendientes">{queue.pending.map(p=><div className="undo-toast" key={p.id} role="status"><span><strong>{p.label}</strong><small>{p.committing?'Eliminando…':'Se eliminará en 8 segundos'}</small></span><button className="secondary" disabled={p.committing} onClick={()=>queue.cancel(p.id)}><Undo2 size={16}/> Deshacer</button></div>)}</div>:null}
@@ -26,9 +39,12 @@ export function DataFreshness({updatedAt,loading,problem,onRefresh}:{updatedAt:n
   const text=!online?'Sin conexión · datos anteriores':loading?'Actualizando…':problem?'Actualización incompleta':!updatedAt?'Sin actualización confirmada':minutes===0?'Panel actualizado ahora':`Panel actualizado hace ${minutes} min`;
   return <div className={`freshness ${!online||problem||minutes>=15?'is-stale':''}`} role="status"><Clock size={13} aria-hidden="true"/><span>{text}</span><button onClick={onRefresh} disabled={loading} aria-label="Volver a actualizar los datos"><RefreshCw size={14}/></button></div>;
 }
+// Borrador de la nota nueva: vive fuera del componente para no perderse al cambiar de sección y volver.
+let unsavedNoteDraft='';
 export function NotesPanel({api}:{api:PanelApi}){
-  const [notes,setNotes]=useState<any[]>([]),[query,setQuery]=useState(''),[text,setText]=useState(''),[editing,setEditing]=useState<number|null>(null),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(''),[saved,setSaved]=useState(false);
+  const [notes,setNotes]=useState<any[]>([]),[query,setQuery]=useState(''),[text,setText]=useState(unsavedNoteDraft),[editing,setEditing]=useState<number|null>(null),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(''),[saved,setSaved]=useState(false);
   const queue=useUndoQueue(setError);
+  useEffect(()=>{if(editing===null)unsavedNoteDraft=text},[text,editing]);
   const load=useCallback(async()=>{setLoading(true);try{setNotes(await api('notes'));setError('')}catch(e){setError(e instanceof Error?e.message:'No se pudieron cargar las notas.')}finally{setLoading(false)}},[api]);
   useEffect(()=>{void load()},[load]);
   async function save(e:FormEvent){e.preventDefault();if(!text.trim())return;setBusy(true);setSaved(false);try{await api('notes','POST',{text:text.trim(),...(editing?{id:editing}:{})});setText('');setEditing(null);setSaved(true);await load()}catch(e){setError(e instanceof Error?e.message:'No se pudo guardar.')}finally{setBusy(false)}}
