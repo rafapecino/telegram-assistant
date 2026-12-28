@@ -187,6 +187,17 @@ proveedor, vacaciones, dos cuentas), `weekly-review_test.ts`, `preferences_test.
 - **Volver atrás:** restaurar funciones y panel; la tabla y la columna pueden quedarse.
 - **Pruebas:** `supabase/tests/day_plan_test.ts` y `frontend/tests/plan-visual.mjs`.
 
+## Citas que se pisan
+
+- Tema opcional `conflicts` («Citas que se pisan en tu agenda»), apagado hasta activarlo en Automatizaciones; entra en los modos
+  Normal, Trabajo y Fin de semana. Cada 10 minutos (`agenda-conflicts.ts`) cruza las citas con hora de hoy y de los dos días
+  siguientes, en Google y en Outlook a la vez, y avisa de cada pareja que se cruza hasta que empieza el cruce. Solo lee la agenda.
+- **Supuestos:** terminar justo cuando empieza otra no es un choque; la misma cita en los dos calendarios (mismo título, inicio
+  y fin) se cuenta una vez; los eventos de todo el día, los festivos y los bloques de 8 horas o más («Teletrabajo») no cuentan;
+  como mucho 3 avisos por vuelta. Prioridad 60: respeta el silencio nocturno y el cupo diario.
+- **Volver atrás:** quitar el tema en Automatizaciones o restaurar las funciones; no hay tablas ni columnas nuevas.
+- **Pruebas:** `supabase/functions/_shared/agenda-conflicts_test.ts`.
+
 ## F2 · Compras, cruces de datos y compromisos
 
 - Migración `20261222230000_orders.sql`: `orders`, `shopping_history` e `interests` en `assistant_preferences`.
