@@ -130,12 +130,17 @@ Deno.test("las suscripciones se restan una vez aunque también estén apuntadas 
 });
 
 Deno.test("fin de mes: un pago mensual del día 31 cae en el último día de febrero", () => {
+  const rent = planned("out", 40, "2026-12-31", "Cuota", true);
   const plan = calculatePlan(data({
     today: "2027-02-20",
     until: "2027-02-28",
     now: new Date("2027-02-20T11:00:00Z"),
     balance: { available: 100, booked: null, fetchedAt: "2027-02-20T07:00:00Z" },
-    planned: [planned("out", 40, "2026-12-31", "Cuota", true)],
+    planned: [rent],
+    occurrenceDecisions: [
+      { planned_movement_id: rent.id, occurrence_on: "2026-12-31", status: "paid" },
+      { planned_movement_id: rent.id, occurrence_on: "2027-01-31", status: "paid" },
+    ],
   }));
   assertEquals(plan.items, [{ date: "2027-02-28", description: "Cuota", amount: -40, source: "planned" }]);
 });
@@ -167,6 +172,59 @@ Deno.test("paid y dismissed excluyen solo la ocurrencia propia y mantienen intac
     { date: "2027-01-01", description: "Cuota", amount: -40, source: "planned" },
     { date: "2027-01-01", description: "Cuota", amount: -40, source: "planned" },
   ]);
+});
+
+Deno.test("un cargo de una cuota pagada no liquida otra previsión idéntica", () => {
+  const paid = planned("out", 40, "2026-12-21", "Cuota");
+  const other = { ...paid, id: ++id };
+  const plan = calculatePlan(data({
+    planned: [paid, other],
+    occurrenceDecisions: [{ planned_movement_id: paid.id, occurrence_on: paid.planned_on, status: "paid" }],
+    expenses: [movement("2026-12-21", 40, "Cuota")],
+  }));
+  assertEquals(plan.payments, 40);
+  assertStringIncludes(plan.notes.join(" "), "posibles coincidencias");
+});
+
+Deno.test("una cuota descartada permite conciliar otra previsión real", () => {
+  const dismissed = planned("out", 40, "2026-12-21", "Cuota");
+  const real = { ...dismissed, id: ++id };
+  const plan = calculatePlan(data({
+    planned: [dismissed, real],
+    occurrenceDecisions: [{
+      planned_movement_id: dismissed.id,
+      occurrence_on: dismissed.planned_on,
+      status: "dismissed",
+    }],
+    expenses: [movement("2026-12-21", 40, "Cuota")],
+  }));
+  assertEquals([plan.payments, plan.items], [0, []]);
+  assertStringIncludes(plan.notes.join(" "), "Ya está en el saldo");
+});
+
+Deno.test("una suscripción que coincide con una cuota pagada no se vuelve a sumar", () => {
+  const rent = planned("out", 15, TODAY, "Streaming inventado");
+  const plan = calculatePlan(data({
+    planned: [rent],
+    subscriptions: [{
+      name: "Streaming Inventado",
+      merchant_key: "streaming inventado",
+      amount: 15,
+      period: "monthly",
+      nextOn: TODAY,
+    }],
+    occurrenceDecisions: [{ planned_movement_id: rent.id, occurrence_on: rent.planned_on, status: "paid" }],
+  }));
+  assertEquals([plan.payments, plan.items], [0, []]);
+});
+
+Deno.test("las cuotas mensuales sin resolver anteriores a 84 días se avisan y se omiten", () => {
+  const rent = planned("out", 40, "2026-07-01", "Cuota histórica", true);
+  const plan = calculatePlan(data({ planned: [rent] }));
+  assertEquals(plan.items.map((item) => item.date), ["2026-10-01", "2026-11-01", "2026-12-01"]);
+  assertEquals(plan.payments, 120);
+  assertStringIncludes(plan.notes.join(" "), "Cuota histórica");
+  assertStringIncludes(plan.notes.join(" "), "no las sumo ni las doy por pagadas");
 });
 
 Deno.test("una decisión antigua se guarda por dueño y previsión; repetirla devuelve la fila existente", async () => {

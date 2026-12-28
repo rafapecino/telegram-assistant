@@ -20,3 +20,4 @@ create index planned_occurrence_decisions_owner_date_idx
 
 alter table public.planned_occurrence_decisions enable row level security;
 revoke all on public.planned_occurrence_decisions from anon, authenticated;
+grant select, insert, update, delete on public.planned_occurrence_decisions to service_role;

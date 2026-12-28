@@ -61,12 +61,12 @@ export interface PlannedOccurrenceDecision {
   occurrence_on: string;
   status: PlannedOccurrenceStatus;
 }
-const OCCURRENCE_DECISIONS: OwnedTable<PlannedOccurrenceDecision> = {
+const OCCURRENCE_DECISIONS = {
   table: "planned_occurrence_decisions",
   columns: "planned_movement_id,occurrence_on,status",
   what: "la decisión del vencimiento",
   order: "occurrence_on",
-};
+} as const satisfies OwnedTable<PlannedOccurrenceDecision>;
 export const PLANNED: OwnedTable<PlannedMovement> = {
   table: "planned_movements",
   columns: "id,direction,description,amount,planned_on,is_monthly",
@@ -179,7 +179,13 @@ function needsReview(item: PlanItem, movement: Movement): boolean {
     isSameMerchant(item.description, movement.description);
 }
 
-function withoutBooked(items: PlanItem[], expenses: Movement[], incomes: Movement[], today: string) {
+function withoutBooked(
+  items: PlanItem[],
+  expenses: Movement[],
+  incomes: Movement[],
+  today: string,
+  paid: Set<PlanItem> = new Set(),
+) {
   const booked: PlanItem[] = [], pending: PlanItem[] = [], review: PlanItem[] = [];
   for (const direction of ["out", "in"] as const) {
     const payments = direction === "out";
@@ -200,33 +206,41 @@ function withoutBooked(items: PlanItem[], expenses: Movement[], incomes: Movemen
       pending.push(item);
     }
   }
-  return { pending, booked, review };
+  return {
+    pending: pending.filter((item) => !paid.has(item)),
+    booked: booked.filter((item) => !paid.has(item)),
+    review: review.filter((item) => !paid.has(item)),
+  };
 }
 
 function plannedItems(
   planned: PlannedMovement[],
   from: string,
   until: string,
-  decisions: Set<string> = new Set(),
-): PlanItem[] {
-  return planned.flatMap((row) => {
-    const items: PlanItem[] = [];
-    // Los cobros caducados no se dan por seguros; los pagos siguen pendientes hasta una decisión expresa.
-    const first = row.direction === "out"
-      ? (row.is_monthly && row.planned_on < addDaysToDate(from, -(OCCURRENCE_HISTORY_DAYS - MATCH_DAYS))
-        ? addDaysToDate(from, -(OCCURRENCE_HISTORY_DAYS - MATCH_DAYS))
-        : row.planned_on)
-      : from;
-    for (let times = 0; times === 0 || row.is_monthly; times++) {
-      const date = addMonths(row.planned_on, times);
-      if (date > until) break;
-      const amount = row.direction === "in" ? Number(row.amount) : -Number(row.amount);
-      if (date >= first && !decisions.has(`${row.id}:${date}`)) {
-        items.push({ date, description: row.description, amount, source: "planned" });
+  decisions: Map<string, PlannedOccurrenceStatus> = new Map(),
+): { items: PlanItem[]; paid: Set<PlanItem>; historical: string[] } {
+  const items: PlanItem[] = [], paid = new Set<PlanItem>(), historical: string[] = [];
+  const historicalCutoff = addDaysToDate(from, -(OCCURRENCE_HISTORY_DAYS - MATCH_DAYS));
+  for (const row of planned) {
+    for (const date of generatedOccurrences(row, row.planned_on, until)) {
+      const decision = decisions.get(`${row.id}:${date}`);
+      if (row.direction === "out" && row.is_monthly && date < historicalCutoff) {
+        if (!decision) historical.push(row.description);
+        continue;
       }
+      // Un vencimiento descartado deja de competir por el apunte del banco.
+      if ((row.direction === "in" && date < from) || decision === "dismissed") continue;
+      const item: PlanItem = {
+        date,
+        description: row.description,
+        amount: row.direction === "in" ? Number(row.amount) : -Number(row.amount),
+        source: "planned",
+      };
+      items.push(item);
+      if (decision === "paid") paid.add(item);
     }
-    return items;
-  });
+  }
+  return { items, paid, historical };
 }
 
 /** Fechas generadas desde el origen, para conservar los vencimientos del día 31 tras febrero. */
@@ -252,14 +266,14 @@ export async function listPlannedOccurrenceDecisions(
   const plannedId = params.get("planned_id");
   const filters = plannedId === null ? {} : { planned_movement_id: readId(plannedId) };
   const rows: PlannedOccurrenceDecision[] = [];
-  for (let offset = 0;; offset += 500) {
-    const { data, error } = await db.from(OCCURRENCE_DECISIONS.table)
-      .select(OCCURRENCE_DECISIONS.columns).eq("owner_id", ownerId).match(filters)
-      .order("occurrence_on").order("planned_movement_id").range(offset, offset + 499);
+  for (;;) {
+    const { data, error, count } = await db.from(OCCURRENCE_DECISIONS.table)
+      .select(OCCURRENCE_DECISIONS.columns, { count: "exact" }).eq("owner_id", ownerId).match(filters)
+      .order("occurrence_on").order("planned_movement_id").range(rows.length, rows.length + 499);
     if (error) throw new Error(`No se pudieron leer las decisiones de vencimientos: ${error.message}`);
     const page = (data ?? []) as PlannedOccurrenceDecision[];
     rows.push(...page);
-    if (page.length < 500) return rows;
+    if (page.length === 0 || (typeof count === "number" && rows.length >= count)) return rows;
   }
 }
 
@@ -280,7 +294,10 @@ export async function writePlannedOccurrenceDecision(
   const existing = await listOwned(db, ownerId, OCCURRENCE_DECISIONS, filters);
   if (existing[0]?.status === status) return existing[0];
   if (existing[0]) {
-    const { data, error } = await db.from(OCCURRENCE_DECISIONS.table).update({ status })
+    const { data, error } = await db.from(OCCURRENCE_DECISIONS.table).update({
+      status,
+      updated_at: new Date().toISOString(),
+    })
       .eq("owner_id", ownerId).eq("planned_movement_id", plannedId).eq("occurrence_on", occurrenceOn)
       .select(OCCURRENCE_DECISIONS.columns).single();
     if (error) throw new Error(`No se pudo cambiar la decisión del vencimiento: ${error.message}`);
@@ -290,15 +307,12 @@ export async function writePlannedOccurrenceDecision(
   const { data, error } = await db.from(OCCURRENCE_DECISIONS.table)
     .insert({ ...filters, status, owner_id: ownerId }).select(OCCURRENCE_DECISIONS.columns).single();
   if (!error) return data as PlannedOccurrenceDecision;
-  // Two identical clicks can race between the read and insert. Re-read the unique key and converge to one result.
+  if (error.code !== "23505") {
+    throw new Error(`No se pudo guardar la decisión del vencimiento: ${error.message}`);
+  }
+  // Si dos clics se cruzaron, aceptar solo una decisión idéntica a la ya guardada.
   const raced = await listOwned(db, ownerId, OCCURRENCE_DECISIONS, filters);
   if (raced[0]?.status === status) return raced[0];
-  if (raced[0]) {
-    const { data: updated, error: updateError } = await db.from(OCCURRENCE_DECISIONS.table).update({ status })
-      .eq("owner_id", ownerId).eq("planned_movement_id", plannedId).eq("occurrence_on", occurrenceOn)
-      .select(OCCURRENCE_DECISIONS.columns).single();
-    if (!updateError) return updated as PlannedOccurrenceDecision;
-  }
   throw new Error(`No se pudo guardar la decisión del vencimiento: ${error.message}`);
 }
 
@@ -361,11 +375,22 @@ function readBalance({ balance, now }: PlanData, notes: string[]): MoneyPlan["ba
 
 /** Lo que falta por llegar. Un cobro que debía haber llegado no se da por seguro; un pago, sí. */
 function upcomingItems(data: PlanData, expenses: Movement[], incomes: Movement[], notes: string[]): PlanItem[] {
-  const decisions = new Set(
-    (data.occurrenceDecisions ?? []).map((row) => `${row.planned_movement_id}:${row.occurrence_on}`),
+  const decisions = new Map(
+    (data.occurrenceDecisions ?? []).map((row) => [
+      `${row.planned_movement_id}:${row.occurrence_on}`,
+      row.status,
+    ]),
   );
-  const planned = plannedItems(data.planned, addDaysToDate(data.today, -MATCH_DAYS), data.until, decisions);
-  const { pending, booked, review } = withoutBooked(planned, expenses, incomes, data.today);
+  const generated = plannedItems(data.planned, addDaysToDate(data.today, -MATCH_DAYS), data.until, decisions);
+  const planned = generated.items;
+  const { pending, booked, review } = withoutBooked(planned, expenses, incomes, data.today, generated.paid);
+  if (generated.historical.length) {
+    notes.push(
+      `Revisa las cuotas mensuales antiguas que no tienen decisión; no las sumo ni las doy por pagadas: ${
+        [...new Set(generated.historical)].join(", ")
+      }.`,
+    );
+  }
   if (review.length) {
     notes.push(
       `Revisa las posibles coincidencias con el banco: ${
