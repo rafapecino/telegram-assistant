@@ -187,6 +187,8 @@ await check('«Añadir…» no se mueve en vertical al cambiar de pestaña', asy
   const page = await openPanel('/?section=recordatorios');
   await page.getByRole('button', {name: /Añadir/}).first().click();
   const dialog = page.locator('dialog[open]');
+  // Al abrirse, el diálogo sube 14 px en 0,3 s: medir dentro de ese rato daba un «cambio» que era solo la animación (107, 96…).
+  await dialog.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)));
   const types = page.getByRole('group', {name: 'Qué quieres añadir'});
   const tops = [];
   for (const name of ['Recordatorio', 'Hábito', 'Gasto', 'Evento']) {
