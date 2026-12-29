@@ -4,11 +4,14 @@ import { answerPendingQuestion } from "../_shared/chat-questions.ts";
 import { replyToDocument } from "../_shared/captures.ts";
 import { replyToCommand } from "../_shared/commands.ts";
 import { createAdminClient, getInternalSecret } from "../_shared/database.ts";
+import { buildContext } from "../_shared/home.ts";
+import { loadOwnerId } from "../_shared/owner.ts";
 import { MAX_FILE_BYTES } from "../_shared/documents.ts";
 import { describeError } from "../_shared/errors.ts";
 import { type ForwardOrigin, isForwardedText, replyToForwarded } from "../_shared/forwarded.ts";
 import { transcribeAudio } from "../_shared/groq.ts";
 import { applyPersonalButton } from "../_shared/personal-replies.ts";
+import { parseQuickButton, replyToQuickButton, replyToQuickCommand } from "../_shared/quick-favorites.ts";
 import { updateMessagesWithButton } from "../_shared/question-messages.ts";
 import { applyReminderButton, parseReminderButton } from "../_shared/reminders.ts";
 import {
@@ -48,6 +51,8 @@ async function buildReply(db: SupabaseClient, text: string, now: Date): Promise<
   // Un «sí» o un «no» suelto contesta a la última pregunta de hábitos, como si se pulsara su botón.
   const answer = await answerPendingQuestion(db, text, "telegram", now);
   if (answer) return answer.message;
+  // Es el único comando con botones: replyToCommand solo devuelve texto.
+  if (text.toLowerCase() === "/rapido") return await replyToQuickCommand(buildContext(db, await loadOwnerId(db), now));
   return await replyToCommand(db, text, now) ?? replyToText(db, text, now);
 }
 
@@ -92,6 +97,16 @@ async function handleButton(db: SupabaseClient, callback: TelegramCallbackQuery)
   const data = callback.data ?? "";
   if (!callback.message) {
     await answerTelegramButton(callback.id, "Este botón ya no funciona.");
+    return;
+  }
+  const favoriteId = parseQuickButton(data);
+  if (favoriteId !== null) {
+    // La propuesta va en un mensaje nuevo para que la lista de favoritos siga ahí.
+    const now = new Date();
+    const proposal = await replyToQuickButton(buildContext(db, await loadOwnerId(db), now), favoriteId);
+    if (!proposal) return void await answerTelegramButton(callback.id, "Este favorito ya no existe.");
+    await sendTelegramMessage(proposal.text, proposal.buttons);
+    await answerTelegramButton(callback.id, "¿Lo apunto?");
     return;
   }
   const reminderButton = parseReminderButton(data);

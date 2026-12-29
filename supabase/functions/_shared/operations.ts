@@ -375,6 +375,31 @@ export async function recordOperations(db: SupabaseClient, raw: Payload[], now: 
   );
 }
 
+/**
+ * Una operación que ya se sabe cuál es (un favorito de /rapido) se enseña y espera a que se confirme: un toque sin querer no
+ * debe duplicar un gasto. Después sigue el camino de siempre (Guardar, Corregir, Descartar y, al guardarla, Deshacer).
+ */
+export async function proposeOperation(db: SupabaseClient, raw: Payload, now: Date): Promise<BotReply> {
+  const context = buildContext(db, await loadOwnerId(db), now), batchId = crypto.randomUUID();
+  const payload = withFixedDates({ ...raw, confirm_first: true }, context.today);
+  const next = await plan(context, payload);
+  // Lo que falta o no se entiende se pregunta como siempre; solo lo listo se propone.
+  const status = next.status === "running" ? "proposed" as const : next.status;
+  check(
+    await db.from("operations").insert({
+      owner_id: context.ownerId,
+      batch_id: batchId,
+      position: 0,
+      payload,
+      ...next,
+      status,
+    })
+      .select("id"),
+    "lo pedido",
+  );
+  return await describeBatch(context, batchId);
+}
+
 /** Pasa la operación de un estado a otro solo si nadie lo ha hecho antes: dos pulsaciones no la repiten. */
 async function claim({ db, ownerId, now }: Context, operation: Operation, to: Status): Promise<boolean> {
   const { data, error } = await db.from("operations").update({
@@ -442,7 +467,7 @@ async function confirmButton(context: Context, operation: Operation): Promise<st
 }
 
 const needsConfirmation = ({ file_hash, payload }: Operation) =>
-  file_hash !== null || Object.hasOwn(PROPOSALS, String(payload.intent));
+  file_hash !== null || payload.confirm_first === true || Object.hasOwn(PROPOSALS, String(payload.intent));
 
 /** Guarda lo que esperaba confirmación, con los cambios hechos en el panel si los hay. */
 export async function confirmOperation(
