@@ -108,6 +108,58 @@ export function habitGaps(
   });
 }
 
+export interface PlannableTask {
+  id: number;
+  text: string;
+  scheduled_on: string;
+  due_on: string | null;
+  duration_minutes: number;
+}
+export interface TaskSlot {
+  taskId: number;
+  task: string;
+  minutes: number;
+  start: string;
+  end: string;
+}
+const MAX_TASK_SLOTS = 5;
+
+/**
+ * En qué hueco libre cabe cada tarea con duración: primero las de plazo más cercano, cada una en el primer hueco donde
+ * entra, y la siguiente a continuación. Es solo una propuesta: no se escribe nada en la agenda. Los huecos son los de
+ * siempre (de una hora o más), así que una tarea más larga que cualquiera de ellos no sale.
+ */
+export function taskSlots(tasks: PlannableTask[], events: CalendarEvent[], date: string, now: Date): TaskSlot[] {
+  const slots = freeIntervals(events, date, now).map((slot) => ({ ...slot }));
+  const ordered = [...tasks].sort((a, b) =>
+    (a.due_on ?? "9999-12-31").localeCompare(b.due_on ?? "9999-12-31") ||
+    a.scheduled_on.localeCompare(b.scheduled_on) || a.id - b.id
+  );
+  const placed: TaskSlot[] = [];
+  for (const task of ordered) {
+    const length = task.duration_minutes * MS_PER_MINUTE;
+    const slot = slots.find((candidate) => candidate.end - candidate.start >= length);
+    if (!slot) continue;
+    placed.push({
+      taskId: task.id,
+      task: task.text,
+      minutes: task.duration_minutes,
+      start: new Date(slot.start).toISOString(),
+      end: new Date(slot.start + length).toISOString(),
+    });
+    slot.start += length;
+    if (placed.length === MAX_TASK_SLOTS) break;
+  }
+  return placed;
+}
+
+async function pendingTasksWithDuration({ db }: Context, date: string): Promise<PlannableTask[]> {
+  const { data, error } = await db.from("tasks").select("id,text,scheduled_on,due_on,duration_minutes")
+    .is("completed_at", null).not("duration_minutes", "is", null).lte("scheduled_on", date).limit(50);
+  if (error) throw new Error(`No se pudieron leer las tareas: ${error.message}`);
+  return (data ?? []) as PlannableTask[];
+}
+
 async function pendingHabits({ db, today }: Context, date: string): Promise<Habit[]> {
   const [habits, checks] = await Promise.all([listHabits(db), loadChecks(db, today)]);
   return habits.filter((habit) =>
@@ -148,10 +200,11 @@ async function loadWeather(date: string, today: string) {
 export async function loadDayPlan(context: Context, requested?: unknown) {
   const { db, ownerId, now, today } = context;
   const date = requested ? readDate(requested, "la fecha") : today;
-  const [places, preferences, habits, agenda, weather] = await Promise.all([
+  const [places, preferences, habits, tasks, agenda, weather] = await Promise.all([
     listOwned(db, ownerId, PLACES),
     loadPreferences(db, ownerId),
     pendingHabits(context, date),
+    pendingTasksWithDuration(context, date),
     readSource("tu calendario", now, () => listAllEvents(db, date, date)),
     readSource("Open-Meteo", now, () => loadWeather(date, today)),
   ]);
@@ -162,6 +215,9 @@ export async function loadDayPlan(context: Context, requested?: unknown) {
     events: events.map((event) => planEvent(event, places, margin)),
     // Sin calendario no se sabe qué está ocupado: no se inventan huecos.
     gaps: agenda.value && date >= today ? habitGaps(habits, agenda.value, date, now, true) : [],
+    taskSlots: agenda.value && date >= today
+      ? taskSlots(tasks, agenda.value, date, date === today ? now : madridLocalToUtc(`${date}T00:00`))
+      : [],
     weather: weather.value,
     sources: [agenda.source, weather.source],
     places,
@@ -295,6 +351,9 @@ export async function replyToDayPlan(context: Context, request: DayPlanRequest):
     ...(plan.weather ? [plan.weather.text] : []),
     ...plan.gaps.map((gap) =>
       `💡 ${gap.habit}: tienes libre de ${time(new Date(gap.start))} a ${time(new Date(gap.end))}.`
+    ),
+    ...plan.taskSlots.map((slot) =>
+      `🕒 «${slot.task}» (${slot.minutes} min) cabe de ${time(new Date(slot.start))} a ${time(new Date(slot.end))}.`
     ),
     ...missing.map(({ name, status }) => `(Sin datos de ${name}: ${status})`),
   ].join("\n");

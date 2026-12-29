@@ -227,6 +227,25 @@ proveedor, vacaciones, dos cuentas), `weekly-review_test.ts`, `preferences_test.
 - **Pruebas:** `supabase/functions/_shared/duplicate-expenses_test.ts` y `frontend/tests/duplicates-visual.mjs`. Sin comprobar
   con datos reales del banco.
 
+## Tareas con plazo y duración
+
+- Una tarea sin hora admite, además, un **plazo** (último día para hacerla, `tasks.due_on`) y una **duración** (5 a 480 minutos,
+  `tasks.duration_minutes`); ninguno es obligatorio. Se apuntan en el panel («Plazo y duración (opcional)»), por chat y por Telegram
+  («renovar el DNI antes del viernes, unos 45 minutos»).
+- **Plazo:** en Inicio y en las sugerencias de tareas (`taskCandidate`), el aviso dice si el plazo vence hoy, mañana o ya venció, y la
+  prioridad sube (vence hoy 55, mañana 50, vencido 70 más los días pasados, hasta 85). Sin plazo, todo sigue igual. La lista de
+  tareas pendientes de la agenda de Telegram también lo enseña.
+- **Duración:** el plan del día (panel y Telegram) propone en qué hueco libre cabe cada tarea con duración pendiente
+  (`taskSlots`, `day-plan.ts`): las de plazo más cercano primero, cada una en el primer hueco donde entra y la siguiente a
+  continuación, como mucho 5. Los huecos son los de siempre (entre 9:00 y 21:00, de una hora o más), así que una tarea más larga
+  que todos ellos no sale. Es solo una propuesta: no escribe nada en el calendario.
+- **Supuestos:** el plazo no puede ser anterior al día de la tarea; una tarea ya apuntada no se puede editar (como hasta ahora).
+  El hueco que se propone para una tarea puede coincidir con el que se ofrece a un hábito: son opciones, no reservas.
+- **Volver atrás:** restaurar las funciones y la web; las columnas se pueden dejar (`alter table tasks drop column due_on,
+  drop column duration_minutes;` si se quieren quitar).
+- **Pruebas:** `supabase/functions/_shared/task-deadlines_test.ts`, `life_test.ts`, `frontend/tests/life-ui.mjs` y
+  `frontend/tests/plan-visual.mjs`.
+
 ## F2 · Compras, cruces de datos y compromisos
 
 - Migración `20261222230000_orders.sql`: `orders`, `shopping_history` e `interests` en `assistant_preferences`.

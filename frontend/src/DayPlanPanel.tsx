@@ -3,7 +3,7 @@ import type {PanelApi} from './ExperiencePanels';
 import {Panel,ResourceState,useResource} from './AssistantPanels';
 
 type PlannedEvent={title:string;start:string|null;location:string|null;isVirtual:boolean;departure:{at:string;reason:string}|null;needsTravelTime:boolean};
-type DayPlan={date:string;events:PlannedEvent[];gaps:{habitId:number;habit:string;start:string;end:string}[];weather:{text:string;isRainExpected:boolean}|null;sources:{name:string;status:string;isAvailable:boolean}[];places:{id:number;name:string;minutes:number}[];margin:number};
+type DayPlan={date:string;events:PlannedEvent[];gaps:{habitId:number;habit:string;start:string;end:string}[];taskSlots?:{taskId:number;task:string;minutes:number;start:string;end:string}[];weather:{text:string;isRainExpected:boolean}|null;sources:{name:string;status:string;isAvailable:boolean}[];places:{id:number;name:string;minutes:number}[];margin:number};
 const time=(value:string)=>new Intl.DateTimeFormat('es-ES',{hour:'numeric',minute:'2-digit',timeZone:'Europe/Madrid'}).format(new Date(value));
 
 /** A qué hora salir, qué tiempo hará y qué huecos quedan. Solo lee la agenda: nunca la cambia. */
@@ -25,6 +25,7 @@ export function DayPlanPanel({api}:{api:PanelApi}){
         {event.needsTravelTime&&<TravelForm key={event.location} place={event.location!} isBusy={isBusy} save={savePlace}/>}
       </div>)}
       {data.gaps.length>0&&<><h3 className="plan-heading">Huecos para tus hábitos</h3><ul className="plan-notes">{data.gaps.map(gap=><li key={gap.habitId}>{gap.habit}: libre de {time(gap.start)} a {time(gap.end)}</li>)}</ul></>}
+      {data.taskSlots&&data.taskSlots.length>0&&<><h3 className="plan-heading">Tareas que caben hoy</h3><ul className="plan-notes">{data.taskSlots.map(slot=><li key={slot.taskId}>{slot.task} ({slot.minutes} min): de {time(slot.start)} a {time(slot.end)}</li>)}</ul><p className="form-hint">Es una propuesta con tus huecos libres; no cambia tu agenda.</p></>}
       <p className="form-hint">{data.sources.map(source=>source.isAvailable?`${source.name}, ${source.status}`:`Sin datos de ${source.name}: ${source.status}`).join(' · ')}</p>
       <details className="inner-detail"><summary>Sitios y margen</summary>
         <form className="stack-form rule-form" onSubmit={submitPlace}>
