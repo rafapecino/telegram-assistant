@@ -112,7 +112,9 @@ function prepareLife({ db, today }: Context, raw: Payload): Prepared | null {
   if (raw.resource === "debts" && raw.amount == null) throw new UserFacingError("¿De cuánto es la deuda?");
   const values = parseLifeInput(raw.resource, raw, today);
   const summary = raw.resource === "tasks"
-    ? `Tarea: «${values.text}», ${describeDate(String(values.scheduled_on))}.`
+    ? `Tarea: «${values.text}», ${describeDate(String(values.scheduled_on))}${
+      values.due_on ? `, plazo el ${describeDate(String(values.due_on))}` : ""
+    }${values.duration_minutes ? `, ${values.duration_minutes} min` : ""}.`
     : `${values.direction === "payable" ? `Debes a ${values.person}` : `${values.person} te debe`} ${
       euros.format(Number(values.amount))
     }.`;

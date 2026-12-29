@@ -25,27 +25,47 @@ export interface OpenTask {
   id: number;
   text: string;
   scheduled_on: string;
+  due_on: string | null;
+  duration_minutes: number | null;
 }
 
 export async function loadOpenTasks(db: SupabaseClient, today: string): Promise<OpenTask[]> {
   return check(
-    await db.from("tasks").select("id,text,scheduled_on").is("completed_at", null).lte("scheduled_on", today)
+    await db.from("tasks").select("id,text,scheduled_on,due_on,duration_minutes").is("completed_at", null).lte(
+      "scheduled_on",
+      today,
+    )
       .order("scheduled_on").order("id").limit(MAX_TASKS),
     "las tareas",
   );
 }
 
+/** Lo que dice el plazo de una tarea y cuánto pesa en la lista: vencido > vence hoy > vence mañana > sin urgencia. */
+function describeDeadline(dueOn: string, today: string): { reason: string; priority: number } {
+  const daysLeft = Math.round((Date.parse(dueOn) - Date.parse(today)) / 86_400_000);
+  if (daysLeft < 0) {
+    return { reason: `El plazo venció el ${describeDate(dueOn)}.`, priority: 70 + Math.min(-daysLeft, 15) };
+  }
+  if (daysLeft === 0) return { reason: "El plazo vence hoy.", priority: 55 };
+  if (daysLeft === 1) return { reason: "El plazo vence mañana.", priority: 50 };
+  return { reason: `Plazo hasta el ${describeDate(dueOn)}.`, priority: 0 };
+}
+
 export function taskCandidate(task: OpenTask, today: string): Candidate {
   const isOverdue = task.scheduled_on < today;
   const daysLate = Math.round((Date.parse(today) - Date.parse(task.scheduled_on)) / 86_400_000);
+  const deadline = task.due_on ? describeDeadline(task.due_on, today) : null;
+  const baseReason = isOverdue ? `Pendiente desde el ${describeDate(task.scheduled_on)}.` : "Tarea para hoy.";
+  const basePriority = isOverdue ? 60 + Math.min(daysLate, 15) : 40;
+  const duration = task.duration_minutes ? ` Unos ${task.duration_minutes} min.` : "";
   return {
     key: `task:${task.id}`,
     series: "overdue_tasks",
     topic: "home",
     title: task.text,
-    reason: isOverdue ? `Pendiente desde el ${describeDate(task.scheduled_on)}.` : "Tarea para hoy.",
+    reason: `${deadline ? `${deadline.reason} ` : ""}${baseReason}${duration}`,
     sources: ["tus tareas"],
-    priority: isOverdue ? 60 + Math.min(daysLate, 15) : 40,
+    priority: Math.max(basePriority, deadline?.priority ?? 0),
     section: "reminders",
     action: { type: "complete_task", label: "Hecho", id: task.id },
   };

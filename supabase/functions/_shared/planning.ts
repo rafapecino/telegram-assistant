@@ -54,21 +54,32 @@ function rangeTitle(shortcut: "tomorrow" | "rest_of_week" | "next_week", from: s
 interface PendingTask {
   text: string;
   scheduled_on: string;
+  due_on?: string | null;
+  duration_minutes?: number | null;
 }
 
 /** Las tareas sin hora siguen en el Inicio hasta completarlas: cuentan las de esos días y las que se arrastran. */
 export function formatPendingTasks(tasks: PendingTask[], today: string): string {
   if (!tasks.length) return "";
-  const lines = tasks.map((task) =>
-    task.scheduled_on < today
-      ? `• ${task.text} (pendiente desde el ${longDay(task.scheduled_on)})`
-      : `• ${capitalize(shortDayFormat.format(new Date(`${task.scheduled_on}T12:00:00Z`)))} · ${task.text}`
-  );
+  const lines = tasks.map((task) => {
+    const details = [
+      task.due_on &&
+      (task.due_on < today ? `plazo vencido el ${longDay(task.due_on)}` : `plazo el ${longDay(task.due_on)}`),
+      task.duration_minutes && `${task.duration_minutes} min`,
+    ].filter(Boolean);
+    const suffix = details.length ? ` [${details.join(", ")}]` : "";
+    return task.scheduled_on < today
+      ? `• ${task.text} (pendiente desde el ${longDay(task.scheduled_on)})${suffix}`
+      : `• ${capitalize(shortDayFormat.format(new Date(`${task.scheduled_on}T12:00:00Z`)))} · ${task.text}${suffix}`;
+  });
   return ["Tareas sin hora:", ...lines].join("\n");
 }
 
 async function loadPendingTasks(db: SupabaseClient, until: string): Promise<PendingTask[]> {
-  const { data, error } = await db.from("tasks").select("text, scheduled_on").is("completed_at", null)
+  const { data, error } = await db.from("tasks").select("text, scheduled_on, due_on, duration_minutes").is(
+    "completed_at",
+    null,
+  )
     .lte("scheduled_on", until).order("scheduled_on").limit(20);
   if (error) throw new Error(`No se pudieron leer las tareas: ${error.message}`);
   return data ?? [];

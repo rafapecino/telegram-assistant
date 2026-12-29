@@ -1,7 +1,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.117.3';
 import { UserFacingError } from './errors.ts';
 import { isCalendarDate } from './expense-queries.ts';
-import { addDaysToDate, madridClock } from './madrid-time.ts';
+import { addDaysToDate, describeDate, madridClock } from './madrid-time.ts';
 import { searchEmails, type EmailSummary } from './gmail.ts';
 
 const euro = (n:number)=>new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'}).format(n);
@@ -16,11 +16,30 @@ export function amountValue(value:unknown):number {
 }
 function idValue(value:unknown):number {const n=Number(value);if(!Number.isSafeInteger(n)||n<=0)throw new UserFacingError('Identificador no válido.');return n;}
 export function weekStart(today:string):string {return addDaysToDate(today,-((new Date(today+'T12:00:00Z').getUTCDay()+6)%7));}
+const isBlank=(value:unknown)=>value===undefined||value===null||value==='';
+/** El plazo es el último día para hacerla; antes del día en que empieza a contar no tendría sentido. */
+function taskDueOn(value:unknown,scheduledOn:string):string|null {
+  if(isBlank(value))return null;
+  if(!isCalendarDate(value))throw new UserFacingError('El plazo de la tarea no es una fecha válida.');
+  if(value<scheduledOn)throw new UserFacingError('El plazo no puede ser anterior al día de la tarea.');
+  return value;
+}
+export const MIN_TASK_MINUTES=5,MAX_TASK_MINUTES=480;
+function taskDuration(value:unknown):number|null {
+  if(isBlank(value))return null;
+  const minutes=Number(value);
+  if(!Number.isInteger(minutes)||minutes<MIN_TASK_MINUTES||minutes>MAX_TASK_MINUTES)throw new UserFacingError(`La duración de la tarea va de ${MIN_TASK_MINUTES} a ${MAX_TASK_MINUTES} minutos.`);
+  return minutes;
+}
+function taskSavedMessage(values:Record<string,unknown>):string {
+  const extras=[values.due_on?`plazo el ${describeDate(String(values.due_on))}`:'',values.duration_minutes?`${values.duration_minutes} min`:''].filter(Boolean);
+  return `Tarea guardada, sin hora${extras.length?` (${extras.join(', ')})`:''}. La verás en Inicio hasta completarla.`;
+}
 export function parseLifeInput(resource:string,input:Record<string,unknown>,today:string):Record<string,unknown>{
   if(resource==='tasks'){
     const scheduled_on=input.scheduled_on??today;
     if(!isCalendarDate(scheduled_on))throw new UserFacingError('Fecha de tarea no válida.');
-    return {text:textValue(input.text,300),scheduled_on};
+    return {text:textValue(input.text,300),scheduled_on,due_on:taskDueOn(input.due_on,scheduled_on),duration_minutes:taskDuration(input.duration_minutes)};
   }
   if(resource==='debts'){
     if(input.direction!=='receivable'&&input.direction!=='payable')throw new UserFacingError('Elige si te deben o debes.');
@@ -103,7 +122,7 @@ export async function loadDeliveries(db:SupabaseClient,today:string){
  const {emails}=await searchEmails(db,'newer_than:14d {subject:pedido subject:paquete subject:envío subject:order subject:parcel subject:delivery}',50);
  return {notices:deliveryNotices(emails,today),note:'Detección por asunto y fecha. La entrega solo se concilia si coincide remitente y referencia; no se lee el cuerpo del correo.'};
 }
-export const LIFE_INTENT_FORMAT='Tareas sin hora: {"intent":"life","resource":"tasks","text":"llamar al banco","scheduled_on":"YYYY-MM-DD"}. Deudas: {"intent":"life","resource":"debts","person":"Marta","direction":"receivable" (me debe) o "payable" (debo),"amount":12,"description":"cena"}. Objetivos: {"intent":"life","resource":"consumption_goals","item":"tobacco" o "energy","weekly_limit":2}. Tabaco se mide en compras, no paquetes. Consultar tareas, deudas u objetivos: {"intent":"life","resource":"list"}.';
+export const LIFE_INTENT_FORMAT='Tareas sin hora: {"intent":"life","resource":"tasks","text":"llamar al banco","scheduled_on":"YYYY-MM-DD","due_on":"YYYY-MM-DD" (último día, solo si dice «antes del…» o «para el…»),"duration_minutes":30 (solo si dice cuánto tarda)}. Deudas: {"intent":"life","resource":"debts","person":"Marta","direction":"receivable" (me debe) o "payable" (debo),"amount":12,"description":"cena"}. Objetivos: {"intent":"life","resource":"consumption_goals","item":"tobacco" o "energy","weekly_limit":2}. Tabaco se mide en compras, no paquetes. Consultar tareas, deudas u objetivos: {"intent":"life","resource":"list"}.';
 export async function replyToLife(db:SupabaseClient,input:Record<string,unknown>,now:Date){
  const today=madridClock(now).localDate,resource=String(input.resource);
  if(resource==='list'){
@@ -111,5 +130,5 @@ export async function replyToLife(db:SupabaseClient,input:Record<string,unknown>
   return lines.length?['📌 Pendientes',...lines].join('\n'):'📌 No tienes tareas sin hora ni deudas pendientes.';
  }
  if(!['tasks','debts','consumption_goals'].includes(resource))throw new UserFacingError('Pídeme crear una tarea, una deuda o un objetivo.');
- await lifeWrite(db,resource,input,today);return resource==='tasks'?'Tarea guardada, sin hora. La verás en Inicio hasta completarla.':resource==='debts'?'Deuda guardada. Solo se salda automáticamente si coinciden nombre bancario, importe y una única deuda pendiente.':'Objetivo semanal guardado. Puedes ver el progreso en Inicio.';
+ await lifeWrite(db,resource,input,today);return resource==='tasks'?taskSavedMessage(parseLifeInput('tasks',input,today)):resource==='debts'?'Deuda guardada. Solo se salda automáticamente si coinciden nombre bancario, importe y una única deuda pendiente.':'Objetivo semanal guardado. Puedes ver el progreso en Inicio.';
 }
