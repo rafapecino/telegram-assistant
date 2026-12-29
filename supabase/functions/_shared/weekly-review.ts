@@ -188,7 +188,10 @@ export function reviewActions(review: Omit<WeeklyReview, "actions">): ReviewActi
 export async function buildWeeklyReview(db: SupabaseClient, now: Date): Promise<WeeklyReview> {
   const today = madridClock(now).localDate, period = reviewPeriod(today);
   const results = await Promise.allSettled([
-    db.from("expenses").select("booking_date,amount,category").gte("booking_date", period.previousFrom)
+    db.from("expenses").select("booking_date,amount,category").is("duplicate_of", null).gte(
+      "booking_date",
+      period.previousFrom,
+    )
       .lte("booking_date", today).limit(1000).then((result) => compareExpenses(check(result, "los gastos"), period)),
     Promise.all([listHabits(db), loadChecks(db, today)])
       .then(([habits, checks]) => habitProgress(habits, checks, period, now)),

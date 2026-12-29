@@ -93,6 +93,9 @@ El detalle, los supuestos y cómo volver atrás de cada función están en `docs
   `user.id`; en Telegram y en las tareas, `loadOwnerId`. `buildContext` (`home.ts`) junta `{db, ownerId, now, today}`.
 - **Recursos del panel:** se registran en `panel-modules.ts` (`MODULE_READS` y `MODULE_WRITES`), no en `panel-api/index.ts`.
   Una tabla nueva se añade también a `DATA_CATEGORIES` (`personal-data.ts`).
+- **Gastos apuntados dos veces:** `expenses.duplicate_of` enlaza un gasto apuntado a mano (`manual|…`, `op|…`) con el cargo del banco;
+  el enlazado no cuenta en ningún total. Toda lectura nueva de `expenses` que sume o liste debe llevar `.is("duplicate_of", null)`
+  (o pasar por `loadMovementsSince`, que ya lo hace). Lo decide el usuario en Finanzas (`duplicate-expenses.ts`); nada se enlaza solo.
 - **Categorías de gasto:** lo que el usuario corrige en Movimientos se recuerda por comercio (`merchant-categories.ts`, clave `merchantKey`) y
   manda sobre Groq en la importación del banco.
 - **Mensajes automáticos:** pasan por `deliveries.ts`, que evita repetirlos aunque dos tareas coincidan.

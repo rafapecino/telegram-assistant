@@ -287,6 +287,7 @@ export function buildWeeklySummary(expenses: StoredExpense[]): string {
 export async function sendWeeklySummary(db: SupabaseClient, now: Date): Promise<void> {
   const { data, error } = await db.from("expenses")
     .select("booking_date, amount, description, category")
+    .is("duplicate_of", null)
     .gte("booking_date", madridDateDaysAgo(now, 6));
   if (error) throw new Error(`No se pudieron leer los gastos de la semana: ${error.message}`);
   await sendTelegramMessage(buildWeeklySummary(data));

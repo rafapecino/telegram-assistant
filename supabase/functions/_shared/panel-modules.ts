@@ -3,6 +3,7 @@
 import type { Context } from "./candidates.ts";
 import { resolveCapture } from "./captures.ts";
 import { loadDayPlan, writeTravelPlace } from "./day-plan.ts";
+import { loadDuplicateReview, writeDuplicateDecision } from "./duplicate-expenses.ts";
 import { loadEmailImport, writeEmailImport } from "./email-import.ts";
 import { EXPENSE_CATEGORIES } from "./expenses.ts";
 import { loadExpiries, writeExpiry } from "./expiries.ts";
@@ -41,6 +42,7 @@ export const MODULE_READS: Record<string, Read> = {
   learning: (context) => loadLearning(context),
   documents: (context) => loadExpiries(context),
   vehicle: (context) => loadVehicle(context),
+  expense_duplicates: (context) => loadDuplicateReview(context),
   current_weather: ({ now }) => fetchCurrentWeather(now),
   day_plan: (context, params) => loadDayPlan(context, params.get("date")),
 };
@@ -60,6 +62,7 @@ export const MODULE_WRITES: Record<string, Write> = {
   email_import: writeEmailImport,
   learning: async (context, input) => ({ message: await changePattern(context, input) }),
   capture_result: resolveCapture,
+  expense_duplicate: writeDuplicateDecision,
   expense_category: async ({ db, ownerId }, input) => {
     await changeExpenseCategory(
       db,

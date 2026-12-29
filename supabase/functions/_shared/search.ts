@@ -80,6 +80,8 @@ type MovementQuery = ReturnType<ReturnType<SupabaseClient["from"]>["select"]>;
 
 function applyFilters(query: MovementQuery, kind: Movement["kind"], filters: MovementFilters): MovementQuery {
   if (filters.text) query = query.filter("description", "imatch", accentInsensitivePattern(filters.text));
+  // Un gasto apuntado a mano y enlazado con el del banco no cuenta dos veces (duplicate-expenses.ts).
+  if (kind === "expense") query = query.is("duplicate_of", null);
   if (kind === "expense" && filters.category) query = query.eq("category", filters.category);
   if (filters.from) query = query.gte("booking_date", filters.from);
   if (filters.to) query = query.lte("booking_date", filters.to);

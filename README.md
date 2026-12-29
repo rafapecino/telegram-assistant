@@ -369,6 +369,9 @@ El resumen incluye recordatorios, calendario, hábitos pendientes y los cumplea�
   cancela los temporizadores que aún no hayan empezado. Borrados masivos y desconexiones no usan esta cola.
 - Resumen diario: destaca el próximo evento/recordatorio y los recordatorios anteriores pendientes. Desde
   las 19:00, si no queda nada pendiente, prepara el día siguiente, con su previsión meteorológica.
+- Finanzas, gastos apuntados dos veces: si un gasto apuntado a mano y un cargo del banco coinciden en importe y fechas cercanas
+  (hasta 3 días), Finanzas los propone como pareja. «Es el mismo gasto» hace que cuente uno solo, sin borrar nada y con «Deshacer»;
+  «No es el mismo» no vuelve a proponerlos.
 - Finanzas: compara el mes hasta hoy con el mismo tramo del mes anterior. Sugiere posibles cargos recurrentes
   solo con tres meses de importes estables e intervalos mensuales. La comparativa marca las cargas parciales.
 - Finanzas > Movimientos: la categoría de cada gasto se puede cambiar. Se guarda por comercio (`merchant_categories`): la
