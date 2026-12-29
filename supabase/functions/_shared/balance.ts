@@ -27,7 +27,9 @@ export interface Balance {
 }
 
 async function sumAmounts(db: SupabaseClient, table: "incomes" | "expenses", from: string, to: string) {
-  const { data, error } = await db.from(table).select("amount").gte("booking_date", from).lte("booking_date", to);
+  const request = db.from(table).select("amount").gte("booking_date", from).lte("booking_date", to);
+  // Un gasto apuntado a mano y enlazado con el del banco no cuenta dos veces.
+  const { data, error } = await (table === "expenses" ? request.is("duplicate_of", null) : request);
   if (error) {
     throw new Error(`No se pudieron leer los ${table === "incomes" ? "ingresos" : "gastos"}: ${error.message}`);
   }

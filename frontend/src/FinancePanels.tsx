@@ -170,3 +170,38 @@ function NewGoalForm({habits,isBusy,create}:{habits:{id:number;name:string}[];is
     <button className="primary" disabled={isBusy||(kind==='habit'&&!habits.length)}>Crear objetivo</button>
   </form>;
 }
+
+type DuplicateExpense={id:number;booking_date:string;amount:number;description:string};
+type DuplicatePair={manual:DuplicateExpense;bank:DuplicateExpense;isSameDay:boolean};
+type DuplicateReview={pairs:DuplicatePair[];linked:DuplicatePair[];days:number};
+
+/** Un gasto apuntado a mano y el mismo cargo del banco cuentan dos veces: aquí se enlazan para que cuente uno solo. */
+export function DuplicateExpensesPanel({api,onChanged}:{api:PanelApi;onChanged:()=>void}){
+  const state=useResource<DuplicateReview>(api,'expense_duplicates'),{data,isBusy,run}=state;
+  async function decide(pair:DuplicatePair,decision:'link'|'unlink'|'dismiss',done:string){
+    // Enlazar o deshacer cambia lo que suman Inicio y Finanzas: se vuelven a pedir los datos del panel.
+    if(await run(()=>api('expense_duplicate','POST',{manual_id:pair.manual.id,bank_id:pair.bank.id,decision}),done)&&decision!=='dismiss')onChanged();
+  }
+  if(data&&!data.pairs.length&&!data.linked.length&&!state.error&&!state.message)return null;
+  return <Panel title="Gastos que quizá cuentan dos veces">
+    <ResourceState state={state} loading="Buscando gastos repetidos…"/>
+    {data&&<>
+      {data.pairs.length>0&&<p className="form-hint">Apuntaste estos gastos a mano y el banco trae un cargo igual. Si es el mismo, cuéntalo una sola vez; el apuntado no se borra y puedes deshacerlo.</p>}
+      {data.pairs.map(pair=><div className="list-row wrap-row" key={`${pair.manual.id}-${pair.bank.id}`}>
+        <span className="row-main"><strong>{euro(pair.manual.amount)}</strong>
+          <small>Lo apuntaste: {pair.manual.description} · {dayMonth(pair.manual.booking_date)}</small>
+          <small>Banco: {pair.bank.description} · {dayMonth(pair.bank.booking_date)}</small></span>
+        <span className="button-row">
+          <button className="secondary" disabled={isBusy} aria-label={`Es el mismo gasto: ${pair.manual.description}`} onClick={()=>void decide(pair,'link','Enlazados: ahora cuenta una sola vez.')}>Es el mismo gasto</button>
+          <button className="secondary" disabled={isBusy} aria-label={`No es el mismo gasto: ${pair.manual.description}`} onClick={()=>void decide(pair,'dismiss','Anotado: no te lo vuelvo a proponer.')}>No es el mismo</button>
+        </span>
+      </div>)}
+      {data.linked.length>0&&<details className="inner-detail"><summary>Ya enlazados ({data.linked.length})</summary>
+        {data.linked.map(pair=><div className="list-row wrap-row" key={`${pair.manual.id}-${pair.bank.id}`}>
+          <span className="row-main"><strong>{euro(pair.manual.amount)} · {pair.manual.description}</strong><small>Cuenta con el cargo del banco del {dayMonth(pair.bank.booking_date)}</small></span>
+          <button className="text-link" disabled={isBusy} aria-label={`Deshacer el enlace: ${pair.manual.description}`} onClick={()=>void decide(pair,'unlink','Enlace deshecho: vuelven a contar los dos.')}>Deshacer</button>
+        </div>)}
+      </details>}
+    </>}
+  </Panel>;
+}

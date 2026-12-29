@@ -209,6 +209,24 @@ proveedor, vacaciones, dos cuentas), `weekly-review_test.ts`, `preferences_test.
 - **Volver atrás:** quitar el tema en Automatizaciones o restaurar las funciones; no hay tablas ni columnas nuevas.
 - **Pruebas:** `supabase/functions/_shared/agenda-conflicts_test.ts`.
 
+## Gastos apuntados dos veces
+
+- Finanzas enseña «Gastos que quizá cuentan dos veces» (`duplicate-expenses.ts`, recurso `expense_duplicates`) solo si hay algo que
+  revisar. Un gasto apuntado a mano o por chat (`manual|…` y `op|…`) y un cargo del banco con el mismo importe en céntimos, la
+  misma moneda y como mucho 3 días de diferencia se proponen como pareja de los últimos 60 días. «Es el mismo gasto» enlaza el
+  apuntado con el del banco (`expenses.duplicate_of`): el apuntado deja de sumar en Inicio, Finanzas, presupuestos, repasos,
+  búsqueda y previsión, pero no se borra. «No es el mismo» guarda la pareja en `expense_duplicate_dismissals` y no se repite.
+  «Ya enlazados» permite deshacerlo.
+- **Supuestos:** nada se enlaza solo, porque dos cafés iguales el mismo día son gastos distintos; decide el usuario. Un gasto del
+  banco solo puede ser la otra mitad de uno apuntado (índice único). Los gastos del coche en efectivo (`vehicle|…`) no se
+  proponen. Un gasto asociado a una deuda, un pedido o un gasto del coche no se puede enlazar: antes hay que quitar esa asociación.
+  `reconcile_personal_debts` ignora los gastos enlazados.
+- **Volver atrás:** deshacer los enlaces desde el panel. Para quitarlo todo: restaurar las funciones y, en la base,
+  `drop table expense_duplicate_dismissals; alter table expenses drop column duplicate_of;` (y volver a crear
+  `reconcile_personal_debts` de `20261029123048_daily_life_features.sql`).
+- **Pruebas:** `supabase/functions/_shared/duplicate-expenses_test.ts` y `frontend/tests/duplicates-visual.mjs`. Sin comprobar
+  con datos reales del banco.
+
 ## F2 · Compras, cruces de datos y compromisos
 
 - Migración `20261222230000_orders.sql`: `orders`, `shopping_history` e `interests` en `assistant_preferences`.
@@ -301,6 +319,6 @@ en Automatizaciones los temas que se quieran.
 | Lector de fotos | Dejarlo apagado hasta elegir proveedor y aceptar que vea los tickets | Escribir los datos a mano, como ahora |
 | Buscar solo en el correo | Seguir con el botón | Una tarea diaria, que hoy no existe |
 | Espacios compartidos | Apagados hasta cerrar el registro abierto y tener con quién usarlos | Activarlos creando la cuenta a mano |
-| Gasto dicho por chat que luego trae el banco | Contar por chat solo lo pagado en efectivo | Unirlos por importe y fecha, que puede confundir dos gastos iguales |
+| Gasto dicho por chat que luego trae el banco | Revisar las parejas en Finanzas («Gastos apuntados dos veces»); decide el usuario | Contar por chat solo lo pagado en efectivo |
 
 **Siguiente tarea:** probar cada función nueva con mensajes reales. Prueba de partida: `deno task test`.

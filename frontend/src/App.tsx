@@ -17,7 +17,7 @@ import {EmailImportPanel} from './EmailImportPanel';
 import {PatternsPanel} from './PatternsPanel';
 import {RulesPanel} from './RulesPanel';
 import {AttentionCard,AutomationsSection,type HomeData,type Resolution} from './AssistantPanels';
-import {GoalsSection,MoneyPlanPanel,SubscriptionsPanel} from './FinancePanels';
+import {DuplicateExpensesPanel,GoalsSection,MoneyPlanPanel,SubscriptionsPanel} from './FinancePanels';
 import {DocumentCapture} from './DocumentCapture';
 import {dayFocus,isDraftCandidate,splitChatHistory,type Draft} from './experience';
 import {contextualGreeting} from './greetings';
@@ -1218,6 +1218,7 @@ export function App(){
   {section==='finances'&&<>
     <BankBalanceTile balance={data.bank_balance}/>
     <MoneyPlanPanel api={panelApi}/>
+    <DuplicateExpensesPanel api={panelApi} onChanged={()=>refresh()}/>
     <div className="section-toolbar"><div className="segmented" role="group" aria-label="Periodo de finanzas">{[7,30,90].map(p=><button key={p} className={period===p?'selected':''} aria-pressed={period===p} onClick={()=>setPeriod(p)}>{p} días</button>)}</div></div><div className="summary-grid finance-metrics"><div className="metric income-tile"><span>Ingresos sin reembolsos</span><strong className="positive">{euro(totals.earned-totals.reimbursements)}</strong><small><ArrowUpRight size={14}/> En el periodo</small></div><div className="metric expense-tile"><span>Gastos</span><strong>{euro(totals.spent)}</strong><small><ArrowDownRight size={14}/> En el periodo</small></div><div className="metric balance-tile"><span>Balance de caja</span><strong className={totals.earned-totals.spent>=0?'positive':'negative'}>{euro(totals.earned-totals.spent)}</strong><small>Ingresos − gastos de los últimos {period} días; no es el saldo de la cuenta</small></div></div>
     {totals.reimbursements>0&&<p className="form-hint">Reembolsos conciliados: {euro(totals.reimbursements)}. Separados de los ingresos y conservados en el balance de caja.</p>}
     <Card title="Análisis de gastos"><SpendingChart expenses={expenses} period={period}/></Card>
