@@ -16,6 +16,7 @@ import {OrdersPanel} from './OrdersPanel';
 import {EmailImportPanel} from './EmailImportPanel';
 import {PatternsPanel} from './PatternsPanel';
 import {RulesPanel} from './RulesPanel';
+import {QuickFavoritesPanel} from './QuickFavoritesPanel';
 import {AttentionCard,AutomationsSection,type HomeData,type Resolution} from './AssistantPanels';
 import {DuplicateExpensesPanel,GoalsSection,MoneyPlanPanel,SubscriptionsPanel} from './FinancePanels';
 import {DocumentCapture} from './DocumentCapture';
@@ -1253,7 +1254,7 @@ export function App(){
   {section==='word'&&<WordSection token={token}/>}
   {section==='notes'&&<NotesPanel key={token} api={panelApi}/>}
   {section==='goals'&&<GoalsSection api={panelApi} habits={rows('habits').map(h=>({id:h.id,name:h.name}))} goToBudgets={()=>setSection('finances')}/>}
-  {section==='automations'&&<><RulesPanel api={panelApi}/><AutomationsSection api={panelApi}/></>}
+  {section==='automations'&&<><RulesPanel api={panelApi}/><AutomationsSection api={panelApi}/><QuickFavoritesPanel api={panelApi}/></>}
   {section==='settings'&&<><Card title="Preferencias del día a día"><LifePanels api={panelApi} view="settings"/></Card><SettingsSection token={token} onChange={()=>refresh()}/><SecurityCard supabase={supabase}/></>}
   {section==='spaces'&&(data.features?.shared_spaces?<SpacesSection api={panelApi}/>:<Card title="Espacios compartidos"><Empty>Esta función está desactivada.</Empty></Card>)}
   {section==='documents'&&<DocumentsSection api={panelApi} today={todayInMadrid()}/>}

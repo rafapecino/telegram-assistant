@@ -246,6 +246,19 @@ proveedor, vacaciones, dos cuentas), `weekly-review_test.ts`, `preferences_test.
 - **Pruebas:** `supabase/functions/_shared/task-deadlines_test.ts`, `life_test.ts`, `frontend/tests/life-ui.mjs` y
   `frontend/tests/plan-visual.mjs`.
 
+## Favoritos con /rapido
+
+- En Automatizaciones, «Favoritos de /rapido» (`quick-favorites.ts`, tabla `quick_favorites`): hasta 30 botones, cada uno un gasto
+  (concepto, importe y categoría), una tarea o una nota que se repite. Se validan al crearlos con la misma lógica que al guardar.
+- En Telegram, `/rapido` manda un botón por favorito. Pulsar uno **no guarda nada**: propone la operación como cualquier otra
+  (`proposeOperation`, `operations.ts`) con Guardar, Corregir y Descartar, y al guardar sale «Deshacer». Así un toque sin querer no
+  duplica un gasto, y dos pulsaciones de «Guardar» no lo repiten (`claim` ya lo impedía). La fecha de un gasto es la del toque.
+- **Supuestos:** el favorito guarda la operación completa; cambiarlo es borrarlo y crearlo otra vez. En el chat del panel `/rapido`
+  solo explica que son botones de Telegram. No entra en Groq: el favorito ya viene resuelto.
+- **Volver atrás:** restaurar las funciones y la web; la tabla se puede dejar (`drop table quick_favorites;`).
+- **Pruebas:** `supabase/functions/_shared/quick-favorites_test.ts` y `frontend/tests/favorites-visual.mjs`. Sin comprobar con el
+  bot real de Telegram.
+
 ## F2 · Compras, cruces de datos y compromisos
 
 - Migración `20261222230000_orders.sql`: `orders`, `shopping_history` e `interests` en `assistant_preferences`.

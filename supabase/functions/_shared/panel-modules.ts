@@ -18,6 +18,7 @@ import {
   writeReserve,
 } from "./money-plan.ts";
 import { loadOrders, writeOrder } from "./orders.ts";
+import { loadFavorites, writeFavorite } from "./quick-favorites.ts";
 import { changePattern, loadLearning } from "./pattern-changes.ts";
 import { draftRule } from "./rule-drafts.ts";
 import { loadRules, writeRule } from "./rule-evaluation.ts";
@@ -43,6 +44,7 @@ export const MODULE_READS: Record<string, Read> = {
   documents: (context) => loadExpiries(context),
   vehicle: (context) => loadVehicle(context),
   expense_duplicates: (context) => loadDuplicateReview(context),
+  quick_favorites: (context) => loadFavorites(context),
   current_weather: ({ now }) => fetchCurrentWeather(now),
   day_plan: (context, params) => loadDayPlan(context, params.get("date")),
 };
@@ -63,6 +65,7 @@ export const MODULE_WRITES: Record<string, Write> = {
   learning: async (context, input) => ({ message: await changePattern(context, input) }),
   capture_result: resolveCapture,
   expense_duplicate: writeDuplicateDecision,
+  quick_favorite: writeFavorite,
   expense_category: async ({ db, ownerId }, input) => {
     await changeExpenseCategory(
       db,

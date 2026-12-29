@@ -369,6 +369,8 @@ El resumen incluye recordatorios, calendario, hábitos pendientes y los cumplea�
   cancela los temporizadores que aún no hayan empezado. Borrados masivos y desconexiones no usan esta cola.
 - Resumen diario: destaca el próximo evento/recordatorio y los recordatorios anteriores pendientes. Desde
   las 19:00, si no queda nada pendiente, prepara el día siguiente, con su previsión meteorológica.
+- Favoritos: `/rapido` en Telegram enseña botones con los gastos, tareas y notas que repites (se crean en Automatizaciones). Al
+  pulsar uno te pregunta antes de apuntarlo, con «Deshacer» después.
 - Tareas: cada una puede llevar un plazo (último día) y una duración estimada. El plazo sube su prioridad en Inicio según se
   acerca; con la duración, el plan de hoy propone en qué hueco libre de la agenda cabe, sin escribir nada en el calendario.
 - Finanzas, gastos apuntados dos veces: si un gasto apuntado a mano y un cargo del banco coinciden en importe y fechas cercanas

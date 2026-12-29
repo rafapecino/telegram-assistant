@@ -32,6 +32,7 @@ export const HELP_TEXT = [
   "• También me puedes mandar notas de voz.",
   '• Conexiones: "conecta el banco", "vuelve a conectar Google" o "desconecta el banco". Google da el calendario y ' +
   "Gmail; el banco importa los gastos cada día a las 8:00.",
+  "• Favoritos: /rapido te enseña los gastos, tareas y notas que repites; pulsas uno y te pregunto antes de apuntarlo.",
   "• También con comandos: /conectar_banco, /desconectar_banco, /conectar_calendario y /desconectar_calendario.",
   "• Los domingos a las 19:00 te mando el repaso de la semana. Con /repaso lo tienes cuando quieras.",
   '• Sugerencias: "ponte en modo vacaciones hasta el 7 de enero", /pausar y /reanudar. Eliges los temas en el panel, ' +
@@ -52,6 +53,8 @@ export async function replyToCommand(db: SupabaseClient, text: string, now: Date
       return await describeGoogleLink(db);
     case "/desconectar_calendario":
       return await disconnectGoogleAndDescribe(db);
+    case "/rapido":
+      return "Los favoritos son botones de Telegram: escribe /rapido allí. Se crean en Automatizaciones → Favoritos de /rapido.";
     case "/repaso":
       return formatWeeklyReview(await buildWeeklyReview(db, now));
     case "/pausar":
