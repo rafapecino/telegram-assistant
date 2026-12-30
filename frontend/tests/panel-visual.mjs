@@ -529,4 +529,49 @@ await check('un error al guardar sale a la vista aunque se haya bajado en la pá
   await page.close();
 });
 
+await check('el botón de la cabecera oculta el menú lateral, se recuerda al recargar y Ctrl+B lo devuelve', async () => {
+  const page = await openPanel('/');
+  const sidebar = page.locator('aside.sidebar');
+  await sidebar.waitFor();
+  const widthWithMenu = await page.locator('.workspace').evaluate((element) => element.getBoundingClientRect().width);
+  await page.getByRole('button', {name: 'Ocultar menú lateral'}).click();
+  await sidebar.waitFor({state: 'hidden'});
+  await page.waitForTimeout(500);
+  assert.ok(await page.locator('.workspace').evaluate((element) => element.getBoundingClientRect().width) > widthWithMenu + 200, 'el contenido no gana el ancho del menú');
+  assert.equal(await page.locator('.sky-background').evaluate((element) => getComputedStyle(element).left), '0px');
+  await page.reload();
+  await page.getByRole('button', {name: 'Mostrar menú lateral'}).waitFor();
+  assert.equal(await sidebar.isVisible(), false, 'al recargar vuelve el menú');
+  await page.keyboard.press('Control+b');
+  await sidebar.waitFor({state: 'visible'});
+  await page.getByRole('button', {name: 'Ocultar menú lateral'}).waitFor();
+  await page.close();
+});
+
+await check('con Ctrl+B escribiendo en un campo no se oculta el menú', async () => {
+  const page = await openPanel('/');
+  await page.getByRole('button', {name: 'Escribe un mensaje…'}).or(page.getByPlaceholder('Escribe un mensaje…')).first().click();
+  await page.keyboard.press('Control+b');
+  assert.equal(await page.locator('aside.sidebar').isVisible(), true);
+  await page.close();
+});
+
+await check('en un portátil bajo, desplegar un grupo no hace saltar el menú ni deja cortada la cabecera', async () => {
+  const page = await openPanel('/');
+  await page.setViewportSize({width: 1280, height: 720});
+  const nav = page.locator('.sidebar nav');
+  for (const group of ['Personal', 'Información']) {
+    await nav.locator('summary', {hasText: group}).click();
+    await page.waitForTimeout(600);
+    const {scrollTop, summaryTop, summaryBottom, navTop, navBottom} = await nav.evaluate((element, name) => {
+      const summary = [...element.querySelectorAll('summary')].find((candidate) => candidate.textContent === name).getBoundingClientRect();
+      const box = element.getBoundingClientRect();
+      return {scrollTop: element.scrollTop, summaryTop: summary.top, summaryBottom: summary.bottom, navTop: box.top, navBottom: box.bottom};
+    }, group);
+    assert.ok(summaryTop >= navTop && summaryBottom <= navBottom, `${group}: la cabecera queda fuera del menú`);
+    assert.ok(scrollTop < 5, `${group}: el menú se desplazó ${scrollTop}px aunque el grupo cabía`);
+  }
+  await page.close();
+});
+
 await closeBrowser();

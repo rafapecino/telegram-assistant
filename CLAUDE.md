@@ -301,6 +301,10 @@ panel; si cambias su versión en local, cambia también la del workflow.
   documentos y coche), Compras (lista de la compra, que apenas usa, pedidos, precios), Información (tiempo, transporte,
   noticias, mercados, palabra del día) y Asistente (memoria, automatizaciones, compartido, ajustes). Cerrado, el menú cabe sin desplazarse en
   un móvil de 667 px de alto y en un portátil de 720. Una sección nueva va en un grupo.
+  En escritorio se oculta con el botón de la cabecera o con Ctrl+B (`sidebar.ts`; la elección se guarda en `localStorage`,
+  `sidebar-hidden`): el menú se desliza con `margin-left` y `.sky-background` pasa a `left: 0` sin animarse. Al desplegar un grupo,
+  `scrollToReveal` mueve el menú lo mínimo (antes saltaba al grupo y cortaba lo de arriba). Por debajo de 860 px de alto el menú se
+  compacta y sus bordes se difuminan con `animation-timeline: scroll()`. Si cambias el ancho del menú, cámbialo en `margin-left` y en `left`.
 - Animaciones: solo CSS, al final de `styles.css`, con `transform` y `opacity`. El desplazamiento sale de `--rise` y el
   hundido al pulsar de `--press`: «reducir movimiento» los anula y quedan los fundidos. No animes `.chat-row`: el chat
   mide la fila para colocarse. En el móvil la barra superior es transparente y `is-scrolled` la oscurece y enseña el
